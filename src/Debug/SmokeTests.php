@@ -447,6 +447,16 @@ final class SmokeTests {
 			$map     = (array) $m->invoke( $block );
 			$gated   = array_map( 'intval', (array) ( $map['59_o'] ?? array() ) );
 			$tests[] = $this->assert( 'exemption_variations.block_gating_has_variation', in_array( $variation_id, $gated, true ) && in_array( $parent_id, $gated, true ), 'Block-checkout field gating lists the parent and its variation id (got ' . wp_json_encode( $gated ) . ').' );
+
+			// The field is registered on `woocommerce_init`, BEFORE WooCommerce registers its
+			// taxonomies, so category members are read from the term tables (no taxonomy query).
+			$pm = new \ReflectionMethod( $block, 'product_ids_in_categories' );
+			$pm->setAccessible( true );
+			$by_sql = array_map( 'intval', (array) $pm->invoke( $block, array( $cat_id ) ) );
+			$tests[] = $this->assert( 'exemption_variations.block_category_members_from_term_tables', in_array( $parent_id, $by_sql, true ), 'Category members are read straight from the term tables (independent of the taxonomy being registered; got ' . wp_json_encode( $by_sql ) . ').' );
+
+			// Renewal flag exposed to the field rules: false for a normal cart.
+			$tests[] = $this->assert( 'exemption_variations.block_cart_extension_not_renewal', array( 'is_renewal' => false ) === \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::cart_extension_data(), 'The Store API cart extension reports a normal cart as not a renewal.' );
 		} catch ( \Throwable $e ) {
 			$tests[] = $this->assert( 'exemption_variations.wc_exception', false, get_class( $e ) . ': ' . $e->getMessage() );
 		} finally {

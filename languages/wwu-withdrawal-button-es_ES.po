@@ -2737,3 +2737,7 @@ msgstr "Botón de desistimiento: eliminada la marca \"servicio totalmente presta
 #: src/Domain/ServicePerformance.php:147
 msgid "Withdrawal Button: \"services fully performed\" marks removed."
 msgstr "Botón de desistimiento: eliminadas las marcas \"servicios totalmente prestados\"."
+
+#: src/Frontend/WooBlockCheckoutConsent.php:129
+msgid "Whether the cart is a subscription renewal."
+msgstr "Indica si el carrito es una renovación de suscripción."

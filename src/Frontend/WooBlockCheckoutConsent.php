@@ -67,6 +67,13 @@ final class WooBlockCheckoutConsent {
 	private const CACHE = 'webwakeupwdb_conditional_product_ids_v2';
 
 	/**
+	 * Store API cart extension namespace.
+	 *
+	 * @var string
+	 */
+	private const EXT_NS = 'webwakeupwdb';
+
+	/**
 	 * Max product ids enumerated into a field's JSON Schema (DoS / payload guard).
 	 *
 	 * @var int
@@ -86,8 +93,70 @@ final class WooBlockCheckoutConsent {
 		if ( defined( 'WC_VERSION' ) && version_compare( WC_VERSION, '9.9.0', '<' ) ) {
 			return; // Conditional (hidden/required) JSON Schema needs WC 9.9.0+.
 		}
+		add_action( 'woocommerce_init', array( $this, 'register_cart_extension' ), 5 );
 		add_action( 'woocommerce_init', array( $this, 'register_fields' ) );
+		// The gated ids (including variations of tagged parents and category members) are
+		// cached for an hour: drop the cache when the catalogue changes so a new variation
+		// is asked for the acknowledgement at once.
+		foreach ( array( 'save_post_product', 'save_post_product_variation', 'deleted_post', 'trashed_post', 'untrashed_post', 'set_object_terms' ) as $hook ) {
+			add_action( $hook, array( self::class, 'flush_cache' ) );
+		}
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'capture' ), 20, 1 );
+	}
+
+	/**
+	 * Expose whether the cart is a subscription renewal to the checkout-field rules.
+	 *
+	 * The conditional-field JSON Schema can only see the cart document, which does not
+	 * carry the cart items' private data; the Store API cart `extensions` can. A renewal
+	 * is not a new contract, so it must not ask for the acknowledgement.
+	 *
+	 * @return void
+	 */
+	public function register_cart_extension(): void {
+		if ( ! function_exists( 'woocommerce_store_api_register_endpoint_data' ) ) {
+			return;
+		}
+		try {
+			woocommerce_store_api_register_endpoint_data(
+				array(
+					'endpoint'        => 'cart',
+					'namespace'       => self::EXT_NS,
+					'data_callback'   => array( self::class, 'cart_extension_data' ),
+					'schema_callback' => static function (): array {
+						return array(
+							'is_renewal' => array(
+								'description' => __( 'Whether the cart is a subscription renewal.', 'wwu-withdrawal-button' ),
+								'type'        => 'boolean',
+								'context'     => array( 'view', 'edit' ),
+								'readonly'    => true,
+							),
+						);
+					},
+					'schema_type'     => ARRAY_A,
+				)
+			);
+		} catch ( \Throwable $e ) {
+			unset( $e ); // Already registered or Store API unavailable: the field simply keeps its id-based gating.
+		}
+	}
+
+	/**
+	 * Store API cart extension data.
+	 *
+	 * @return array{is_renewal:bool}
+	 */
+	public static function cart_extension_data(): array {
+		$renewal = false;
+		if ( function_exists( 'WC' ) && WC()->cart instanceof \WC_Cart ) {
+			foreach ( WC()->cart->get_cart() as $cart_item ) {
+				if ( is_array( $cart_item ) && isset( $cart_item['subscription_renewal'] ) ) {
+					$renewal = true;
+					break;
+				}
+			}
+		}
+		return array( 'is_renewal' => $renewal );
 	}
 
 	/**
@@ -115,6 +184,9 @@ final class WooBlockCheckoutConsent {
 			$enum         = array_slice( $pids, 0, self::MAX_IDS );
 			$contains     = $this->cart_items_contains_schema( $enum, false );
 			$not_contains = $this->cart_items_contains_schema( $enum, true );
+			// Required only when the cart holds a tagged product AND is not a renewal; hidden otherwise.
+			$required = array( 'allOf' => array( $contains, $this->cart_renewal_schema( false ) ) );
+			$hidden   = array( 'anyOf' => array( $not_contains, $this->cart_renewal_schema( true ) ) );
 
 			woocommerce_register_additional_checkout_field(
 				array(
@@ -122,8 +194,8 @@ final class WooBlockCheckoutConsent {
 					'label'         => $text,
 					'location'      => 'order',
 					'type'          => 'checkbox',
-					'required'      => $contains,     // required when cart contains a tagged product.
-					'hidden'        => $not_contains, // hidden when it does not.
+					'required'      => $required, // required when the cart holds a tagged product and is not a renewal.
+					'hidden'        => $hidden,   // hidden otherwise.
 					'error_message' => __( 'Please confirm the required acknowledgement to proceed.', 'wwu-withdrawal-button' ),
 				)
 			);
@@ -255,24 +327,8 @@ final class WooBlockCheckoutConsent {
 			$products   = array_map( 'intval', (array) ( $sets['products'] ?? array() ) );
 			$categories = array_map( 'intval', (array) ( $sets['categories'] ?? array() ) );
 
-			if ( ! empty( $categories ) && function_exists( 'wc_get_products' ) ) {
-				$in_cats = wc_get_products(
-					array(
-						'limit'     => self::MAX_IDS,
-						'return'    => 'ids',
-						'status'    => 'publish',
-						'tax_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- bounded, cached.
-							array(
-								'taxonomy' => 'product_cat',
-								'field'    => 'term_id',
-								'terms'    => $categories,
-							),
-						),
-					)
-				);
-				if ( is_array( $in_cats ) ) {
-					$products = array_merge( $products, array_map( 'intval', $in_cats ) );
-				}
+			if ( ! empty( $categories ) ) {
+				$products = array_merge( $products, $this->product_ids_in_categories( $categories ) );
 			}
 
 			// The block checkout's `cart.items` carries the VARIATION id for a variable
@@ -285,6 +341,41 @@ final class WooBlockCheckoutConsent {
 
 		set_transient( self::CACHE, $map, HOUR_IN_SECONDS );
 		return $map;
+	}
+
+	/**
+	 * Published product ids assigned to any of the given product categories (bounded).
+	 *
+	 * Read straight from the term tables: this runs on `woocommerce_init`, which fires
+	 * BEFORE WooCommerce registers its taxonomies, so a taxonomy-aware query (WP_Query
+	 * `tax_query`, `wc_get_products`) matches nothing at that point and category-tagged
+	 * products would never be asked for the acknowledgement.
+	 *
+	 * @param int[] $term_ids Product category term ids.
+	 * @return int[]
+	 */
+	private function product_ids_in_categories( array $term_ids ): array {
+		global $wpdb;
+		$term_ids = array_values( array_filter( array_map( 'intval', $term_ids ) ) );
+		if ( empty( $term_ids ) ) {
+			return array();
+		}
+		$placeholders = implode( ',', array_fill( 0, count( $term_ids ), '%d' ) );
+		$args         = array_merge( $term_ids, array( self::MAX_IDS ) );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- placeholders are generated from the count of integer ids; result cached by the caller.
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT p.ID FROM {$wpdb->posts} p
+				INNER JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID
+				INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+				WHERE p.post_type = 'product' AND p.post_status = 'publish'
+				AND tt.taxonomy = 'product_cat' AND tt.term_id IN ({$placeholders})
+				ORDER BY p.ID LIMIT %d",
+				$args
+			)
+		);
+		// phpcs:enable
+		return array_map( 'intval', (array) $ids );
 	}
 
 	/**
@@ -342,6 +433,45 @@ final class WooBlockCheckoutConsent {
 				),
 			),
 		);
+	}
+
+	/**
+	 * JSON-Schema fragment on the cart extension flag.
+	 *
+	 * With `$renewal` true it matches only when the flag is present and true (so a store
+	 * where the extension is missing never hides the field by mistake); with false it
+	 * matches unless the flag is present and true.
+	 *
+	 * @param bool $renewal Whether to match renewal carts.
+	 * @return array<string,mixed>
+	 */
+	private function cart_renewal_schema( bool $renewal ): array {
+		$flag = array(
+			'type'       => 'object',
+			'properties' => array(
+				'cart' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'extensions' => array(
+							'type'       => 'object',
+							'properties' => array(
+								self::EXT_NS => array(
+									'type'       => 'object',
+									'properties' => array(
+										'is_renewal' => array( 'const' => true ),
+									),
+									'required'   => array( 'is_renewal' ),
+								),
+							),
+							'required'   => array( self::EXT_NS ),
+						),
+					),
+					'required'   => array( 'extensions' ),
+				),
+			),
+			'required'   => array( 'cart' ),
+		);
+		return $renewal ? $flag : array( 'not' => $flag );
 	}
 
 	/**
