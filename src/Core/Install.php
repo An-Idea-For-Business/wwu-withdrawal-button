@@ -137,6 +137,7 @@ final class Install {
 
 		// Daily consent-retention purge (GDPR storage limitation).
 		ConsentRetention::schedule();
+		\WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::requeue();
 
 		// Invalidate any Complianz blocked-scripts cache so our marker is honoured.
 		\WebWakeUpWdb\WithdrawalButton\Compat\Complianz::bust_cache();
@@ -448,7 +449,7 @@ final class Install {
 	 * @return void
 	 */
 	private static function clear_site_schedules(): void {
-		foreach ( array( self::CRON_COMPLETE_NETWORK, ConsentRetention::CRON_HOOK, \WebWakeUpWdb\WithdrawalButton\Timestamp\TimestampService::CRON_UPGRADE, \WebWakeUpWdb\WithdrawalButton\Api\Webhook::DELIVER_HOOK ) as $hook ) {
+		foreach ( array( self::CRON_COMPLETE_NETWORK, ConsentRetention::CRON_HOOK, \WebWakeUpWdb\WithdrawalButton\Timestamp\TimestampService::CRON_UPGRADE, \WebWakeUpWdb\WithdrawalButton\Api\Webhook::DELIVER_HOOK, \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::RETRY_HOOK, \WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher::RETRY_HOOK ) as $hook ) {
 			wp_unschedule_hook( $hook );
 		}
 	}

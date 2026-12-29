@@ -167,6 +167,8 @@ final class WithdrawalService {
 		$submitted_at = gmdate( 'Y-m-d\TH:i:s\Z' );
 		$within       = $this->window->is_within_window( $order );
 		$days_left    = $this->window->days_remaining( $order );
+		// Goods without a delivery date: nobody is called late on an estimate, but the merchant is told to check.
+		$check_date = $within && null !== $days_left && $days_left < 0 && $this->window->last_is_estimate();
 
 		$payload = array(
 			'statement'      => $req->to_array(),
@@ -176,6 +178,7 @@ final class WithdrawalService {
 			'submitted_at'   => $submitted_at,
 			'within_window'  => $within,
 			'days_left'      => $days_left,
+			'check_delivery' => $check_date,
 			'user_agent'     => ClientInfo::user_agent(),
 			'partial_refund' => method_exists( $adapter, 'is_partially_refunded' ) && $adapter->is_partially_refunded( $order->order_ref ),
 			'items_summary'  => $req->products ? '' : \WebWakeUpWdb\WithdrawalButton\DurableMedium\ReceiptBuilder::items_summary( $order ),
@@ -228,7 +231,8 @@ final class WithdrawalService {
 		Debug::info( 'withdrawal', 'confirmed', array( 'request_uid' => $request_uid, 'order_ref' => $order->order_ref, 'within_window' => $within ) );
 
 		// Subscription side-effects: stamp the subscription link + (opt-in) cancel.
-		$this->maybe_handle_subscription( $adapter, $order, $request_uid, $req, $within );
+		// When the period has probably ended, stop the renewals instead of ending access at once.
+		$this->maybe_handle_subscription( $adapter, $order, $request_uid, $req, $within && ! $check_date );
 
 		/**
 		 * Fires when a withdrawal is confirmed. The durable-medium (email/PDF) and

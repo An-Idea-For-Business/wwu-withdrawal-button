@@ -92,6 +92,7 @@ final class ConsentRetention {
 	public function purge(): void {
 		// Record that the sweep ran (for the exemptions status panel).
 		update_option( 'webwakeupwdb_consent_last_purge', gmdate( 'c' ), false );
+		\WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::requeue();
 
 		$years  = (int) ( Settings::main()['retention_years'] ?? 10 );
 		$years  = max( 1, min( 30, $years ) );
@@ -288,7 +289,13 @@ final class ConsentRetention {
 		global $wpdb;
 		$table = $wpdb->prefix . 'edd_ordermeta';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- core-prefixed table name, bound values, bounded cron.
-		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT edd_order_id FROM {$table} WHERE meta_key = %s ORDER BY edd_order_id ASC LIMIT 2000", 'webwakeupwdb_consent' ) );
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT c.edd_order_id FROM {$table} c WHERE c.meta_key = %s AND NOT EXISTS ( SELECT 1 FROM {$table} p WHERE p.edd_order_id = c.edd_order_id AND p.meta_key = %s ) ORDER BY c.edd_order_id ASC LIMIT 2000",
+				'webwakeupwdb_consent',
+				'webwakeupwdb_consent_purged'
+			)
+		);
 		return array_map( 'strval', (array) $ids );
 	}
 
@@ -300,7 +307,13 @@ final class ConsentRetention {
 	private function fluentcart_order_refs(): array {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- bounded daily cron over this plugin's own options.
-		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 5000", $wpdb->esc_like( 'webwakeupwdb_fc_' ) . '%' ) );
+		$names = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value NOT LIKE %s ORDER BY option_id ASC LIMIT 5000",
+				$wpdb->esc_like( 'webwakeupwdb_fc_' ) . '%',
+				'%' . $wpdb->esc_like( '"consent_purged"' ) . '%'
+			)
+		);
 		$ids   = array();
 		foreach ( (array) $names as $name ) {
 			$id = substr( (string) $name, strlen( 'webwakeupwdb_fc_' ) );

@@ -48,14 +48,15 @@ function webwakeupwdb_uninstall_cleanup_site(): void {
 		delete_option( $option );
 	}
 
-	// Any other configuration option of the plugin (everything except the signing secret and
-	// the FluentCart per-order records, which hold evidence and follow the erase choice below).
+	// Any other configuration option of the plugin (everything except the signing secret, the
+	// FluentCart per-order records and the evidence still waiting to be written, which follow
+	// the erase choice below).
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_fc\\_%' AND option_name <> 'webwakeupwdb_secret'" );
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_fc\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_evidence\\_%' AND option_name <> 'webwakeupwdb_secret'" );
 
 	// Scheduled events: clear every instance whatever its arguments (webhook retries and the
 	// network provisioning batches carry arguments, which wp_clear_scheduled_hook() would not match).
-	foreach ( array( 'webwakeupwdb_complete_network_activation', 'webwakeupwdb_timestamp_upgrade', 'webwakeupwdb_consent_retention_purge', 'webwakeupwdb_deliver_webhook' ) as $hook ) {
+	foreach ( array( 'webwakeupwdb_complete_network_activation', 'webwakeupwdb_timestamp_upgrade', 'webwakeupwdb_consent_retention_purge', 'webwakeupwdb_deliver_webhook', 'webwakeupwdb_retry_evidence', 'webwakeupwdb_retry_receipt' ) as $hook ) {
 		wp_unschedule_hook( $hook );
 	}
 
@@ -70,7 +71,7 @@ function webwakeupwdb_uninstall_cleanup_site(): void {
 		$wpdb->query( "DROP TABLE IF EXISTS {$ts_table}" );
 
 		// FluentCart per-order records (options).
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_fc\\_%'" );
+		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_fc\\_%' OR option_name LIKE 'webwakeupwdb\\_evidence\\_%'" );
 		// WooCommerce (posts storage and HPOS) and Easy Digital Downloads order meta.
 		$wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE '\\_webwakeupwdb\\_%'" );
 		foreach ( array( $wpdb->prefix . 'wc_orders_meta' => 'meta_key', $wpdb->prefix . 'edd_ordermeta' => 'meta_key' ) as $meta_table => $column ) {

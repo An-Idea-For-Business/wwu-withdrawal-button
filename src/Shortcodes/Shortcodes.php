@@ -166,6 +166,7 @@ final class Shortcodes {
 				'confirm_label'  => $services->labels->confirm_label( $order->country, $locale ),
 				'days_remaining' => $services->window->days_remaining( $order ),
 				'items'          => array_values( ( new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order ) )->choices() ),
+				'guidance_order' => $order,
 			)
 		);
 	}

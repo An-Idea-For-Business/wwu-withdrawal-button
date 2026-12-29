@@ -520,6 +520,8 @@ final class SmokeTests {
 		$no_items  = $mk( array(), $d_completed );
 
 		$tests[] = $this->assert( 'window.digital_uses_order_date', $digital->window_start() == $d_paid, 'All-digital order starts the clock at the order date, not the later completed date.' );
+		$paid_later = new $cls( 'woocommerce', 'T', 'T', 'b@example.com', 0, 'IT', 'completed', 'en_US', new \DateTimeImmutable( '-30 days' ), $d_paid, $d_completed, array( $this->fake_item( true ) ), false, false, '' );
+		$tests[]    = $this->assert( 'window.digital_paid_later', $paid_later->window_start() == $d_paid, 'A service order prepared by the merchant and paid later starts the clock at the payment, not when it was prepared.' );
 		$tests[] = $this->assert( 'window.physical_uses_completed', $physical->window_start() == $d_completed, 'Physical order starts at the completed (delivery proxy) date — unchanged behaviour.' );
 		$tests[] = $this->assert( 'window.mixed_treated_physical', $mixed->window_start() == $d_completed, 'Mixed cart (digital + physical) is treated as physical (completed date).' );
 		$tests[] = $this->assert( 'window.physical_uncompleted_fallback', $phys_open->window_start() == $d_paid, 'Physical order not yet completed falls back to the order date (countdown preserved).' );

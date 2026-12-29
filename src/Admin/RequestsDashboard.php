@@ -152,9 +152,14 @@ final class RequestsDashboard {
 				$products_out[] = $pq > 0 ? sprintf( __( '%1$s × %2$d', 'wwu-withdrawal-button' ), $pname, $pq ) : $pname;
 			}
 			echo '<td>' . ( ! empty( $products_out ) ? esc_html( implode( ', ', $products_out ) ) : '&mdash;' ) . '</td>';
-			echo '<td>' . ( $within
-				? '<span class="webwakeupwdb-badge webwakeupwdb-badge--ok">' . esc_html__( 'Yes', 'wwu-withdrawal-button' ) . '</span>'
-				: '<span class="webwakeupwdb-badge webwakeupwdb-badge--warn">' . esc_html__( 'Flagged late', 'wwu-withdrawal-button' ) . '</span>' ) . '</td>';
+			if ( ! $within ) {
+				$badge = array( 'warn', __( 'Flagged late', 'wwu-withdrawal-button' ) );
+			} elseif ( ! empty( $payload['check_delivery'] ) ) {
+				$badge = array( 'warn', __( 'Check the delivery date', 'wwu-withdrawal-button' ) );
+			} else {
+				$badge = array( 'ok', __( 'Yes', 'wwu-withdrawal-button' ) );
+			}
+			echo '<td><span class="webwakeupwdb-badge webwakeupwdb-badge--' . esc_attr( $badge[0] ) . '">' . esc_html( $badge[1] ) . '</span></td>';
 
 			// Processing status (refunded > processed > open).
 			echo '<td>' . $this->status_cell( $order_ref, $processed_at, $adapter ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with escaped parts + wc_price.

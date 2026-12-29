@@ -287,6 +287,28 @@ final class WebWakeUpWdb_Test_Subscription {
 		$events = array_filter( $log->for_order( 'woocommerce', $whole ), static fn( $row ) => 'subscription_cancelled' === $row['event'] );
 		$check( 'cancelled' === $one->get_status() && 'cancelled' === $two->get_status() && 2 === count( $events ), 'Whole order changes and logs both contracts' );
 
+		// Goods completed long ago, no delivery date: never called late, but the merchant is told to check.
+		$goods = $create();
+		$box   = new WebWakeUpWdb_Test_Subscription( array( $items[1] ) );
+		$GLOBALS['webwakeupwdb_test_subs'][ $goods ] = array( 301 => $box );
+		$native                                      = wc_get_order( $goods );
+		$native->set_status( 'completed' );
+		$native->set_date_completed( time() - 40 * DAY_IN_SECONDS );
+		$native->save();
+		$reload();
+		$checked = $withdraw( $goods, $request( $goods ) );
+		$row     = json_decode( $log->find( $checked['request_uid'], 'confirmed' )['payload_json'], true );
+		$check( true === $row['within_window'] && true === $row['check_delivery'], 'Old goods order asks for the delivery date instead of being called late' );
+		$check( false !== strpos( Template::render( 'emails/admin-notification.php', $data ), 'Check the delivery date' ), 'Merchant email asks to check the delivery date' );
+		$check( 'pending-cancel' === $box->get_status(), 'Period probably over: renewals stop, access is not cut' );
+
+		$key = 'test-' . wp_generate_uuid4();
+		add_option( 'webwakeupwdb_evidence_' . $key, array( 'event' => 'test' ), '', false );
+		LogRepository::requeue();
+		$check( (bool) wp_next_scheduled( LogRepository::RETRY_HOOK, array( $key ) ), 'A waiting evidence write without its event is scheduled again' );
+		wp_clear_scheduled_hook( LogRepository::RETRY_HOOK, array( $key ) );
+		delete_option( 'webwakeupwdb_evidence_' . $key );
+
 		$old = $create();
 		wc_get_order( $old )->update_status( 'wb-requested' );
 		$reload();

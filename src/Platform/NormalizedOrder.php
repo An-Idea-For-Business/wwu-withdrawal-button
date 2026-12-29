@@ -137,7 +137,7 @@ final class NormalizedOrder {
 	 * delivery date, so we approximate:
 	 *
 	 *   - All-digital order (no line ships) → the ORDER date
-	 *     (created → paid): the contract is concluded at purchase and is never
+	 *     (paid → created): the contract is concluded at purchase and is never
 	 *     deferred to a later fulfilment/completed date.
 	 *   - Otherwise (any tangible item, mixed cart, or unknown contents) →
 	 *     completed → paid → created. This is UNCHANGED from earlier behaviour:
@@ -152,7 +152,7 @@ final class NormalizedOrder {
 	 */
 	public function window_start(): ?\DateTimeImmutable {
 		if ( $this->is_all_digital() ) {
-			return $this->created ?? $this->paid;
+			return $this->paid ?? $this->created;
 		}
 		return $this->completed ?? $this->paid ?? $this->created;
 	}

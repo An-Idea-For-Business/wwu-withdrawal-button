@@ -77,7 +77,9 @@ final class WindowCalculator {
 	 */
 	public function start( NormalizedOrder $order ): array {
 		if ( $order->is_all_digital() ) {
-			return array( $order->created ?? $order->paid, false );
+			// The payment date when there is one: an order prepared by the merchant and paid later
+			// through a payment link must not start the consumer's period before they agreed to it.
+			return array( $order->window_start(), false );
 		}
 
 		/**
@@ -129,15 +131,20 @@ final class WindowCalculator {
 		for ( $i = 0; $i < 14 && $this->is_non_working_day( $end, $order ); $i++ ) {
 			$end = $end->modify( '+1 day' );
 		}
-		$deadline = $end->setTime( 23, 59, 59 );
+		$computed = $end->setTime( 23, 59, 59 );
 		/**
-		 * Filter the computed deadline (e.g. to use a real delivery date).
+		 * Filter the computed deadline (e.g. to use a real delivery date). A different value
+		 * is taken as known, not as an estimate.
 		 *
 		 * @param \DateTimeImmutable $deadline Deadline.
 		 * @param NormalizedOrder    $order    Order.
 		 * @param int                $days     Window length.
 		 */
-		return apply_filters( 'webwakeupwdb_compute_deadline', $deadline, $order, $days );
+		$deadline = apply_filters( 'webwakeupwdb_compute_deadline', $computed, $order, $days );
+		if ( $deadline != $computed ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- compares the instants, not the objects.
+			$this->last_is_estimate = false;
+		}
+		return $deadline;
 	}
 
 	/**

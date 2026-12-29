@@ -126,6 +126,25 @@ final class LogRepository {
 	}
 
 	/**
+	 * Schedule again the waiting writes that lost their event, e.g. because the plugin was
+	 * deactivated in the meantime. Runs with the daily retention sweep and on activation.
+	 *
+	 * @return void
+	 */
+	public static function requeue(): void {
+		global $wpdb;
+		$prefix = 'webwakeupwdb_evidence_';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- this plugin's own options, normally none.
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT 200", $wpdb->esc_like( $prefix ) . '%' ) );
+		foreach ( (array) $names as $name ) {
+			$args = array( substr( (string) $name, strlen( $prefix ) ) );
+			if ( ! wp_next_scheduled( self::RETRY_HOOK, $args ) ) {
+				wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RETRY_HOOK, $args );
+			}
+		}
+	}
+
+	/**
 	 * Insert one event under the chain lock.
 	 *
 	 * @param array $row Evidence fields.

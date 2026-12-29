@@ -63,6 +63,7 @@ final class ReceiptBuilder {
 
 		return array(
 			'within_window'     => $within,
+			'check_delivery'    => ! empty( $row_payload['check_delivery'] ),
 			'request_uid'       => $request_uid,
 			'order_number'      => $row_payload['order_number'] ?? $order->number,
 			'name'              => $req->name,

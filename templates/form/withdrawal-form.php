@@ -39,12 +39,8 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 
 	<?php
 	// Reassuring, plain-language explanation of the process (UX + transparency).
-	echo \WebWakeUpWdb\WithdrawalButton\Frontend\Template::render( 'partials/consumer-guidance.php' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the partial escapes its own output.
+	echo \WebWakeUpWdb\WithdrawalButton\Frontend\Template::render( 'partials/consumer-guidance.php', isset( $guidance_order ) ? array( 'guidance_order' => $guidance_order ) : array() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the partial escapes its own output.
 	?>
-
-	<noscript>
-		<p class="webwakeupwdb-noscript"><?php esc_html_e( 'JavaScript is required to use the withdrawal form. You may also use the model withdrawal form provided in our terms.', 'wwu-withdrawal-button' ); ?></p>
-	</noscript>
 
 	<form class="webwakeupwdb-form" data-step="1" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 		<input type="hidden" name="action" value="webwakeupwdb_noscript_statement" />
