@@ -206,6 +206,40 @@ if ( ! function_exists( 'wcs_create_subscription' ) || ! class_exists( Services:
 		$withdraw( $ref );
 		$check( 'cancelled' === $status( $subs[0] ), 'An already cancelled subscription raises no error', wp_json_encode( $results( $ref ) ) );
 
+		// Goods delivered today do not reopen the period of a service bought 45 days ago in the same order.
+		foreach ( array( array( 'Club' ), array() ) as $names ) {
+			list( $ref, $subs ) = $create( array( $club, $book ), array( array( $club ) ) );
+			$old                = wc_get_order( $ref );
+			$old->set_date_created( time() - 45 * DAY_IN_SECONDS );
+			$old->set_date_paid( time() - 45 * DAY_IN_SECONDS );
+			$old->set_status( 'completed' );
+			$old->set_date_completed( time() );
+			$old->save();
+			$uid  = $withdraw( $ref, $names );
+			$sent = json_decode( $log->find( $uid, 'confirmed' )['payload_json'], true );
+			$check( 'pending-cancel' === $status( $subs[0] ), 'A late service keeps its paid period next to fresh goods', $status( $subs[0] ) );
+			$check( ( array() === $names ) === $sent['within_window'], 'The period is the one of the withdrawn products', wp_json_encode( array( $names, $sent['within_window'] ) ) );
+		}
+
+		// The setting covers the initial order only.
+		list( $ref, $subs ) = $create( array( $club ), array( array( $club ) ) );
+		$renewal            = wcs_create_renewal_order( wcs_get_subscription( $subs[0] ) );
+		$renewal->set_billing_country( 'IT' );
+		$renewal->set_billing_email( 'buyer@example.org' );
+		$renewal->payment_complete();
+		$both = static fn() => array(
+			'enabled'                           => true,
+			'cancel_subscription_on_withdrawal' => true,
+			'treat_renewals_as_withdrawable'    => true,
+		);
+		add_filter( 'pre_option_webwakeupwdb_settings', $both, 99 );
+		Settings::flush();
+		$before = wcs_get_subscription( $subs[0] )->get_time( 'next_payment' );
+		$withdraw( (string) $renewal->get_id() );
+		remove_filter( 'pre_option_webwakeupwdb_settings', $both, 99 );
+		Settings::flush();
+		$check( 'active' === $status( $subs[0] ) && $before === wcs_get_subscription( $subs[0] )->get_time( 'next_payment' ), 'Withdrawing from a renewal leaves the subscription to the merchant', $status( $subs[0] ) );
+
 		// R3-04. Run the real copier, including its fallback copy_order path for switches.
 		wc_load_cart();
 		list( $ref, $subs ) = $create( array( $club ), array( array( $club ) ) );

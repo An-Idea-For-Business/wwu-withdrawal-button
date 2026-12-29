@@ -52,9 +52,13 @@ final class ExemptionNoteRenderer {
 		 * via array keys so a reason appearing on multiple items is only listed once.
 		 */
 		$reason_ids = array();
-		foreach ( $order->items as $item ) {
+		$adapter    = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( $order->platform );
+		$evaluator  = new \WebWakeUpWdb\WithdrawalButton\Domain\ArticleFiftyNineEvaluator();
+		// Explain what is left of the order: a product already withdrawn is not an exempt one.
+		$items = $adapter ? ( new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order ) )->items : $order->items;
+		foreach ( $items as $item ) {
 			$id = ExemptionResolver::reason_for_item( (array) $item, $order );
-			if ( null === $id ) {
+			if ( null === $id || $evaluator->item_is_withdrawable( (array) $item, $order ) ) {
 				continue;
 			}
 			$def = ExceptionTypes::get( $id );

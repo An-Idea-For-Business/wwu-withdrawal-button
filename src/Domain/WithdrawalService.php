@@ -81,6 +81,15 @@ final class WithdrawalService {
 			);
 		}
 
+		// The merchant can hand FluentCart's withdrawals to its own add-on while a form is open.
+		if ( $adapter instanceof \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter && ! $adapter::should_render() ) {
+			return new \WP_Error(
+				'webwakeupwdb_not_withdrawable',
+				__( 'This order is not eligible for the right of withdrawal.', 'wwu-withdrawal-button' ),
+				array( 'status' => 403 )
+			);
+		}
+
 		$scope = new WithdrawalScope( $adapter, $order );
 		if ( $adapter->is_refunded( $order->order_ref ) || $req->order_ref !== $order->order_ref || ! $scope->normalize( $req ) ) {
 			return $this->invalid_selection();
@@ -94,6 +103,7 @@ final class WithdrawalService {
 			array(
 				'request_uid' => $request_uid,
 				'statement'   => $req->to_array(),
+				'lines'       => $scope->fingerprint(),
 				'token_hash'  => wp_hash( $token ),
 				'expires'     => time() + ( 48 * HOUR_IN_SECONDS ),
 			)
@@ -135,6 +145,95 @@ final class WithdrawalService {
 	 * @return array|\WP_Error Result payload, or WP_Error on failure.
 	 */
 	public function confirm( OrderDataSource $adapter, NormalizedOrder $order, WithdrawalRequest $req, string $request_uid, string $token ) {
+		// One confirmation at a time per order: a double click sends two, and both would find the token unused.
+		$lock = $this->lock( $order );
+		if ( null === $lock ) {
+			return new \WP_Error( 'webwakeupwdb_busy', __( 'Your withdrawal is already being registered. Please wait a few seconds and try again.', 'wwu-withdrawal-button' ), array( 'status' => 409 ) );
+		}
+		try {
+			if ( method_exists( $adapter, 'refresh' ) ) {
+				$adapter->refresh( $order->order_ref );
+			}
+			$recorded = $this->record_confirmation( $adapter, $order, $req, $request_uid, $token );
+		} finally {
+			$this->unlock( $lock );
+		}
+		if ( is_wp_error( $recorded ) || ! isset( $recorded['confirmed'] ) ) {
+			return $recorded; // An error, or the result of the first confirmation.
+		}
+		list( $req, $log_id, $submitted_at, $within, $check_date ) = $recorded['confirmed'];
+
+		$adapter->mark_withdrawal_requested( $order->order_ref );
+		$adapter->add_note(
+			$order->order_ref,
+			$within
+				? __( 'Right of withdrawal exercised by the consumer (within the period).', 'wwu-withdrawal-button' )
+				: __( 'Right of withdrawal exercised by the consumer — flagged outside the computed period; please verify validity.', 'wwu-withdrawal-button' )
+		);
+
+		Debug::info( 'withdrawal', 'confirmed', array( 'request_uid' => $request_uid, 'order_ref' => $order->order_ref, 'within_window' => $within ) );
+
+		// Subscription side-effects: stamp the subscription link + (opt-in) cancel.
+		// When the period has probably ended, stop the renewals instead of ending access at once.
+		$this->maybe_handle_subscription( $adapter, $order, $request_uid, $req, $within && ! $check_date );
+
+		/**
+		 * Fires when a withdrawal is confirmed. The durable-medium (email/PDF) and
+		 * timestamping layers listen here to send the acknowledgement and anchor
+		 * the log hash. Refer to the order via the adapter + order_ref.
+		 *
+		 * @param string            $request_uid Request UID.
+		 * @param NormalizedOrder   $order       Order.
+		 * @param WithdrawalRequest $req         Statement.
+		 * @param int               $log_id      Immutable-log row id.
+		 * @param OrderDataSource   $adapter     Platform adapter.
+		 */
+		do_action( 'webwakeupwdb_withdrawal_confirmed', $request_uid, $order, $req, $log_id, $adapter );
+
+		return $this->result( $adapter, $order, $request_uid, $log_id, false, $submitted_at, $within );
+	}
+
+	/**
+	 * Wait for the exclusive right to confirm a withdrawal on one order.
+	 *
+	 * @param NormalizedOrder $order Order.
+	 * @return string|null Lock name; an empty string when the database has no locks; null when another confirmation holds it.
+	 */
+	private function lock( NormalizedOrder $order ): ?string {
+		global $wpdb;
+		// Lock names belong to the whole database server.
+		$name = 'webwakeupwdb_' . md5( DB_NAME . '|' . $wpdb->prefix . '|' . $order->platform . '|' . $order->order_ref );
+		$got  = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, 10 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( null === $got ) {
+			return '';
+		}
+		return 1 === (int) $got ? $name : null;
+	}
+
+	/**
+	 * Release the lock taken by lock().
+	 *
+	 * @param string $name Lock name.
+	 * @return void
+	 */
+	private function unlock( string $name ): void {
+		global $wpdb;
+		if ( '' !== $name ) {
+			$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+	}
+
+	/**
+	 * Validate the token and store the confirmation, while the order is locked.
+	 *
+	 * @param OrderDataSource   $adapter     Platform adapter.
+	 * @param NormalizedOrder   $order       Order.
+	 * @param WithdrawalRequest $req         Statement.
+	 * @param string            $request_uid Request UID from step 1.
+	 * @param string            $token       Confirmation token from step 1.
+	 * @return array|\WP_Error The earlier result on a replay, or the new confirmation under the key "confirmed".
+	 */
+	private function record_confirmation( OrderDataSource $adapter, NormalizedOrder $order, WithdrawalRequest $req, string $request_uid, string $token ) {
 		// Idempotency: if this request was already confirmed, return the prior result.
 		$confirmed_uid = (string) $adapter->get_meta( $order->order_ref, 'confirmed_uid' );
 		if ( '' !== $confirmed_uid && hash_equals( $confirmed_uid, $request_uid ) ) {
@@ -160,13 +259,17 @@ final class WithdrawalService {
 		}
 		$scope = new WithdrawalScope( $adapter, $order );
 		if ( $adapter->is_refunded( $order->order_ref ) || $req->order_ref !== $order->order_ref || ! $scope->normalize( $req )
-			|| ( isset( $pending['statement'] ) && $pending['statement'] !== $req->to_array() ) ) {
+			|| ( isset( $pending['statement'] ) && $pending['statement'] !== $req->to_array() )
+			// "The whole order" is the order the consumer saw: a line added since then needs a new statement.
+			|| ( ! $req->products && isset( $pending['lines'] ) && $pending['lines'] !== $scope->fingerprint() ) ) {
 			return $this->invalid_selection();
 		}
 
 		$submitted_at = gmdate( 'Y-m-d\TH:i:s\Z' );
-		$within       = $this->window->is_within_window( $order );
-		$days_left    = $this->window->days_remaining( $order );
+		// The period of what is withdrawn: goods delivered today do not reopen a service bought weeks ago.
+		$chosen       = $scope->chosen_order( $order, $req );
+		$within       = $this->window->is_within_window( $chosen );
+		$days_left    = $this->window->days_remaining( $chosen );
 		// Goods without a delivery date: nobody is called late on an estimate, but the merchant is told to check.
 		$check_date = $within && null !== $days_left && $days_left < 0 && $this->window->last_is_estimate();
 
@@ -220,34 +323,7 @@ final class WithdrawalService {
 		}
 		$adapter->batch_meta( $order->order_ref, $meta );
 
-		$adapter->mark_withdrawal_requested( $order->order_ref );
-		$adapter->add_note(
-			$order->order_ref,
-			$within
-				? __( 'Right of withdrawal exercised by the consumer (within the period).', 'wwu-withdrawal-button' )
-				: __( 'Right of withdrawal exercised by the consumer — flagged outside the computed period; please verify validity.', 'wwu-withdrawal-button' )
-		);
-
-		Debug::info( 'withdrawal', 'confirmed', array( 'request_uid' => $request_uid, 'order_ref' => $order->order_ref, 'within_window' => $within ) );
-
-		// Subscription side-effects: stamp the subscription link + (opt-in) cancel.
-		// When the period has probably ended, stop the renewals instead of ending access at once.
-		$this->maybe_handle_subscription( $adapter, $order, $request_uid, $req, $within && ! $check_date );
-
-		/**
-		 * Fires when a withdrawal is confirmed. The durable-medium (email/PDF) and
-		 * timestamping layers listen here to send the acknowledgement and anchor
-		 * the log hash. Refer to the order via the adapter + order_ref.
-		 *
-		 * @param string            $request_uid Request UID.
-		 * @param NormalizedOrder   $order       Order.
-		 * @param WithdrawalRequest $req         Statement.
-		 * @param int               $log_id      Immutable-log row id.
-		 * @param OrderDataSource   $adapter     Platform adapter.
-		 */
-		do_action( 'webwakeupwdb_withdrawal_confirmed', $request_uid, $order, $req, $log_id, $adapter );
-
-		return $this->result( $adapter, $order, $request_uid, $log_id, false, $submitted_at, $within );
+		return array( 'confirmed' => array( $req, $log_id, $submitted_at, $within, $check_date ) );
 	}
 
 	/**
@@ -292,6 +368,11 @@ final class WithdrawalService {
 
 		$opted_in = ! empty( \WebWakeUpWdb\WithdrawalButton\Core\Settings::main()['cancel_subscription_on_withdrawal'] );
 		if ( ! $opted_in || ! $adapter instanceof \WebWakeUpWdb\WithdrawalButton\Platform\SubscriptionAware ) {
+			return;
+		}
+		// The setting covers the initial order only. What a renewal's withdrawal ends is the merchant's call.
+		if ( $order->is_renewal ) {
+			$adapter->add_note( $order->order_ref, '#' . $sub_ref . ' — ' . __( 'Check the withdrawn items and cancel the affected subscription manually. For a late request, stop renewals at the end of the paid period.', 'wwu-withdrawal-button' ) );
 			return;
 		}
 

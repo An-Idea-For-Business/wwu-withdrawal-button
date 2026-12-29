@@ -83,45 +83,83 @@ final class WithdrawalScope {
 			return;
 		}
 
-		$used = $this->used;
+		$evaluator = new ArticleFiftyNineEvaluator();
+		$covered   = array();
+		$exempt    = array();
 		foreach ( $order->items as $item ) {
+			if ( $evaluator->item_is_withdrawable( $item, $order ) ) {
+				$covered[] = $item;
+			} else {
+				$exempt[] = $item;
+			}
+		}
+		// Statements name products, not lines. Of two lines with the same name, the withdrawn units
+		// come from the one the right covers (Art. 59): the other one cannot be withdrawn.
+		$used    = $this->used;
+		$covered = self::remaining( $covered, $used );
+		$exempt  = self::remaining( $exempt, $used );
+		if ( $covered && $exempt ) {
+			$this->exempt = array_values( array_unique( array_map( array( WithdrawalRequest::class, 'product_name' ), array_column( $exempt, 'name' ) ) ) );
+		}
+		// With nothing covered left the applicability decision hides the function and explains why.
+		$this->items     = $covered ? $covered : $exempt;
+		$this->exhausted = ! empty( $this->used ) && empty( $this->items );
+	}
+
+	/**
+	 * Subtract the withdrawn units from some lines.
+	 *
+	 * @param array $lines Line items.
+	 * @param array $used  Withdrawn units by product name; what is subtracted is taken off.
+	 * @return array Lines with units left.
+	 */
+	private static function remaining( array $lines, array &$used ): array {
+		$left = array();
+		foreach ( $lines as $item ) {
 			$name          = WithdrawalRequest::product_name( (string) $item['name'] );
 			$qty           = (int) ( $item['qty'] ?? 1 );
 			$taken         = min( $qty, $used[ $name ] ?? 0 );
 			$used[ $name ] = ( $used[ $name ] ?? 0 ) - $taken;
 			if ( $qty > $taken ) {
-				$item['qty']   = $qty - $taken;
-				$this->items[] = $item;
+				$item['qty'] = $qty - $taken;
+				$left[]      = $item;
 			}
 		}
-		$this->exhausted = ! empty( $this->used ) && empty( $this->items );
-		$this->set_exempt_aside( $order );
+		return $left;
 	}
 
 	/**
-	 * In a mixed order, keep only the lines the right of withdrawal still covers (Art. 59).
+	 * Identify the lines on offer, to notice an order edited between the statement and its confirmation.
 	 *
-	 * An order with no covered line is left as it is: the applicability decision hides the function
-	 * and explains why.
-	 *
-	 * @param NormalizedOrder $order Original order.
-	 * @return void
+	 * @return string
 	 */
-	private function set_exempt_aside( NormalizedOrder $order ): void {
-		$evaluator = new ArticleFiftyNineEvaluator();
-		$covered   = array();
-		$exempt    = array();
+	public function fingerprint(): string {
+		$lines = array();
 		foreach ( $this->items as $item ) {
-			if ( $evaluator->item_is_withdrawable( $item, $order ) ) {
-				$covered[] = $item;
-			} else {
-				$exempt[] = WithdrawalRequest::product_name( (string) $item['name'] );
+			$lines[] = array( (int) ( $item['line_id'] ?? 0 ), (int) ( $item['product_id'] ?? 0 ), (string) $item['name'], (int) $item['qty'] );
+		}
+		return md5( (string) wp_json_encode( $lines ) );
+	}
+
+	/**
+	 * The order reduced to the products of a statement.
+	 *
+	 * @param NormalizedOrder   $order   Original order.
+	 * @param WithdrawalRequest $request Normalized statement.
+	 * @return NormalizedOrder
+	 */
+	public function chosen_order( NormalizedOrder $order, WithdrawalRequest $request ): NormalizedOrder {
+		$chosen = clone $order;
+		$lines  = array();
+		foreach ( $this->items as $item ) {
+			if ( ! $request->products || in_array( WithdrawalRequest::product_name( (string) $item['name'] ), $request->products, true ) ) {
+				$lines[] = $item;
 			}
 		}
-		if ( $covered && $exempt ) {
-			$this->items  = $covered;
-			$this->exempt = array_values( array_unique( $exempt ) );
+		if ( $lines ) {
+			$chosen->items = $lines;
 		}
+		return $chosen;
 	}
 
 	/**

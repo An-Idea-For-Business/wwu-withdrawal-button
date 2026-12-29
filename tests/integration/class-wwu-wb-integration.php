@@ -1288,7 +1288,14 @@ final class WWU_WB_Integration {
 			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_c' => array( 'products' => array( 301 ), 'categories' => array() ), '59_o' => array( 'products' => array( 302 ), 'categories' => array() ), 'manual' => array( 'products' => array( 303 ), 'categories' => array() ) ) ) );
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 			$n_unc = wp_strip_all_tags( $notes::render( $this->fake_order( 'IT', 'completed', false, array( $item( 301 ) ) ) ) );
+			$agreed = static function () {
+				return array( array( 'product_id' => 302, 'reason_id' => '59_o' ) );
+			};
+			$n_none = $notes::render( $this->fake_order( 'IT', 'completed', false, array( $item( 302 ) ) ) );
+			add_filter( 'webwakeupwdb_exemption_consent', $agreed, 99 );
 			$n_con = wp_strip_all_tags( $notes::render( $this->fake_order( 'IT', 'completed', false, array( $item( 302 ) ) ) ) );
+			remove_filter( 'webwakeupwdb_exemption_consent', $agreed, 99 );
+			$tests[] = $this->assert( 'note.no_consent_no_claim', '' === $n_none, 'Without a recorded consent nothing is said about it: ' . wp_strip_all_tags( $n_none ) );
 			$n_man = wp_strip_all_tags( $notes::render( $this->fake_order( 'IT', 'completed', false, array( $item( 303 ) ) ) ) );
 			$tests[] = $this->assert( 'note.unconditional_no_agreement_claim', '' !== $n_unc && false === stripos( $n_unc, 'agreed' ), 'An unconditional exception is not described as agreed at checkout: ' . $n_unc );
 			$tests[] = $this->assert( 'note.conditional_mentions_agreement', false !== stripos( $n_con, 'expressly agreed' ), 'A consent-based exception says the consumer agreed: ' . $n_con );
@@ -1534,6 +1541,41 @@ final class WWU_WB_Integration {
 
 			$adapter->set_meta( $ref, 'withdrawn', $mixed->totals( $whole ) );
 			$tests[] = $this->assert( 'mixed_exempt.nothing_left', ! $services->applicability->decide( $adapter->get_order( $ref ) )->show, 'Once the covered product is withdrawn, the function is gone.' );
+
+			// Two lines with the same name: the withdrawn unit is the one the right still covers, in any order.
+			$lines = array_keys( $order->get_items() );
+			foreach ( $order->get_items() as $line ) {
+				$line->set_name( 'Lesson' );
+				$line->set_quantity( 1 );
+				$line->save();
+			}
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_a' => array( 'products' => array( $course, $products['Mug']->get_id() ), 'categories' => array() ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+			$adapter->flush();
+			$adapter->batch_meta( $ref, array( 'withdrawn' => array( 'Lesson' => 1 ), 'consent' => array( array( 'product_id' => $course, 'reason_id' => '59_a' ), array( 'product_id' => $products['Mug']->get_id(), 'reason_id' => '59_a' ) ) ) );
+			$shown = array();
+			foreach ( $lines as $line_id ) {
+				\WebWakeUpWdb\WithdrawalButton\Domain\ServicePerformance::mark( 'woocommerce', $ref, true, $line_id );
+				$adapter->flush();
+				$shown[] = $services->applicability->decide( $adapter->get_order( $ref ) )->show;
+				\WebWakeUpWdb\WithdrawalButton\Domain\ServicePerformance::mark( 'woocommerce', $ref, false, $line_id );
+			}
+			$adapter->flush();
+			$shown[] = $services->applicability->decide( $adapter->get_order( $ref ) )->show;
+			$tests[] = $this->assert( 'mixed_exempt.same_name', array( false, false, true ) === $shown, 'One of two equal names withdrawn, the other performed: nothing left, whichever comes first (got ' . wp_json_encode( $shown ) . ').' );
+
+			// The explanation is about what is left: a withdrawn service was not agreed away.
+			foreach ( $order->get_items() as $line ) {
+				$line->set_name( $course === $line->get_product_id() ? 'Course' : 'Mug' );
+				$line->save();
+			}
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_a' => array( 'products' => array( $course ), 'categories' => array() ), '59_c' => array( 'products' => array( $products['Mug']->get_id() ), 'categories' => array() ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+			$adapter->flush();
+			$adapter->batch_meta( $ref, array( 'withdrawn' => array( 'Course' => 1 ), 'consent' => '' ) );
+			$adapter->flush();
+			$note    = wp_strip_all_tags( \WebWakeUpWdb\WithdrawalButton\Frontend\ExemptionNoteRenderer::render( $adapter->get_order( $ref ) ) );
+			$tests[] = $this->assert( 'mixed_exempt.note_of_the_rest', '' !== $note && false === stripos( $note, 'agreed' ), 'The note explains only the products left: ' . $note );
 		} finally {
 			update_option( 'webwakeupwdb_exclusions', $saved );
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
@@ -1594,6 +1636,28 @@ final class WWU_WB_Integration {
 			// The real event also sends FluentCart's own emails, which need a complete order.
 			$hooked = 0 === has_action( 'fluent_cart/order_paid_done', array( $registry, 'flush' ) );
 			$registry->flush();
+			// Handling switched off while the form is open: no new statement, but a submitted one can be confirmed.
+			$native = static function () use ( &$off ) {
+				return $off;
+			};
+			$always = static function () {
+				return new \WebWakeUpWdb\WithdrawalButton\Domain\ApplicabilityDecision( true, true, 'mandatory', 'IT' );
+			};
+			$off    = true;
+			$flow   = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->withdrawal;
+			$asked  = \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest::from_input( array( 'order_ref' => $ref, 'name' => 'S T', 'email' => 'fresh@example.com' ) );
+			add_filter( 'webwakeupwdb_fluentcart_native_active', $native, 99 );
+			add_filter( 'webwakeupwdb_applicability_decision', $always, 99 );
+			add_filter( 'pre_wp_mail', '__return_true', 99 );
+			$refused = $flow->submit_statement( $fc, $fc->get_order( $ref ), $asked );
+			$off     = false;
+			$taken   = $flow->submit_statement( $fc, $fc->get_order( $ref ), $asked );
+			$off     = true;
+			$closed  = is_wp_error( $taken ) ? $taken : $flow->confirm( $fc, $fc->get_order( $ref ), $asked, $taken['request_uid'], $taken['confirm_token'] );
+			remove_filter( 'webwakeupwdb_fluentcart_native_active', $native, 99 );
+			remove_filter( 'webwakeupwdb_applicability_decision', $always, 99 );
+			remove_filter( 'pre_wp_mail', '__return_true', 99 );
+			$tests[] = $this->assert( 'fresh.fluentcart_handed_over', is_wp_error( $refused ) && ! is_wp_error( $closed ), 'FluentCart handling switched off refuses new statements and keeps the submitted ones: ' . ( is_wp_error( $closed ) ? $closed->get_error_message() : 'ok' ) );
 			$tests[] = $this->assert( 'fresh.fluentcart', $hooked && 'completed' !== $before && 'completed' === $fc->get_order( $ref )->status, 'FluentCart: a completed payment is seen at once.' );
 		} finally {
 			$this->drop_same_id_orders( $trio );

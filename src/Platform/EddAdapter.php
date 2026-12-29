@@ -80,6 +80,17 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware, OrderEmail
 	}
 
 	/**
+	 * Read an order's stored data again, past the caches of this request.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return void
+	 */
+	public function refresh( string $order_ref ): void {
+		$this->flush();
+		wp_cache_delete( (int) $order_ref, 'edd_order_meta' );
+	}
+
+	/**
 	 * Load an EDD order model (guarded), cached per request.
 	 *
 	 * @param string $order_ref Order id.
@@ -331,8 +342,9 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware, OrderEmail
 			$order,
 			$request,
 			$contracts,
-			static function ( $id ) use ( $subs, $within ) {
-				if ( ! $within || ! $subs[ $id ]->can_cancel() ) {
+			$within,
+			static function ( $id, $in_time ) use ( $subs ) {
+				if ( ! $in_time || ! $subs[ $id ]->can_cancel() ) {
 					return 'manual';
 				}
 				$result = $subs[ $id ]->cancel();

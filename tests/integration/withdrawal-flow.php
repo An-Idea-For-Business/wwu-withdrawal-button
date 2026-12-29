@@ -112,6 +112,7 @@ final class WebWakeUpWdb_Test_Subscription {
 	$jobs   = array();
 	add_filter( 'pre_option_webwakeupwdb_timestamp', static fn() => array( 'provider' => 'none' ) );
 	add_filter( 'pre_option_webwakeupwdb_webhook', '__return_empty_array' );
+	add_filter( 'webwakeupwdb_rate_limit_max_attempts', static fn() => 999 ); // The suite may run several times in a few minutes.
 	add_filter(
 		'pre_option_webwakeupwdb_settings',
 		static fn() => array(
@@ -271,6 +272,28 @@ final class WebWakeUpWdb_Test_Subscription {
 		$outcome = json_decode( $event['payload_json'], true );
 		$check( 'pending-cancel' === $b->get_status() && 'pending-cancel' === $outcome['result'] && '102' === $outcome['subscription_ref'], 'Late remaining contract stops at term end' );
 		$check( ! $services->applicability->decide( $order )->show && is_wp_error( $flow->submit_statement( $adapter, $order, $request( $ref ) ) ), 'Exhausted order blocked' );
+
+		// A line added between the two steps is not part of what the consumer withdrew from.
+		$edited = $create();
+		$order  = $adapter->get_order( $edited );
+		$whole  = $request( $edited );
+		$token  = $flow->submit_statement( $adapter, $order, $whole );
+		$native = wc_get_order( $edited );
+		$native->add_product( $products[1], 1 );
+		$native->save();
+		$adapter->flush();
+		$check( is_wp_error( $flow->confirm( $adapter, $adapter->get_order( $edited ), $whole, $token['request_uid'], $token['confirm_token'] ) ) && ! $log->find( $token['request_uid'], 'confirmed' ), 'An order edited after the statement needs a new one' );
+
+		// Another connection is confirming the same order: nothing is recorded twice.
+		$token  = $flow->submit_statement( $adapter, $adapter->get_order( $edited ), $whole );
+		$second = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$name   = 'webwakeupwdb_' . md5( DB_NAME . '|' . $GLOBALS['wpdb']->prefix . '|woocommerce|' . $edited );
+		$second->get_var( $second->prepare( 'SELECT GET_LOCK(%s, 0)', $name ) );
+		$busy = $flow->confirm( $adapter, $adapter->get_order( $edited ), $whole, $token['request_uid'], $token['confirm_token'] );
+		$check( is_wp_error( $busy ) && 'webwakeupwdb_busy' === $busy->get_error_code() && ! $log->find( $token['request_uid'], 'confirmed' ), 'A confirmation waits for the one in progress' );
+		$second->close();
+		$done = $flow->confirm( $adapter, $adapter->get_order( $edited ), $whole, $token['request_uid'], $token['confirm_token'] );
+		$check( ! is_wp_error( $done ) && ! $done['already'], 'The confirmation goes through once the order is free' );
 
 		$other = $create();
 		$one   = new WebWakeUpWdb_Test_Subscription( array( $items[1] ) );

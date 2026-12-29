@@ -24,10 +24,11 @@ final class SubscriptionCancellation {
 	 * @param NormalizedOrder   $order     Original order.
 	 * @param WithdrawalRequest $request   Normalized statement.
 	 * @param array             $contracts Subscription ID to product ID/quantity pairs.
-	 * @param callable          $cancel    Cancel one ID and return its result.
+	 * @param bool              $within    Whether the statement is within the period.
+	 * @param callable          $cancel    Cancel one ID, given whether its own period is still running, and return its result.
 	 * @return array Subscription ID to result.
 	 */
-	public static function apply( NormalizedOrder $order, WithdrawalRequest $request, array $contracts, callable $cancel ): array {
+	public static function apply( NormalizedOrder $order, WithdrawalRequest $request, array $contracts, bool $within, callable $cancel ): array {
 		$targets = array_keys( $contracts );
 		if ( $request->products ) {
 			$targets = self::match_contracts( $order, $request, $contracts );
@@ -38,12 +39,41 @@ final class SubscriptionCancellation {
 		$results = array();
 		foreach ( $targets as $id ) {
 			try {
-				$results[ $id ] = $cancel( $id );
+				$results[ $id ] = $cancel( $id, $within && self::within_period( $order, $contracts[ $id ] ) );
 			} catch ( \Throwable $error ) {
 				$results[ $id ] = 'failed';
 			}
 		}
 		return $results;
+	}
+
+	/**
+	 * Whether the period of one contract is still running, judged on its own lines.
+	 *
+	 * Goods in the same order run from delivery, usually unknown; a service runs from the order.
+	 *
+	 * @param NormalizedOrder $order Original order.
+	 * @param array           $items Product ID/quantity pairs of the contract.
+	 * @return bool
+	 */
+	private static function within_period( NormalizedOrder $order, array $items ): bool {
+		$ids   = array_column( $items, 0 );
+		$lines = array();
+		foreach ( $order->items as $item ) {
+			if ( in_array( (int) $item['product_id'], $ids, true ) ) {
+				$lines[] = $item;
+			}
+		}
+		$own = clone $order;
+		if ( $lines ) {
+			$own->items = $lines;
+		}
+		$window = new WindowCalculator();
+		if ( ! $window->is_within_window( $own ) ) {
+			return false;
+		}
+		$days = $window->days_remaining( $own );
+		return null === $days || $days >= 0 || ! $window->last_is_estimate();
 	}
 
 	/**

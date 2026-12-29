@@ -199,6 +199,23 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 	}
 
 	/**
+	 * Read an order's stored data again, past the caches of this request.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return void
+	 */
+	public function refresh( string $order_ref ): void {
+		$this->flush();
+		$option = $this->meta_option( $order_ref );
+		$absent = wp_cache_get( 'notoptions', 'options' );
+		if ( is_array( $absent ) && isset( $absent[ $option ] ) ) {
+			unset( $absent[ $option ] );
+			wp_cache_set( 'notoptions', $absent, 'options' );
+		}
+		wp_cache_delete( $option, 'options' );
+	}
+
+	/**
 	 * Load a FluentCart order model (guarded), cached per request.
 	 *
 	 * @param string $order_ref Order id.
@@ -516,8 +533,9 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 			$order,
 			$request,
 			$contracts,
-			static function ( $id ) use ( $subs, $within ) {
-				return $within ? self::cancel_model( $subs[ $id ] ) : 'manual';
+			$within,
+			static function ( $id, $in_time ) use ( $subs ) {
+				return $in_time ? self::cancel_model( $subs[ $id ] ) : 'manual';
 			}
 		);
 	}

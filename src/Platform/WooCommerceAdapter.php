@@ -56,6 +56,20 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware, Or
 	}
 
 	/**
+	 * Read an order's stored data again, past the caches of this request.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return void
+	 */
+	public function refresh( string $order_ref ): void {
+		$this->flush();
+		$order = $this->load( $order_ref );
+		if ( $order ) {
+			$order->read_meta_data( true );
+		}
+	}
+
+	/**
 	 * Load a WC_Order with a per-request cache.
 	 *
 	 * @param string $order_ref Order id as string.
@@ -191,28 +205,28 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware, Or
 	 */
 	public function cancel_for_withdrawal( NormalizedOrder $order, WithdrawalRequest $request, bool $within ): array {
 		$native = $this->load( $order->order_ref );
-		$subs   = $native && function_exists( 'wcs_get_subscriptions_for_order' )
-			? wcs_get_subscriptions_for_order( $native, array( 'order_type' => 'any' ) ) : array();
+		// Only the subscriptions this order created: a renewal, a switch or a new start of an old one is the merchant's call.
+		$subs = $native && function_exists( 'wcs_get_subscriptions_for_order' )
+			? wcs_get_subscriptions_for_order( $native, array( 'order_type' => 'parent' ) ) : array();
 		if ( ! $subs ) {
 			return array( $order->subscription_ref => 'manual' );
 		}
 		$contracts = array();
 		foreach ( $subs as $id => $sub ) {
 			$contracts[ $id ] = array();
-			if ( $request->products ) {
-				foreach ( $sub->get_items() as $item ) {
-					$variation          = (int) $item->get_variation_id();
-					$contracts[ $id ][] = array( $variation ? $variation : (int) $item->get_product_id(), (int) $item->get_quantity() );
-				}
+			foreach ( $sub->get_items() as $item ) {
+				$variation          = (int) $item->get_variation_id();
+				$contracts[ $id ][] = array( $variation ? $variation : (int) $item->get_product_id(), (int) $item->get_quantity() );
 			}
 		}
-		$target = $within ? 'cancelled' : 'pending-cancel';
 		return SubscriptionCancellation::apply(
 			$order,
 			$request,
 			$contracts,
-			static function ( $id ) use ( $subs, $target ) {
-				$sub = $subs[ $id ];
+			$within,
+			static function ( $id, $in_time ) use ( $subs ) {
+				$sub    = $subs[ $id ];
+				$target = $in_time ? 'cancelled' : 'pending-cancel';
 				if ( ! $sub->can_be_updated_to( $target ) || 'cancelled' === $sub->get_status() ) {
 					return 'manual';
 				}
