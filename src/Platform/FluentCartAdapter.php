@@ -441,30 +441,44 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 	 * merchant.
 	 */
 	public function cancel_subscription( string $order_ref ): bool {
-		$sub = $this->subscription_for_parent_order( $order_ref );
-		if ( ! is_object( $sub ) ) {
-			return false;
-		}
-		foreach ( array( 'cancelRemoteSubscription', 'cancel' ) as $method ) {
-			if ( method_exists( $sub, $method ) ) {
-				try {
-					$sub->{$method}();
-					return true;
-				} catch ( \Throwable $e ) {
-					continue;
-				}
-			}
+		return in_array( self::cancel_model( $this->subscription_for_parent_order( $order_ref ) ), array( 'cancelled', 'pending-cancel' ), true );
+	}
+
+	/**
+	 * Cancel one FluentCart subscription through FluentCart's own method and read its documented result.
+	 *
+	 * `Subscription::cancelRemoteSubscription()` returns an array (`subscription`, `vendor_result`)
+	 * or a WP_Error. The cancellation counts only when the subscription really ended ("canceled",
+	 * FluentCart's spelling) or has its end scheduled; when the payment gateway could not be told
+	 * (`vendor_result` is a WP_Error) the subscription may keep billing, so it is a failure that the
+	 * merchant must finish by hand. There is no local-only fallback.
+	 *
+	 * @param mixed $sub FluentCart Subscription model.
+	 * @return string `cancelled`, `pending-cancel` or `failed`.
+	 */
+	private static function cancel_model( $sub ): string {
+		if ( ! is_object( $sub ) || ! method_exists( $sub, 'cancelRemoteSubscription' ) ) {
+			return 'failed';
 		}
 		try {
-			if ( method_exists( $sub, 'update' ) ) {
-				$sub->update( array( 'status' => 'cancelled' ) );
-				return true;
-			}
+			$result = $sub->cancelRemoteSubscription( array( 'reason' => 'Right of withdrawal' ) );
 		} catch ( \Throwable $e ) {
-			return false;
+			return 'failed';
 		}
-		return false;
+		if ( is_wp_error( $result ) ) {
+			// Already cancelled is the state we wanted; any other error is a failure.
+			return 'subscription_already_cancelled' === $result->get_error_code() ? 'cancelled' : 'failed';
+		}
+		if ( ! is_array( $result ) || ! isset( $result['subscription'] ) || ! is_object( $result['subscription'] ) || is_wp_error( $result['vendor_result'] ?? null ) ) {
+			return 'failed';
+		}
+		$after = $result['subscription'];
+		if ( 'canceled' === (string) ( $after->status ?? '' ) ) {
+			return 'cancelled';
+		}
+		return method_exists( $after, 'isCancelScheduled' ) && $after->isCancelScheduled() ? 'pending-cancel' : 'failed';
 	}
+
 
 	/**
 	 * Cancel only complete contracts covered by this statement.
@@ -494,15 +508,7 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 			$request,
 			$contracts,
 			static function ( $id ) use ( $subs, $within ) {
-				if ( $within ) {
-					foreach ( array( 'cancelRemoteSubscription', 'cancel' ) as $method ) {
-						if ( method_exists( $subs[ $id ], $method ) ) {
-							$result = $subs[ $id ]->{$method}();
-							return false === $result || is_wp_error( $result ) ? 'failed' : 'cancelled';
-						}
-					}
-				}
-				return 'manual';
+				return $within ? self::cancel_model( $subs[ $id ] ) : 'manual';
 			}
 		);
 	}

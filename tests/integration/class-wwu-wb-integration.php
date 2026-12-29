@@ -43,6 +43,7 @@ final class WWU_WB_Integration {
 		'confirmation_address' => 'suite_confirmation_address',
 		'chooser'              => 'suite_chooser',
 		'log_verification'     => 'suite_log_verification',
+		'fluentcart_cancel'    => 'suite_fluentcart_cancel',
 	);
 
 	/**
@@ -1554,6 +1555,67 @@ final class WWU_WB_Integration {
 
 		// The rows written here are evidence in a disposable site; they are removed again.
 		$wpdb->query( "DELETE FROM {$table} WHERE request_uid IN ('" . implode( "','", array_map( 'esc_sql', $uids ) ) . "')" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return $tests;
+	}
+
+	/**
+	 * Suite: FluentCart subscription cancellation follows FluentCart's documented result (WWU-11).
+	 *
+	 * @return array
+	 */
+	private function suite_fluentcart_cancel(): array {
+		if ( ! class_exists( '\\FluentCart\\App\\Models\\Subscription' ) ) {
+			return array( $this->skip( 'fluentcart_cancel', 'Needs FluentCart.' ) );
+		}
+		$tests   = array();
+		$adapter = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'fluentcart' );
+		$cust    = \FluentCart\App\Models\Customer::query()->create( array( 'email' => 'cancel@example.com', 'first_name' => 'C', 'last_name' => 'X' ) );
+		$ids     = array();
+		$make    = function ( array $sub ) use ( $cust, &$ids ) {
+			$order = new \FluentCart\App\Models\Order();
+			$order->forceFill( array( 'customer_id' => $cust->id, 'status' => 'completed', 'payment_status' => 'paid', 'total_amount' => 1000, 'subtotal' => 1000, 'currency' => 'EUR', 'type' => 'subscription', 'payment_method' => 'offline_payment', 'uuid' => wp_generate_uuid4(), 'created_at' => current_time( 'mysql', true ), 'updated_at' => current_time( 'mysql', true ) ) );
+			$order->save();
+			$row = new \FluentCart\App\Models\Subscription();
+			$row->forceFill( array_merge( array( 'uuid' => wp_generate_uuid4(), 'customer_id' => $cust->id, 'parent_order_id' => $order->id, 'product_id' => 1, 'variation_id' => 1, 'item_name' => 'Plan', 'currency' => 'EUR', 'quantity' => 1, 'billing_interval' => 'month', 'recurring_amount' => 1000, 'recurring_total' => 1000, 'status' => 'active', 'collection_method' => 'manual', 'created_at' => current_time( 'mysql', true ), 'updated_at' => current_time( 'mysql', true ) ), $sub ) );
+			$row->save();
+			$ids[] = array( $order->id, $row->id );
+			return array( (string) $order->id, (int) $row->id );
+		};
+		try {
+			// Store-billed subscription: cancelled through FluentCart itself, status "canceled".
+			list( $ref, $sid ) = $make( array() );
+			$ok = $adapter->cancel_subscription( $ref );
+			$st = (string) \FluentCart\App\Models\Subscription::query()->find( $sid )->status;
+			$tests[] = $this->assert( 'fc_cancel.store_billed', true === $ok && 'canceled' === $st, 'A store-billed subscription is cancelled and FluentCart\'s own status is "canceled" (got ' . var_export( $ok, true ) . ', ' . $st . ').' );
+
+			// Already cancelled: nothing left to cancel, reported as cancelled.
+			$tests[] = $this->assert( 'fc_cancel.already_cancelled', true === $adapter->cancel_subscription( $ref ), 'An already cancelled subscription is reported as cancelled.' );
+
+			// Gateway that cannot cancel the remote subscription: never a success.
+			list( $ref2, $sid2 ) = $make( array( 'collection_method' => 'automatic', 'vendor_subscription_id' => 'sub_remote_1', 'current_payment_method' => 'offline_payment' ) );
+			$ok2 = $adapter->cancel_subscription( $ref2 );
+			$tests[] = $this->assert( 'fc_cancel.remote_not_cancelled_is_failure', false === $ok2, 'When the gateway cannot cancel the remote subscription the result is false, not a local-only success (got ' . var_export( $ok2, true ) . ').' );
+
+			// Same behaviour through cancel_for_withdrawal().
+			list( $ref3, $sid3 ) = $make( array() );
+			$order = $adapter->get_order( $ref3 );
+			$req   = \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest::from_input( array( 'name' => 'C', 'email' => 'cancel@example.com', 'order_ref' => $ref3 ) );
+			$res   = $order ? $adapter->cancel_for_withdrawal( $order, $req, true ) : array();
+			$tests[] = $this->assert( 'fc_cancel.for_withdrawal_cancelled', in_array( 'cancelled', $res, true ), 'cancel_for_withdrawal() reports a real cancellation (got ' . wp_json_encode( $res ) . ').' );
+			list( $ref4, $sid4 ) = $make( array( 'collection_method' => 'automatic', 'vendor_subscription_id' => 'sub_remote_2', 'current_payment_method' => 'offline_payment' ) );
+			$order = $adapter->get_order( $ref4 );
+			$res   = $order ? $adapter->cancel_for_withdrawal( $order, $req, true ) : array();
+			$tests[] = $this->assert( 'fc_cancel.for_withdrawal_failed', in_array( 'failed', $res, true ) && ! in_array( 'cancelled', $res, true ), 'cancel_for_withdrawal() agrees with cancel_subscription() when the gateway cannot cancel (got ' . wp_json_encode( $res ) . ').' );
+			$res = $order ? $adapter->cancel_for_withdrawal( $order, $req, false ) : array();
+			$tests[] = $this->assert( 'fc_cancel.late_is_manual', ! in_array( 'cancelled', $res, true ), 'A late withdrawal is left to the merchant, not cancelled.' );
+			$tests[] = $this->assert( 'fc_cancel.unknown_order', false === $adapter->cancel_subscription( '99999999' ), 'An order with no subscription returns false.' );
+		} finally {
+			foreach ( $ids as $pair ) {
+				\FluentCart\App\Models\Subscription::query()->where( 'id', $pair[1] )->delete();
+				\FluentCart\App\Models\Order::query()->where( 'id', $pair[0] )->delete();
+			}
+			\FluentCart\App\Models\Customer::query()->where( 'id', $cust->id )->delete();
+		}
 		return $tests;
 	}
 
