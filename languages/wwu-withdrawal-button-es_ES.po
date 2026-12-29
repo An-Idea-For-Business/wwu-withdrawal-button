@@ -1873,10 +1873,6 @@ msgstr "Solicito que este servicio comience de inmediato y reconozco que, una ve
 msgid "e.g. a product you have assessed individually → tag it here and the button is hidden for it."
 msgstr "ej. un producto que ha evaluado individualmente → etiqúetelo aquí y el botón se ocultará."
 
-#: src/Domain/ExceptionTypes.php:130
-msgid "e.g. a one-off consulting call performed during the order → button hidden after the buyer consents AND the service is fully performed."
-msgstr "ej. una llamada de consultoría única realizada durante el pedido → botón oculto después de que el comprador consiente Y el servicio está completamente prestado."
-
 #: src/Domain/ExceptionTypes.php:131
 msgid "e.g. an ebook or video the buyer downloads immediately → button hidden only after the buyer ticks the consent box at checkout."
 msgstr "ej. un ebook o vídeo que el comprador descarga de inmediato → botón oculto solo después de que el comprador marque la casilla de consentimiento en el pago."
@@ -2661,3 +2657,23 @@ msgstr "Otros productos excluidos por el vendedor"
 #: src/Admin/SettingsPage.php:189
 msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
 msgstr "Tus Términos y Condiciones de Complianz ya enlazan con tu propia función de desistimiento, por lo que este artículo no se añade de nuevo."
+
+#: src/Domain/ServicePerformance.php
+msgid "Withdrawal Button: services marked as fully performed (Art. 59(1)(a))."
+msgstr "Withdrawal Button: servicios marcados como totalmente prestados (Art. 59(1)(a))."
+
+#: src/Domain/ServicePerformance.php
+msgid "Withdrawal Button: \"services fully performed\" mark removed."
+msgstr "Withdrawal Button: marca «servicios totalmente prestados» eliminada."
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php
+msgid "Withdrawal: clear \"services fully performed\""
+msgstr "Desistimiento: quitar «servicios totalmente prestados»"
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php
+msgid "Withdrawal: mark services as fully performed"
+msgstr "Desistimiento: marcar los servicios como totalmente prestados"
+
+#: src/Domain/ExceptionTypes.php
+msgid "e.g. a one-off consulting call → after the buyer's consent the button stays until you mark the order as fully performed; then it is hidden."
+msgstr "p. ej. una consultoría puntual → tras el consentimiento del comprador el botón permanece hasta que marques el pedido como totalmente prestado; entonces se oculta."

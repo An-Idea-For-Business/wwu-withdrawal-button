@@ -1873,10 +1873,6 @@ msgstr "Richiedo che il servizio venga avviato immediatamente e riconosco che, u
 msgid "e.g. a product you have assessed individually → tag it here and the button is hidden for it."
 msgstr "es. un prodotto valutato individualmente → taggalo qui e il pulsante verrà nascosto."
 
-#: src/Domain/ExceptionTypes.php:130
-msgid "e.g. a one-off consulting call performed during the order → button hidden after the buyer consents AND the service is fully performed."
-msgstr "es. una consulenza unica eseguita durante l'ordine → pulsante nascosto dopo che l'acquirente acconsente E il servizio è completamente eseguito."
-
 #: src/Domain/ExceptionTypes.php:131
 msgid "e.g. an ebook or video the buyer downloads immediately → button hidden only after the buyer ticks the consent box at checkout."
 msgstr "es. un ebook o video che l'acquirente scarica immediatamente → pulsante nascosto solo dopo che l'acquirente seleziona la casella di consenso al checkout."
@@ -2661,3 +2657,23 @@ msgstr "Altri prodotti esclusi dal venditore"
 #: src/Admin/SettingsPage.php:189
 msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
 msgstr "I tuoi Termini e Condizioni Complianz rimandano già alla tua funzione di recesso: questo articolo non viene aggiunto una seconda volta."
+
+#: src/Domain/ServicePerformance.php
+msgid "Withdrawal Button: services marked as fully performed (Art. 59(1)(a))."
+msgstr "Withdrawal Button: servizi segnati come interamente eseguiti (Art. 59(1)(a))."
+
+#: src/Domain/ServicePerformance.php
+msgid "Withdrawal Button: \"services fully performed\" mark removed."
+msgstr "Withdrawal Button: segno «servizi interamente eseguiti» rimosso."
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php
+msgid "Withdrawal: clear \"services fully performed\""
+msgstr "Recesso: rimuovi «servizi interamente eseguiti»"
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php
+msgid "Withdrawal: mark services as fully performed"
+msgstr "Recesso: segna i servizi come interamente eseguiti"
+
+#: src/Domain/ExceptionTypes.php
+msgid "e.g. a one-off consulting call → after the buyer's consent the button stays until you mark the order as fully performed; then it is hidden."
+msgstr "es. una consulenza una tantum → dopo il consenso dell'acquirente il pulsante resta finché non segni l'ordine come interamente eseguito; poi viene nascosto."

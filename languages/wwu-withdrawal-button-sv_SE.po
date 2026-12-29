@@ -1873,10 +1873,6 @@ msgstr "Jag begär att denna tjänst påbörjas omedelbart och bekräftar att ja
 msgid "e.g. a product you have assessed individually → tag it here and the button is hidden for it."
 msgstr "t.ex. en produkt du har bedömt individuellt → tagga den här och knappen döljs för den."
 
-#: src/Domain/ExceptionTypes.php:130
-msgid "e.g. a one-off consulting call performed during the order → button hidden after the buyer consents AND the service is fully performed."
-msgstr "t.ex. ett engångskonsultsamtal utfört under beställningen → knappen döljs när köparen samtycker OCH tjänsten är fullständigt utförd."
-
 #: src/Domain/ExceptionTypes.php:131
 msgid "e.g. an ebook or video the buyer downloads immediately → button hidden only after the buyer ticks the consent box at checkout."
 msgstr "t.ex. en e-bok eller video som köparen laddar ner omedelbart → knappen döljs bara efter att köparen kryssar i samtyckesrutan vid kassan."
@@ -2661,3 +2657,23 @@ msgstr "Övriga produkter som säljaren undantagit"
 #: src/Admin/SettingsPage.php:189
 msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
 msgstr "Dina Complianz-villkor länkar redan till din egen ångerfunktion, så den här artikeln läggs inte till igen."
+
+#: src/Domain/ServicePerformance.php
+msgid "Withdrawal Button: services marked as fully performed (Art. 59(1)(a))."
+msgstr "Withdrawal Button: tjänsterna markerade som fullständigt utförda (Art. 59(1)(a))."
+
+#: src/Domain/ServicePerformance.php
+msgid "Withdrawal Button: \"services fully performed\" mark removed."
+msgstr "Withdrawal Button: markeringen ”tjänster fullständigt utförda” borttagen."
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php
+msgid "Withdrawal: clear \"services fully performed\""
+msgstr "Ångerrätt: ta bort ”tjänster fullständigt utförda”"
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php
+msgid "Withdrawal: mark services as fully performed"
+msgstr "Ångerrätt: markera tjänsterna som fullständigt utförda"
+
+#: src/Domain/ExceptionTypes.php
+msgid "e.g. a one-off consulting call → after the buyer's consent the button stays until you mark the order as fully performed; then it is hidden."
+msgstr "t.ex. en engångskonsultation → efter köparens samtycke finns knappen kvar tills du markerar beställningen som fullständigt utförd; då döljs den."

@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); the project uses Semantic Versioning.
 
+## [1.5.0] — 2026-12-29 — "Service fully performed" (Art. 59(1)(a)) needs the performance, not only the consent
+
+**Behaviour change for existing stores** (hence a minor version). Art. 16(1)(a) Directive 2011/83/EU / Art. 59(1)(a) Codice del consumo: the right of withdrawal is lost for a service only when it has been **fully performed**, with the consumer's prior express consent and acknowledgement. `ArticleFiftyNineEvaluator` treated a `59_a` line as exempt as soon as the checkout consent existed, so the button disappeared immediately (typical case: subscriptions, where the merchant needs the express request to start at once — the basis for a proportionate charge — while the button must stay for the withdrawal period).
+
+- **Evaluator.** A consented `59_a` line is exempt only when `ServicePerformance::is_performed()` is true; otherwise the line stays withdrawable. `59_o` (digital content) is unchanged: consent + acknowledgement still exempts. The server-side gate (1.4.1) uses the same evaluator, so submissions follow the button.
+- **The signal (no guessing).** WooCommerce sets virtual orders to *completed* on payment, so order status is never proof. Performance is an explicit, order-level mark: order meta `_webwakeupwdb_service_performed` (ISO date) written by `ServicePerformance::mark( $platform, $order_ref, $performed )` (any platform, with an order note and the action `webwakeupwdb_service_performed_marked`), exposed in WooCommerce as the order actions **Withdrawal: mark services as fully performed** / **clear** (offered only on orders that have a `59_a` line; capability and nonce are WooCommerce's order-action flow, HPOS-safe through the adapter). Integrations (booking, subscription end) answer the filter `webwakeupwdb_service_performed( bool $performed, NormalizedOrder $order, array $item )`.
+- **Why this shape.** Smallest correct behaviour: one default-deny gate, one stored fact and one documented filter, no new settings screen, no per-platform status mapping, no cron. The old behaviour is one line away for stores that want it: `add_filter( 'webwakeupwdb_service_performed', '__return_true' );`.
+- **Not done on purpose.** No automatic detection from order status or subscription status (unreliable, see above); no pro-rata calculation (Art. 14(3) CRD stays with the merchant / WooCommerce refunds); the mark is per order, not per line.
+- **Copy.** The `59_a` example in the exceptions admin now says the button stays until the order is marked as performed (4 new strings + 1 reworded, translated in all five locales).
+- **Tests.** New smoke suite `service_performed` (consent only keeps the button, consent + filter / mark hides it, clear restores it, `59_o` unchanged, order action shown/hidden, real *completed* virtual WooCommerce order).
+
 ## [1.4.3] — 2026-12-29 — Variable-product exemptions, consumer-facing notice, Complianz slugs
 
 Defects found while installing the plugin on a store running WooCommerce 11.1, Complianz 7.6 and the Complianz Terms & Conditions add-on 1.4.

@@ -4,7 +4,7 @@ Tags: woocommerce, fluentcart, right of withdrawal, recesso, gdpr
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 8.1
-Stable tag: 1.4.3
+Stable tag: 1.5.0
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -129,6 +129,9 @@ The plugin records withdrawal declarations (name, identified contract, email, IP
 For the conditional Art. 59 exemptions, the plugin also stores the consumer's checkout consent + acknowledgement (the agreed wording, a hash, the date/time and — unless you turn it off — the IP) as evidence to prove the exemption is valid. The lawful basis is **legitimate interest** (GDPR Art. 6(1)(f); defence of legal claims), **not** GDPR consent. The IP lives only on the order (never in the immutable log) and is automatically anonymised once the retention period lapses. A second ready-to-paste privacy clause is generated for this processing.
 
 == Changelog ==
+
+= 1.5.0 =
+* **Change — "service fully performed" no longer hides the button on consent alone.** For products tagged *Service fully performed* (Art. 59(1)(a) Codice del consumo / Art. 16(1)(a) Directive 2011/83/EU) the right of withdrawal is lost only when the service has been fully performed, not as soon as the customer ticked the checkout acknowledgement. The consent is still recorded (the basis for a proportionate charge), but the withdrawal function now stays available until you mark the order as fully performed: in WooCommerce use the order action **Withdrawal: mark services as fully performed** (undo with **clear**). Other platforms and booking/subscription plugins can use the `webwakeupwdb_service_performed` filter. WooCommerce completes virtual orders on payment, so the order status is never taken as proof. **Upgrading:** orders with such products and a stored consent show the button again until marked; to keep the old behaviour add `add_filter( 'webwakeupwdb_service_performed', '__return_true' );`.
 
 = 1.4.3 =
 * **Fix — exemptions now match variable products.** An exemption tagged by product category, or by the parent product, never matched the variations of a variable (or variable-subscription) product, so the checkout acknowledgement was not asked and the exemption did not apply. Variations now resolve through their parent, in the classic and the block checkout. Consent records already stored on orders keep matching.
@@ -288,6 +291,9 @@ For the conditional Art. 59 exemptions, the plugin also stores the consumer's ch
 * Foundation: bootstrap, schema (immutable log + timestamp tables), debug stack, REST diagnostics.
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+Behaviour change: products tagged "Service fully performed" keep the withdrawal button until you mark the order as fully performed (order action, or the webwakeupwdb_service_performed filter). Previously the checkout consent alone hid it. See the changelog before updating.
 
 = 1.4.3 =
 Exemptions tagged by category or parent product now match variable products; the public withdrawal notice no longer shows the merchant disclaimer; Complianz documents are updated correctly. Re-freeze the notice page if you froze it earlier.

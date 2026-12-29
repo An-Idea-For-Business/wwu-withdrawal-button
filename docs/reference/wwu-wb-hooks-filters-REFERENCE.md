@@ -539,6 +539,48 @@ add_filter(
 
 ---
 
+### `webwakeupwdb_service_performed`
+
+| | |
+|---|---|
+| **Type** | `filter` |
+| **Fire site** | `src/Domain/ServicePerformance.php` (`is_performed()`, called by `ArticleFiftyNineEvaluator`) |
+
+**Signature**
+
+```php
+apply_filters( 'webwakeupwdb_service_performed', bool $performed, NormalizedOrder $order, array $item )
+```
+
+| Param | Type | Description |
+|---|---|---|
+| `$performed` | `bool` | `true` when the merchant marked the order as fully performed (order meta), else `false`. |
+| `$order` | `NormalizedOrder` | The normalized order. |
+| `$item` | `array` | The line item being evaluated (tagged `59_a`, with captured consent). |
+
+**Purpose.** Art. 16(1)(a) CRD / Art. 59(1)(a) CdC: the right of withdrawal is lost for a service only when it has been **fully performed** (and the consumer consented and acknowledged). Consent alone keeps the button. Order status is no proof (WooCommerce completes virtual orders on payment), so performance is an explicit signal: the WooCommerce order action *Withdrawal: mark services as fully performed*, `ServicePerformance::mark( $platform, $order_ref )` for any platform, or this filter for an integration that knows (a booking or subscription plugin). Order-level: it applies to every `59_a` line of the order.
+
+**Example**
+
+```php
+// A booking plugin knows the session took place.
+add_filter(
+    'webwakeupwdb_service_performed',
+    function ( bool $performed, $order, array $item ) {
+        return $performed || my_booking_is_finished( $order->order_ref );
+    },
+    10,
+    3
+);
+
+// Restore the behaviour before 1.5.0 (hide as soon as consent exists).
+add_filter( 'webwakeupwdb_service_performed', '__return_true' );
+```
+
+The action `webwakeupwdb_service_performed_marked( string $platform, string $order_ref, bool $performed )` fires after the mark changes.
+
+---
+
 ### `webwakeupwdb_excluded_product_ids`
 
 | | |
@@ -1281,6 +1323,7 @@ add_action(
 | `webwakeupwdb_rate_limit_max_attempts` | filter | Change the guest rate-limit attempt cap. |
 | `webwakeupwdb_rate_limit_window_seconds` | filter | Change the guest rate-limit sliding window duration. |
 | `webwakeupwdb_template_path` | filter | Override a frontend template file path. |
+| `webwakeupwdb_service_performed` | filter | Say whether a consented "service fully performed" (Art. 59(1)(a)) line has been performed in full. |
 | `webwakeupwdb_timestamp_provider` | filter | Swap in a custom timestamping provider implementation. |
 | `webwakeupwdb_webhook_payload` | filter | Filter the outbound automations webhook payload before signing/sending. |
 | `webwakeupwdb_withdrawal_window_days` | filter | Change the statutory withdrawal period (default: 14 days). |
