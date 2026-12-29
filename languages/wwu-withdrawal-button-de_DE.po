@@ -4,8 +4,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wwu-withdrawal-button\n"
 "Report-Msgid-Bugs-To: https://webwakeup.it/wwu-withdrawal-button/\n"
-"POT-Creation-Date: 2026-12-29 12:00+0000\n"
-"PO-Revision-Date: 2026-12-29 15:27\n"
+"POT-Creation-Date: 2026-12-29 18:00+0000\n"
+"PO-Revision-Date: 2026-12-29 16:46\n"
 "Last-Translator: \n"
 "Language-Team: German\n"
 "MIME-Version: 1.0\n"
@@ -154,7 +154,7 @@ msgid "The texts below are the ones in use. To replace them with your own wordin
 msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:84
-#: src/Admin/SettingsPage.php:539
+#: src/Admin/SettingsPage.php:533
 msgid "customised"
 msgstr ""
 
@@ -298,7 +298,7 @@ msgstr ""
 #: templates/emails/withdrawal-confirmation.php:36
 #: templates/form/withdrawal-form.php:60
 #: templates/myaccount/withdrawal-list.php:91
-#: templates/pdfeceipt-pdf.php:48
+#: templates/pdf/receipt-pdf.php:48
 #: templates/public/verify-receipt.php:68
 msgid "Order"
 msgstr "Bestellung"
@@ -371,9 +371,9 @@ msgstr "Weiter"
 #: src/Admin/DashboardPage.php:461
 #: src/Admin/DashboardPage.php:492
 #: src/Admin/DashboardPage.php:526
-#: src/Admin/RequestsDashboard.php:452
-#: src/Admin/SettingsPage.php:736
-#: src/Admin/SettingsPage.php:1240
+#: src/Admin/RequestsDashboard.php:453
+#: src/Admin/SettingsPage.php:730
+#: src/Admin/SettingsPage.php:1234
 #: src/REST/Authentication.php:65
 #: src/REST/Authentication.php:112
 msgid "Insufficient permissions."
@@ -784,7 +784,7 @@ msgstr "Datum/Uhrzeit (eingereicht)"
 #: templates/emails/plain/webwakeupwdb-withdrawal-ack.php:29
 #: templates/emails/webwakeupwdb-withdrawal-ack.php:58
 #: templates/emails/withdrawal-confirmation.php:38
-#: templates/pdfeceipt-pdf.php:50
+#: templates/pdf/receipt-pdf.php:50
 msgid "Consumer"
 msgstr "Verbraucher"
 
@@ -895,27 +895,28 @@ msgstr "Als bearbeitet markieren"
 msgid "Resend email"
 msgstr "E-Mail erneut senden"
 
-#: src/Admin/RequestsDashboard.php:315
+#. translators: Link that opens the order screen, where the merchant issues the refund. "Open" is a verb.
+#: src/Admin/RequestsDashboard.php:316
 msgid "Open order (refund)"
 msgstr "Offener Auftrag (Erstattung)"
 
-#: src/Admin/RequestsDashboard.php:496
+#: src/Admin/RequestsDashboard.php:497
 msgid "Request marked as processed."
 msgstr "Antrag als bearbeitet markiert."
 
-#: src/Admin/RequestsDashboard.php:497
+#: src/Admin/RequestsDashboard.php:498
 msgid "Could not mark the request as processed — the order could not be loaded."
 msgstr "Der Antrag konnte nicht als bearbeitet markiert werden – die Bestellung konnte nicht geladen werden."
 
-#: src/Admin/RequestsDashboard.php:498
+#: src/Admin/RequestsDashboard.php:499
 msgid "Acknowledgement email resent."
 msgstr "Bestätigungs-E-Mail erneut gesendet."
 
-#: src/Admin/RequestsDashboard.php:499
+#: src/Admin/RequestsDashboard.php:500
 msgid "Could not resend the email — check your email/SMTP configuration."
 msgstr "Die E-Mail konnte nicht erneut gesendet werden – überprüfen Sie Ihre E-Mail-/SMTP-Konfiguration."
 
-#: src/Admin/RequestsDashboard.php:500
+#: src/Admin/RequestsDashboard.php:501
 msgid "Please wait a few seconds before resending again."
 msgstr "Bitte warten Sie einige Sekunden, bevor Sie erneut senden."
 
@@ -1134,9 +1135,9 @@ msgid "Off by default. The refund and any pro-rata deduction (for service alread
 msgstr "Standardmäßig aus. Die Erstattung und ein etwaiger anteiliger Abzug (für bereits genutzte Leistungen) bleiben stets manuell — nur die künftigen Verlängerungen werden gestoppt. Das Anfragen-Dashboard erinnert Sie ohnehin daran."
 
 #: src/Admin/SettingsPage.php:348
-#: src/Admin/SettingsPage.php:408
-#: src/Admin/SettingsPage.php:598
-#: src/Admin/SettingsPage.php:1004
+#: src/Admin/SettingsPage.php:402
+#: src/Admin/SettingsPage.php:592
+#: src/Admin/SettingsPage.php:998
 msgid "Show example"
 msgstr "Beispiel anzeigen"
 
@@ -1157,621 +1158,615 @@ msgid "FluentCart's own withdrawal add-on was detected. In Auto mode this plugin
 msgstr "Das eigene Widerrufs-Add-on von FluentCart wurde erkannt. Im Auto-Modus tritt dieses Plugin bei FluentCart-Bestellungen zurück, sodass Kunden nur eine Widerrufs-Schaltfläche sehen."
 
 #: src/Admin/SettingsPage.php:382
-msgid "FluentCart now ships its own native withdrawal add-on (since FluentCart 1.4.2)."
+msgid "FluentCart also offers its own withdrawal add-on, Customer Rights. If you activate it, Auto mode detects it and this plugin steps aside on FluentCart orders, so customers see a single withdrawal button. WooCommerce and Easy Digital Downloads orders are not affected."
 msgstr ""
 
-#. translators: %s: filter name wrapped in <code>.
-#: src/Admin/SettingsPage.php:385
-#, php-format
-msgid "This plugin does not yet auto-detect it. If you have enabled FluentCart's \"customer rights\" add-on, set the handling below to <strong>Off</strong> (or have your developer return true from the %s filter) so customers do not see two withdrawal flows on FluentCart orders. Automatic detection will ship in an update. Your WooCommerce and EDD handling is unaffected."
-msgstr ""
-
-#: src/Admin/SettingsPage.php:392
+#: src/Admin/SettingsPage.php:386
 msgid "Withdrawal handling"
 msgstr "Widerrufs-Handhabung"
 
-#: src/Admin/SettingsPage.php:393
+#: src/Admin/SettingsPage.php:387
 msgid "Auto (recommended): show our button on FluentCart orders, but step aside automatically if FluentCart's own withdrawal add-on is installed, so consumers never see two buttons."
 msgstr "Auto (empfohlen): zeigt unsere Schaltfläche bei FluentCart-Bestellungen, tritt aber automatisch zurück, wenn FluentCarts eigenes Widerrufs-Add-on installiert ist, sodass Verbraucher nie zwei Schaltflächen sehen."
 
-#: src/Admin/SettingsPage.php:396
+#: src/Admin/SettingsPage.php:390
 msgid "Auto — defer to FluentCart's native add-on when present (recommended)"
 msgstr "Auto — dem nativen Add-on von FluentCart den Vortritt lassen, wenn vorhanden (empfohlen)"
 
-#: src/Admin/SettingsPage.php:397
+#: src/Admin/SettingsPage.php:391
 msgid "Always — keep our button on FluentCart orders regardless"
 msgstr "Immer — unsere Schaltfläche bei FluentCart-Bestellungen in jedem Fall beibehalten"
 
-#: src/Admin/SettingsPage.php:398
+#: src/Admin/SettingsPage.php:392
 msgid "Off — never handle FluentCart orders"
 msgstr "Aus — FluentCart-Bestellungen niemals verarbeiten"
 
-#: src/Admin/SettingsPage.php:406
+#: src/Admin/SettingsPage.php:400
 msgid "Controls our consumer-facing FluentCart surfaces only: the portal button, the checkout consent capture, the withdrawal e-mail link, and the public form. The admin Requests dashboard and any in-flight confirmation always keep working, so existing requests are never stranded."
 msgstr "Steuert nur unsere verbraucherseitigen FluentCart-Oberflächen: die Portal-Schaltfläche, die Einwilligungserfassung an der Kasse, den Widerrufs-Link in der E-Mail und das öffentliche Formular. Das Anfragen-Dashboard im Admin und bereits laufende Bestätigungen funktionieren immer weiter, sodass bestehende Anfragen nie hängen bleiben."
 
 #. translators: %s: filter name wrapped in <code>.
-#: src/Admin/SettingsPage.php:412
+#: src/Admin/SettingsPage.php:406
 #, php-format
-msgid "FluentCart shipped a dedicated withdrawal add-on (\"customer rights\") in 1.4.2. Automatic detection is not wired into this plugin yet, so for now: if you use FluentCart's add-on, pick <strong>Off</strong> here (or return true from the %s filter) to avoid two flows; pick <strong>Always</strong> to keep ours regardless. A future update will detect the add-on so Auto can step aside on its own."
+msgid "You sell with FluentCart and later activate its Customer Rights add-on. With <strong>Auto</strong>, our button disappears from FluentCart orders and customers see only the one from FluentCart. Choose <strong>Always</strong> to keep ours as well, or <strong>Off</strong> if you handle withdrawals on FluentCart orders another way. If the add-on is active but not recognised, a developer can return true from the %s filter."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:429
+#: src/Admin/SettingsPage.php:423
 msgid "Add the withdrawal link to FluentCart e-mails (optional)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:430
+#: src/Admin/SettingsPage.php:424
 msgid "WooCommerce and Easy Digital Downloads order e-mails get the withdrawal link automatically. FluentCart does not let plugins add content to its e-mails automatically, so to include the link in your FluentCart order e-mails add this shortcode once to your receipt template:"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:432
+#: src/Admin/SettingsPage.php:426
 msgid "How to add it (3 steps)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:434
+#: src/Admin/SettingsPage.php:428
 msgid "In FluentCart open Settings → Emails and edit your order receipt / order confirmation notification."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:435
+#: src/Admin/SettingsPage.php:429
 msgid "Switch the body to \"Customized Body\", then use the shortcode picker ({;}) above the editor — or simply paste the shortcode above where you want the link to appear."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:436
+#: src/Admin/SettingsPage.php:430
 msgid "Save. FluentCart replaces the shortcode with the consumer's personal, pre-authenticated withdrawal link when the e-mail is sent."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:438
+#: src/Admin/SettingsPage.php:432
 msgid "Optional: customers can always reach the withdrawal from the FluentCart \"Right of withdrawal\" portal page and the public form, regardless of the e-mail."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:472
+#: src/Admin/SettingsPage.php:466
 msgid "Consumer guidance"
 msgstr "Verbraucherinformationen"
 
-#: src/Admin/SettingsPage.php:475
+#: src/Admin/SettingsPage.php:469
 msgid "Withdrawal period (days)"
 msgstr "Widerrufsfrist (Tage)"
 
-#: src/Admin/SettingsPage.php:477
+#: src/Admin/SettingsPage.php:471
 msgid "The legal minimum is 14. You may grant MORE (e.g. 30) as a voluntary extension — the figure shown to customers updates accordingly. You cannot set less than 14."
 msgstr "Das gesetzliche Minimum beträgt 14. Sie können MEHR gewähren (z.B. 30) als freiwillige Verlängerung — die den Kunden angezeigte Zahl aktualisiert sich entsprechend. Sie können nicht weniger als 14 festlegen."
 
-#: src/Admin/SettingsPage.php:480
+#: src/Admin/SettingsPage.php:474
 msgid "Custom guidance text"
 msgstr "Benutzerdefinierter Informationstext"
 
-#: src/Admin/SettingsPage.php:481
+#: src/Admin/SettingsPage.php:475
 msgid "Leave empty to use the built-in explanation. Paste your own to fully replace it — e.g. to spell out exemptions for event tickets or services started immediately."
 msgstr "Leer lassen, um die integrierte Erklärung zu verwenden. Fügen Sie Ihre eigene ein, um sie vollständig zu ersetzen — z.B. um Ausnahmen für Veranstaltungstickets oder sofort gestartete Dienste darzulegen."
 
-#: src/Admin/SettingsPage.php:482
+#: src/Admin/SettingsPage.php:476
 msgid "When set, this replaces the default \"how withdrawal works\" block shown to customers. Basic HTML is allowed. You are responsible for its legal accuracy — keep it truthful and do not discourage withdrawal."
 msgstr "Wenn festgelegt, ersetzt dies den Standardblock „Wie das Widerrufsrecht funktioniert“, der Kunden angezeigt wird. Einfaches HTML ist erlaubt. Sie sind für die rechtliche Korrektheit verantwortlich — halten Sie es wahrheitsgemäß und entmutigen Sie den Widerruf nicht."
 
-#: src/Admin/SettingsPage.php:483
+#: src/Admin/SettingsPage.php:477
 msgid "For products with no right of withdrawal (e.g. dated event tickets, immediate-access digital content), the proper fix is to exempt them per Art. 59 — see the upcoming Exemptions feature. Do not simply hide the button without the legal conditions."
 msgstr "Für Produkte ohne Widerrufsrecht (z.B. datierte Veranstaltungstickets, Digitalinhalte mit Sofortzugang) ist die richtige Lösung, sie gemäß Art. 59 auszunehmen — siehe die kommende Ausnahmen-Funktion. Verbergen Sie die Schaltfläche nicht einfach ohne die rechtlichen Voraussetzungen."
 
-#: src/Admin/SettingsPage.php:488
+#: src/Admin/SettingsPage.php:482
 msgid "Custom exemption note"
 msgstr "Eigener Ausnahmehinweis"
 
-#: src/Admin/SettingsPage.php:489
+#: src/Admin/SettingsPage.php:483
 msgid "Leave empty to use the built-in note. When set, this replaces the default text shown to consumers when an order is exempt under Art. 59 (e.g. digital content with immediate access) — explaining why the withdrawal button is absent."
 msgstr "Leer lassen, um den eingebauten Hinweis zu verwenden. Wenn gesetzt, ersetzt dies den Standardtext, der Verbrauchern angezeigt wird, wenn eine Bestellung nach Art. 59 ausgenommen ist (z. B. digitaler Inhalt mit sofortigem Zugang), und erklärt, warum die Widerrufs-Schaltfläche fehlt."
 
-#: src/Admin/SettingsPage.php:490
+#: src/Admin/SettingsPage.php:484
 msgid "Shown to the consumer instead of the default \"The right of withdrawal does not apply …\" message. Basic HTML allowed. The note only appears when the order is confirmed exempt by the Art. 59 rules you configured — never on ordinary orders."
 msgstr "Wird dem Verbraucher anstelle der Standardmeldung angezeigt («Das Widerrufsrecht gilt nicht …»). Einfaches HTML erlaubt. Der Hinweis erscheint nur, wenn die Bestellung durch die von Ihnen konfigurierten Art.-59-Regeln als ausgenommen bestätigt ist — nie bei gewöhnlichen Bestellungen."
 
-#: src/Admin/SettingsPage.php:491
+#: src/Admin/SettingsPage.php:485
 msgid "Show default note example"
 msgstr "Beispiel des Standardhinweises anzeigen"
 
-#: src/Admin/SettingsPage.php:493
+#: src/Admin/SettingsPage.php:487
 msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
 msgstr "Das Widerrufsrecht gilt für diese Bestellung nicht: jeder Artikel fällt unter eine gesetzliche Ausnahme vom 14-tägigen Recht (Digitaler Inhalt mit sofortigem Zugang — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), der Sie an der Kasse ausdrücklich zugestimmt haben."
 
-#: src/Admin/SettingsPage.php:516
+#: src/Admin/SettingsPage.php:510
 msgid "Pre-contractual information"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:517
+#: src/Admin/SettingsPage.php:511
 msgid "General terms (\"How to withdraw\")"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:518
+#: src/Admin/SettingsPage.php:512
 msgid "Privacy policy (withdrawal log)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:519
+#: src/Admin/SettingsPage.php:513
 msgid "Privacy policy (exemption-consent evidence)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:522
+#: src/Admin/SettingsPage.php:516
 msgid "Legal clauses"
 msgstr ""
 
 #. translators: %s: two-letter language code.
-#: src/Admin/SettingsPage.php:526
+#: src/Admin/SettingsPage.php:520
 #, php-format
 msgid "Customise the ready-to-paste legal clauses (language: %s). Leave a field empty to use the built-in sample template. When you type your own wording it replaces the default everywhere — the Compliance page and the [webwakeupwdb_info] shortcode — and the \"sample text\" note is dropped. This is your own text: have your lawyer review it."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:542
+#: src/Admin/SettingsPage.php:536
 msgid "Leave empty to use the built-in sample template."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:543
+#: src/Admin/SettingsPage.php:537
 msgid "Show the built-in default (copy it to start from there)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:568
+#: src/Admin/SettingsPage.php:562
 msgid "Seller details (model withdrawal form)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:569
+#: src/Admin/SettingsPage.php:563
 msgid "These fill the \"To […]\" recipient line of the statutory model withdrawal form (Annex I-B), shown by the [webwakeupwdb_model_form] shortcode. The rest of that form is the official wording set by law and cannot be changed. Leave a field empty to fall back to your site name / admin e-mail; the geographical address is required by law, so add it here."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:572
+#: src/Admin/SettingsPage.php:566
 msgid "Business name"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:576
+#: src/Admin/SettingsPage.php:570
 msgid "Geographical address"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:577
+#: src/Admin/SettingsPage.php:571
 msgid "Street, postcode, city, country"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:578
+#: src/Admin/SettingsPage.php:572
 msgid "Required on the statutory form. Without it the recipient line shows only your name and e-mail."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:581
+#: src/Admin/SettingsPage.php:575
 msgid "Contact e-mail"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:615
+#: src/Admin/SettingsPage.php:609
 msgid "Receipt & evidence"
 msgstr "Quittung und Nachweis"
 
-#: src/Admin/SettingsPage.php:618
+#: src/Admin/SettingsPage.php:612
 msgid "Attach PDF receipt"
 msgstr "PDF-Quittung anhängen"
 
-#: src/Admin/SettingsPage.php:620
+#: src/Admin/SettingsPage.php:614
 msgid "Attach a PDF copy to the acknowledgement email (the email itself is always the durable medium)."
 msgstr "Eine PDF-Kopie an die Bestätigungs-E-Mail anhängen (die E-Mail selbst ist stets der dauerhafte Datenträger)."
 
-#: src/Admin/SettingsPage.php:622
+#: src/Admin/SettingsPage.php:616
 msgid "PDF library not detected — PDF receipts are currently disabled (the email still works). Install the plugin from the official ZIP to enable PDFs."
 msgstr "PDF-Bibliothek nicht erkannt – PDF-Quittungen sind derzeit deaktiviert (die E-Mail funktioniert weiterhin). Installieren Sie das Plugin über die offizielle ZIP-Datei, um PDFs zu aktivieren."
 
-#: src/Admin/SettingsPage.php:626
+#: src/Admin/SettingsPage.php:620
 msgid "Notification email(s)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:628
+#: src/Admin/SettingsPage.php:622
 msgid "Where to notify you of new withdrawal requests. Separate several addresses with commas to notify more than one person; the first address is also shown to the customer as the shop contact."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:631
+#: src/Admin/SettingsPage.php:625
 msgid "Evidence retention (years)"
 msgstr "Aufbewahrungsdauer Nachweise (Jahre)"
 
-#: src/Admin/SettingsPage.php:633
+#: src/Admin/SettingsPage.php:627
 msgid "After this many years (default 10, the contract limitation period) the plugin erases the personal data of each log entry: the withdrawal statement (name, email, reason), the customer email column and the full IP address. It also erases the IP stored with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders, and the stored PDF receipts. A record of the erasure stays in the log, so the log remains verifiable."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:645
+#: src/Admin/SettingsPage.php:639
 msgid "Trusted timestamp"
 msgstr "Vertrauenswürdiger Zeitstempel"
 
-#: src/Admin/SettingsPage.php:648
+#: src/Admin/SettingsPage.php:642
 msgid "None — no external calls (default; the hash chain alone is the evidence)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:649
+#: src/Admin/SettingsPage.php:643
 msgid "OpenTimestamps (opt-in; free, Bitcoin-anchored; sends only a one-way hash)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:650
+#: src/Admin/SettingsPage.php:644
 msgid "RFC 3161 timestamp authority (opt-in; immediate; eIDAS-qualified options)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:656
+#: src/Admin/SettingsPage.php:650
 msgid "Recommended — turn this on."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:656
+#: src/Admin/SettingsPage.php:650
 msgid "A trusted timestamp gives you an independent \"data certa\": proof of the exact date and time each withdrawal was received — the fact the statutory 14-day deadline turns on. It is OFF by default (the plugin makes no external call until you pick a provider here). When enabled, only a one-way hash ever leaves your site — never personal data: OpenTimestamps anchors it to Bitcoin (free, completes in ~hours); RFC 3161 returns an immediate signed token from a Time-Stamp Authority."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:660
+#: src/Admin/SettingsPage.php:654
 msgid "RFC 3161 — TSA endpoint"
 msgstr "RFC 3161 — TSA-Endpunkt"
 
-#: src/Admin/SettingsPage.php:662
+#: src/Admin/SettingsPage.php:656
 msgid "Free, no account: <code>http://timestamp.sectigo.com/qualified</code> (eIDAS-qualified) or <code>http://timestamp.digicert.com</code>. For a national qualified provider (e.g. Aruba, InfoCert, D-Trust, Universign, FNMT, SwissSign) paste their RFC 3161 endpoint and fill in the credentials below."
 msgstr "Kostenlos, ohne Konto: <code>http://timestamp.sectigo.com/qualified</code> (eIDAS-qualifiziert) oder <code>http://timestamp.digicert.com</code>. Für einen nationalen qualifizierten Anbieter (z. B. Aruba, InfoCert, D-Trust, Universign, FNMT, SwissSign) fügen Sie deren RFC-3161-Endpunkt ein und tragen die Zugangsdaten unten ein."
 
-#: src/Admin/SettingsPage.php:665
+#: src/Admin/SettingsPage.php:659
 msgid "RFC 3161 — credentials (optional)"
 msgstr "RFC 3161 — Zugangsdaten (optional)"
 
-#: src/Admin/SettingsPage.php:666
+#: src/Admin/SettingsPage.php:660
 msgid "Username (only for account-based QTSPs)"
 msgstr "Benutzername (nur für kontobasierte QTSPs)"
 
-#: src/Admin/SettingsPage.php:667
+#: src/Admin/SettingsPage.php:661
 msgid "Password — leave blank to keep the saved one"
 msgstr "Passwort — leer lassen, um das gespeicherte beizubehalten"
 
-#: src/Admin/SettingsPage.php:668
+#: src/Admin/SettingsPage.php:662
 msgid "Basic-auth username/password, only required by paid qualified providers. Free TSAs need none. The password is stored on your server and never shown again."
 msgstr "Basic-Auth-Benutzername/Passwort, nur von kostenpflichtigen qualifizierten Anbietern erforderlich. Kostenlose Zeitstempelbehörden benötigen keine Zugangsdaten. Das Passwort wird auf Ihrem Server gespeichert und nie wieder angezeigt."
 
-#: src/Admin/SettingsPage.php:673
+#: src/Admin/SettingsPage.php:667
 msgid "My Account tab slug"
 msgstr "Slug des „Mein Konto“-Reiters"
 
-#: src/Admin/SettingsPage.php:675
+#: src/Admin/SettingsPage.php:669
 msgid "The URL slug of the \"Right of withdrawal\" tab in the customer account. Change only if it conflicts."
 msgstr "Der URL-Slug des Reiters „Widerrufsrecht“ im Kundenkonto. Nur ändern, wenn ein Konflikt besteht."
 
-#: src/Admin/SettingsPage.php:680
+#: src/Admin/SettingsPage.php:674
 msgid "Email preview"
 msgstr "E-Mail-Vorschau"
 
-#: src/Admin/SettingsPage.php:681
+#: src/Admin/SettingsPage.php:675
 msgid "Preview the acknowledgement email"
 msgstr "Bestätigungs-E-Mail in der Vorschau anzeigen"
 
-#: src/Admin/SettingsPage.php:682
+#: src/Admin/SettingsPage.php:676
 msgid "Opens a sample of the email the consumer receives. On WooCommerce it uses your store's email branding (header, footer, colours) exactly as it will be sent."
 msgstr "Zeigt ein Muster der E-Mail an, die der Verbraucher erhält. Bei WooCommerce wird das E-Mail-Branding Ihres Shops (Kopfzeile, Fußzeile, Farben) genau so verwendet, wie die E-Mail versendet wird."
 
-#: src/Admin/SettingsPage.php:699
+#: src/Admin/SettingsPage.php:693
 msgid "Free, Bitcoin-anchored, no account (opt-in). Proof completes after a block (~hours)."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:700
+#: src/Admin/SettingsPage.php:694
 msgid "Free RFC 3161. Its /qualified endpoint is eIDAS-qualified and needs no account — recommended free option."
 msgstr "Kostenloses RFC 3161. Sein /qualified-Endpunkt ist eIDAS-qualifiziert und benötigt kein Konto — empfohlene kostenlose Option."
 
-#: src/Admin/SettingsPage.php:701
+#: src/Admin/SettingsPage.php:695
 msgid "Free RFC 3161 timestamp authority, no account: http://timestamp.digicert.com"
 msgstr "Kostenlose RFC-3161-Zeitstempelbehörde, ohne Konto: http://timestamp.digicert.com"
 
-#: src/Admin/SettingsPage.php:702
+#: src/Admin/SettingsPage.php:696
 msgid "Italian eIDAS-qualified timestamp (marca temporale). Paid account; widely accepted in Italy."
 msgstr "Italienischer eIDAS-qualifizierter Zeitstempel (marca temporale). Kostenpflichtiges Konto; in Italien weit verbreitet anerkannt."
 
-#: src/Admin/SettingsPage.php:703
+#: src/Admin/SettingsPage.php:697
 msgid "Italian eIDAS-qualified timestamp. Paid account."
 msgstr "Italienischer eIDAS-qualifizierter Zeitstempel. Kostenpflichtiges Konto."
 
-#: src/Admin/SettingsPage.php:704
+#: src/Admin/SettingsPage.php:698
 msgid "German eIDAS-qualified timestamp (Bundesdruckerei). Account required."
 msgstr "Deutscher eIDAS-qualifizierter Zeitstempel (Bundesdruckerei/D-Trust). Konto erforderlich."
 
-#: src/Admin/SettingsPage.php:705
+#: src/Admin/SettingsPage.php:699
 msgid "French eIDAS-qualified timestamp. Account required."
 msgstr "Französischer eIDAS-qualifizierter Zeitstempel. Konto erforderlich."
 
-#: src/Admin/SettingsPage.php:706
+#: src/Admin/SettingsPage.php:700
 msgid "Spanish eIDAS-qualified timestamp (national mint). Registration required."
 msgstr "Spanischer eIDAS-qualifizierter Zeitstempel (Staatliche Münze). Registrierung erforderlich."
 
-#: src/Admin/SettingsPage.php:707
+#: src/Admin/SettingsPage.php:701
 msgid "Swiss ZertES-qualified timestamp. Account required."
 msgstr "Schweizerischer ZertES-qualifizierter Zeitstempel. Konto erforderlich."
 
-#: src/Admin/SettingsPage.php:711
+#: src/Admin/SettingsPage.php:705
 msgid "Timestamp providers — which to choose"
 msgstr "Zeitstempelanbieter — welchen wählen"
 
-#: src/Admin/SettingsPage.php:715
+#: src/Admin/SettingsPage.php:709
 msgid "site"
 msgstr "Website"
 
-#: src/Admin/SettingsPage.php:718
+#: src/Admin/SettingsPage.php:712
 msgid "Any RFC 3161 authority works — paste its endpoint above and add credentials if it is account-based. Running OpenTimestamps and an RFC 3161 token together gives two independent proofs."
 msgstr "Jede RFC-3161-Behörde funktioniert — fügen Sie deren Endpunkt oben ein und ergänzen Sie Zugangsdaten, falls ein Konto erforderlich ist. Die gleichzeitige Nutzung von OpenTimestamps und einem RFC-3161-Token liefert zwei unabhängige Nachweise."
 
-#: src/Admin/SettingsPage.php:772
+#: src/Admin/SettingsPage.php:766
 msgid "Sample Customer"
 msgstr "Beispielkunde"
 
-#: src/Admin/SettingsPage.php:774
+#: src/Admin/SettingsPage.php:768
 msgid "Sample product × 1"
 msgstr "Beispielprodukt × 1"
 
-#: src/Admin/SettingsPage.php:799
+#: src/Admin/SettingsPage.php:793
 msgid "Appearance — styling reference"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:800
+#: src/Admin/SettingsPage.php:794
 msgid "To restyle the withdrawal flow, add your rules in Appearance → Customize → Additional CSS (built into WordPress), targeting the CSS variables and classes listed below — they load after the plugin styles, so your overrides win."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:801
+#: src/Admin/SettingsPage.php:795
 msgid "Compliance note:"
 msgstr "Compliance-Hinweis:"
 
-#: src/Admin/SettingsPage.php:801
+#: src/Admin/SettingsPage.php:795
 msgid "the withdrawal button must stay legible and prominent (Art. 11a). Do not hide it, shrink it, or reduce its contrast."
 msgstr "Die Widerrufsschaltfläche muss lesbar und gut sichtbar bleiben (Art. 11a). Verbergen, verkleinern oder verringern Sie deren Kontrast nicht."
 
-#: src/Admin/SettingsPage.php:805
+#: src/Admin/SettingsPage.php:799
 msgid "Button background color"
 msgstr "Hintergrundfarbe der Schaltfläche"
 
-#: src/Admin/SettingsPage.php:806
+#: src/Admin/SettingsPage.php:800
 msgid "Button text color"
 msgstr "Textfarbe der Schaltfläche"
 
-#: src/Admin/SettingsPage.php:807
+#: src/Admin/SettingsPage.php:801
 msgid "Button focus outline color"
 msgstr "Fokus-Umrissfarbe der Schaltfläche"
 
-#: src/Admin/SettingsPage.php:808
+#: src/Admin/SettingsPage.php:802
 msgid "Button corner radius"
 msgstr "Eckenradius der Schaltfläche"
 
-#: src/Admin/SettingsPage.php:809
+#: src/Admin/SettingsPage.php:803
 msgid "Input/result corner radius"
 msgstr "Eckenradius Eingabefeld/Ergebnis"
 
-#: src/Admin/SettingsPage.php:810
+#: src/Admin/SettingsPage.php:804
 msgid "Button padding"
 msgstr "Innenabstand der Schaltfläche"
 
-#: src/Admin/SettingsPage.php:811
+#: src/Admin/SettingsPage.php:805
 msgid "Button font size"
 msgstr "Schriftgröße der Schaltfläche"
 
-#: src/Admin/SettingsPage.php:812
+#: src/Admin/SettingsPage.php:806
 msgid "Button font weight"
 msgstr "Schriftstärke der Schaltfläche"
 
-#: src/Admin/SettingsPage.php:813
+#: src/Admin/SettingsPage.php:807
 msgid "Button border"
 msgstr "Rahmen der Schaltfläche"
 
-#: src/Admin/SettingsPage.php:814
+#: src/Admin/SettingsPage.php:808
 msgid "Form max width"
 msgstr "Maximale Formularbreite"
 
-#: src/Admin/SettingsPage.php:815
+#: src/Admin/SettingsPage.php:809
 msgid "Input border color"
 msgstr "Rahmenfarbe Eingabefeld"
 
-#: src/Admin/SettingsPage.php:816
+#: src/Admin/SettingsPage.php:810
 msgid "Input padding"
 msgstr "Innenabstand Eingabefeld"
 
-#: src/Admin/SettingsPage.php:817
+#: src/Admin/SettingsPage.php:811
 msgid "Field label weight"
 msgstr "Schriftstärke Feldbezeichnung"
 
-#: src/Admin/SettingsPage.php:818
+#: src/Admin/SettingsPage.php:812
 msgid "Helper/note text color"
 msgstr "Textfarbe Hilfetext/Hinweis"
 
-#: src/Admin/SettingsPage.php:819
+#: src/Admin/SettingsPage.php:813
 msgid "Success message colors"
 msgstr "Farben Erfolgsmeldung"
 
-#: src/Admin/SettingsPage.php:820
+#: src/Admin/SettingsPage.php:814
 msgid "Error message colors"
 msgstr "Farben Fehlermeldung"
 
-#: src/Admin/SettingsPage.php:821
+#: src/Admin/SettingsPage.php:815
 msgid "Status-notice colors"
 msgstr "Farben Statushinweis"
 
-#: src/Admin/SettingsPage.php:822
+#: src/Admin/SettingsPage.php:816
 msgid "Vertical spacing rhythm"
 msgstr "Vertikaler Abstandsrhythmus"
 
-#: src/Admin/SettingsPage.php:827
+#: src/Admin/SettingsPage.php:821
 msgid "Wrapper around the withdrawal button"
 msgstr "Umrahmung der Widerrufsschaltfläche"
 
-#: src/Admin/SettingsPage.php:828
+#: src/Admin/SettingsPage.php:822
 msgid "Every button/CTA (withdraw, continue, confirm)"
 msgstr "Jede Schaltfläche/CTA (Widerruf, Weiter, Bestätigen)"
 
-#: src/Admin/SettingsPage.php:829
+#: src/Admin/SettingsPage.php:823
 msgid "The Step-1 \"Continue\" button"
 msgstr "Die Schaltfläche „Weiter“ in Schritt 1"
 
-#: src/Admin/SettingsPage.php:830
+#: src/Admin/SettingsPage.php:824
 msgid "The statutory \"Confirm withdrawal\" button"
 msgstr "Die gesetzlich vorgeschriebene Schaltfläche „Widerruf bestätigen“"
 
-#: src/Admin/SettingsPage.php:831
+#: src/Admin/SettingsPage.php:825
 msgid "The \"X days left\" note next to the button"
 msgstr "Der Hinweis „Noch X Tage“ neben der Schaltfläche"
 
-#: src/Admin/SettingsPage.php:832
+#: src/Admin/SettingsPage.php:826
 msgid "The withdrawal form container"
 msgstr "Der Container des Widerrufsformulars"
 
-#: src/Admin/SettingsPage.php:833
+#: src/Admin/SettingsPage.php:827
 msgid "The form heading"
 msgstr "Die Formularüberschrift"
 
-#: src/Admin/SettingsPage.php:834
+#: src/Admin/SettingsPage.php:828
 msgid "Each field row (label + input)"
 msgstr "Jede Feldzeile (Bezeichnung + Eingabe)"
 
-#: src/Admin/SettingsPage.php:835
+#: src/Admin/SettingsPage.php:829
 msgid "The actions row holding a button"
 msgstr "Die Aktionszeile mit einer Schaltfläche"
 
-#: src/Admin/SettingsPage.php:836
+#: src/Admin/SettingsPage.php:830
 msgid "The Step-2 confirmation block + its intro text"
 msgstr "Der Bestätigungsblock in Schritt 2 und sein Einleitungstext"
 
-#: src/Admin/SettingsPage.php:837
+#: src/Admin/SettingsPage.php:831
 msgid "The result message (success / error states)"
 msgstr "Die Ergebnismeldung (Erfolgs-/Fehlerzustände)"
 
-#: src/Admin/SettingsPage.php:838
+#: src/Admin/SettingsPage.php:832
 msgid "The \"request status\" notice on an order"
 msgstr "Der Hinweis „Antragsstatus“ bei einer Bestellung"
 
-#: src/Admin/SettingsPage.php:839
+#: src/Admin/SettingsPage.php:833
 msgid "Generic inline notice"
 msgstr "Allgemeiner Inline-Hinweis"
 
-#: src/Admin/SettingsPage.php:840
+#: src/Admin/SettingsPage.php:834
 msgid "The Annex I-B model form block"
 msgstr "Der Block des Muster-Widerrufsformulars (Anhang I-B)"
 
-#: src/Admin/SettingsPage.php:841
+#: src/Admin/SettingsPage.php:835
 msgid "The pre-contractual info block"
 msgstr "Der Block der vorvertraglichen Informationen"
 
-#: src/Admin/SettingsPage.php:844
+#: src/Admin/SettingsPage.php:838
 msgid "CSS reference — variables & classes"
 msgstr "CSS-Referenz — Variablen und Klassen"
 
-#: src/Admin/SettingsPage.php:846
+#: src/Admin/SettingsPage.php:840
 msgid "CSS variables (quick overrides)"
 msgstr "CSS-Variablen (schnelle Anpassungen)"
 
-#: src/Admin/SettingsPage.php:847
+#: src/Admin/SettingsPage.php:841
 msgid "Variable"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:847
+#: src/Admin/SettingsPage.php:841
 msgid "Default"
 msgstr "Standard"
 
-#: src/Admin/SettingsPage.php:847
+#: src/Admin/SettingsPage.php:841
 msgid "Controls"
 msgstr "Steuert"
 
-#: src/Admin/SettingsPage.php:853
+#: src/Admin/SettingsPage.php:847
 msgid "Classes (full control)"
 msgstr "Klassen (volle Kontrolle)"
 
-#: src/Admin/SettingsPage.php:854
+#: src/Admin/SettingsPage.php:848
 msgid "Class"
 msgstr "Klasse"
 
-#: src/Admin/SettingsPage.php:854
+#: src/Admin/SettingsPage.php:848
 msgid "Targets"
 msgstr "Ziele"
 
-#: src/Admin/SettingsPage.php:860
+#: src/Admin/SettingsPage.php:854
 msgid "Examples"
 msgstr "Beispiele"
 
-#: src/Admin/SettingsPage.php:887
+#: src/Admin/SettingsPage.php:881
 msgid "Exemptions (Art. 59)"
 msgstr "Ausnahmen (Art. 59)"
 
-#: src/Admin/SettingsPage.php:888
+#: src/Admin/SettingsPage.php:882
 msgid "The right of withdrawal applies <strong>by default to every product</strong>, including digital goods and services. <strong>Physical products never need consent</strong> — the 14-day right just applies and no checkbox is ever shown for them. Only the <strong>two conditional exemptions</strong> (digital content with immediate access; a service fully performed) remove the right, and only when the consumer gives <strong>prior express consent</strong> AND <strong>acknowledges losing the right</strong>. Tag a product or category under a specific reason below by entering product IDs and/or category IDs (comma-separated)."
 msgstr "Das Widerrufsrecht gilt <strong>standardmäßig für jedes Produkt</strong>, einschließlich digitaler Inhalte und Dienstleistungen. <strong>Physische Produkte benötigen nie eine Einwilligung</strong> — das 14-tägige Recht gilt automatisch, und es wird nie ein Kontrollkästchen für sie angezeigt. Nur die <strong>zwei bedingten Ausnahmen</strong> (digitale Inhalte mit sofortigem Zugang; vollständig erbrachte Dienstleistung) heben das Recht auf, und zwar nur, wenn der Verbraucher seine <strong>ausdrückliche vorherige Einwilligung</strong> erteilt UND <strong>den Rechtsverlust zur Kenntnis nimmt</strong>. Ordnen Sie ein Produkt oder eine Kategorie einem bestimmten Grund unten zu, indem Sie Produkt-IDs und/oder Kategorie-IDs (kommagetrennt) eingeben."
 
-#: src/Admin/SettingsPage.php:890
+#: src/Admin/SettingsPage.php:884
 msgid "For the two conditional reasons the plugin <strong>captures the consent first, then hides the button</strong>: on the <strong>WooCommerce checkout</strong> it adds the required tick-box automatically and stores the agreed wording on the order. Until that tick-box is confirmed — and on platforms/checkouts where capture is not available yet — the button <strong>stays visible, even on digital items</strong> (fail-safe toward the consumer's right). The plugin never hides the button \"on digital\" blindly. The acknowledgement wording is filterable via <code>webwakeupwdb_consent_text</code>. Seal-based reasons depend on the consumer unsealing after delivery, so they are never auto-hidden."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:892
+#: src/Admin/SettingsPage.php:886
 msgid "The stored consent is <strong>evidence to discharge your burden of proof</strong> (Art. 6(9) Dir. 2011/83/EU; GDPR accountability Art. 5(2)) — not a legally-named \"register\". For the <strong>digital</strong> exemption the law also requires you to send the consumer a confirmation on a <strong>durable medium</strong> (e-mail) before access begins, or the exemption does not hold. See the plugin's legal note for the full basis."
 msgstr "Die gespeicherte Einwilligung ist ein <strong>Nachweis zur Erfüllung Ihrer Beweislast</strong> (Art. 6(9) Richtlinie 2011/83/EU; DSGVO-Rechenschaftspflicht Art. 5(2)) — kein gesetzlich vorgeschriebenes \"Register\". Bei der <strong>digitalen</strong> Ausnahme verlangt das Gesetz außerdem, dass Sie dem Verbraucher vor dem Zugangsbeginn eine Bestätigung auf einem <strong>dauerhaften Datenträger</strong> (E-Mail) zusenden, sonst greift die Ausnahme nicht. Siehe den rechtlichen Hinweis des Plugins für die vollständige Grundlage."
 
-#: src/Admin/SettingsPage.php:913
+#: src/Admin/SettingsPage.php:907
 msgid "Conditional — these need the consumer's consent"
 msgstr "Bedingt — diese benötigen die Einwilligung des Verbrauchers"
 
-#: src/Admin/SettingsPage.php:914
+#: src/Admin/SettingsPage.php:908
 msgid "Tag here only digital content with immediate access and services fully performed. The button is hidden ONLY after the consumer consents at checkout; otherwise it stays (fail-safe)."
 msgstr "Markieren Sie hier nur digitale Inhalte mit Sofortzugang und vollständig erbrachte Dienstleistungen. Der Button wird NUR ausgeblendet, nachdem der Verbraucher beim Checkout zugestimmt hat; andernfalls bleibt er sichtbar (fail-safe)."
 
-#: src/Admin/SettingsPage.php:918
+#: src/Admin/SettingsPage.php:912
 msgid "Unconditional — exempt by nature (no consent)"
 msgstr "Unbedingt — von Natur aus ausgenommen (keine Einwilligung)"
 
-#: src/Admin/SettingsPage.php:919
+#: src/Admin/SettingsPage.php:913
 msgid "These have no right of withdrawal by law (custom-made, perishable, dated events, …). Tagged products hide the button with no checkbox."
 msgstr "Diese haben gesetzlich kein Widerrufsrecht (maßgefertigt, verderblich, datierte Veranstaltungen, …). Markierte Produkte verbergen die Schaltfläche ohne Kontrollkästchen."
 
-#: src/Admin/SettingsPage.php:923
+#: src/Admin/SettingsPage.php:917
 msgid "Seal-based — assess on return (never auto-hidden)"
 msgstr "Siegelbasiert — bei Rückgabe prüfen (nie automatisch verborgen)"
 
-#: src/Admin/SettingsPage.php:924
+#: src/Admin/SettingsPage.php:918
 msgid "These depend on the consumer unsealing after delivery, which cannot be known at order time. Tag them, but the button stays; assess on return."
 msgstr "Diese hängen davon ab, dass der Verbraucher nach der Lieferung das Siegel bricht, was zum Bestellzeitpunkt nicht bekannt ist. Markieren Sie sie, aber der Button bleibt; prüfen Sie bei Rückgabe."
 
 #. translators: %d: number of reasons with products/categories tagged.
-#: src/Admin/SettingsPage.php:945
+#: src/Admin/SettingsPage.php:939
 #, php-format
 msgid "%d configured"
 msgid_plural "%d configured"
 msgstr[0] "%d konfiguriert"
 msgstr[1] "%d konfiguriert"
 
-#: src/Admin/SettingsPage.php:986
+#: src/Admin/SettingsPage.php:980
 msgid "needs consent"
 msgstr "Einwilligung erforderlich"
 
-#: src/Admin/SettingsPage.php:988
+#: src/Admin/SettingsPage.php:982
 msgid "not auto-hidden"
 msgstr "nicht automatisch ausgeblendet"
 
-#: src/Admin/SettingsPage.php:1000
+#: src/Admin/SettingsPage.php:994
 msgid "Product IDs"
 msgstr "Produkt-IDs"
 
-#: src/Admin/SettingsPage.php:1000
+#: src/Admin/SettingsPage.php:994
 msgid "e.g. 12, 84"
 msgstr "z. B. 12, 84"
 
-#: src/Admin/SettingsPage.php:1001
+#: src/Admin/SettingsPage.php:995
 msgid "Category IDs"
 msgstr "Kategorie-IDs"
 
-#: src/Admin/SettingsPage.php:1001
+#: src/Admin/SettingsPage.php:995
 msgid "e.g. 5"
 msgstr "z. B. 5"
 
-#: src/Admin/SettingsPage.php:1008
+#: src/Admin/SettingsPage.php:1002
 msgid "How the plugin enforces this:"
 msgstr "So setzt das Plugin dies durch:"
 
-#: src/Admin/SettingsPage.php:1008
+#: src/Admin/SettingsPage.php:1002
 msgid "on the WooCommerce / FluentCart checkout a required acknowledgement tick-box is added automatically. The button stays visible until the consumer ticks it; only then is it hidden for this item. On other checkouts/platforms the button stays (fail-safe). For the digital reason you must also deliver a durable-medium (e-mail) confirmation to the consumer before access begins."
 msgstr "beim WooCommerce / FluentCart Checkout wird automatisch ein obligatorisches Bestätigungs-Checkbox hinzugefügt. Der Button bleibt sichtbar, bis der Verbraucher es ankreuzt; erst dann wird er für diesen Artikel ausgeblendet. Bei anderen Checkouts/Plattformen bleibt der Button (fail-safe). Beim digitalen Grund müssen Sie dem Verbraucher außerdem vor Beginn des Zugangs eine Bestätigung auf dauerhaftem Datenträger (E-Mail) zustellen."
 
-#: src/Admin/SettingsPage.php:1013
+#: src/Admin/SettingsPage.php:1007
 msgid "Preview what the consumer sees"
 msgstr "Vorschau auf das, was der Verbraucher sieht"
 
-#: src/Admin/SettingsPage.php:1015
+#: src/Admin/SettingsPage.php:1009
 msgid "At checkout, the buyer must tick:"
 msgstr "Beim Checkout muss der Käufer ankreuzen:"
 
-#: src/Admin/SettingsPage.php:1018
+#: src/Admin/SettingsPage.php:1012
 msgid "And receives this confirmation e-mail:"
 msgstr "Und erhält diese Bestätigungs-E-Mail:"
 
-#: src/Admin/SettingsPage.php:1059
+#: src/Admin/SettingsPage.php:1053
 msgid "Exemptions status"
 msgstr "Ausnahmenstatus"
 
 #. translators: %d: number of reasons configured.
-#: src/Admin/SettingsPage.php:1065
+#: src/Admin/SettingsPage.php:1059
 #, php-format
 msgid "%d reason configured"
 msgid_plural "%d reasons configured"
@@ -1779,177 +1774,177 @@ msgstr[0] "%d Grund konfiguriert"
 msgstr[1] "%d Gründe konfiguriert"
 
 #. translators: 1: product id count, 2: category id count.
-#: src/Admin/SettingsPage.php:1073
+#: src/Admin/SettingsPage.php:1067
 #, php-format
 msgid "%1$d product IDs, %2$d category IDs"
 msgstr "%1$d Produkt-IDs, %2$d Kategorie-IDs"
 
-#: src/Admin/SettingsPage.php:1080
+#: src/Admin/SettingsPage.php:1074
 msgid "IP capture: on"
 msgstr "IP-Erfassung: ein"
 
-#: src/Admin/SettingsPage.php:1080
+#: src/Admin/SettingsPage.php:1074
 msgid "IP capture: off"
 msgstr "IP-Erfassung: aus"
 
 #. translators: %d: retention years.
-#: src/Admin/SettingsPage.php:1086
+#: src/Admin/SettingsPage.php:1080
 #, php-format
 msgid "Retention: %d years"
 msgstr "Aufbewahrung: %d Jahre"
 
 #. translators: %s: human time diff.
-#: src/Admin/SettingsPage.php:1092
+#: src/Admin/SettingsPage.php:1086
 #, php-format
 msgid "IP purge last ran %s ago"
 msgstr "Letzte IP-Bereinigung vor %s"
 
 #. translators: %s: human time diff.
-#: src/Admin/SettingsPage.php:1093
+#: src/Admin/SettingsPage.php:1087
 msgid "IP purge: not run yet (runs daily)"
 msgstr "IP-Bereinigung: noch nicht ausgeführt (täglich)"
 
-#: src/Admin/SettingsPage.php:1109
+#: src/Admin/SettingsPage.php:1103
 msgid "Event tickets (a specific date)"
 msgstr "Veranstaltungstickets (ein bestimmtes Datum)"
 
-#: src/Admin/SettingsPage.php:1110
+#: src/Admin/SettingsPage.php:1104
 msgid "A ticket for an event tied to a specific date has NO right of withdrawal (Art. 59(1)(n)). Tag it under \"Accommodation / transport / leisure on a specific date\" in the Unconditional group — the button is hidden, no checkbox."
 msgstr "Ein Ticket für eine Veranstaltung an einem bestimmten Datum hat KEIN Widerrufsrecht (Art. 59(1)(n)). Kennzeichnen Sie es unter „Unterkunft / Transport / Freizeitgestaltung an einem bestimmten Datum“ in der Gruppe Unbedingt — die Schaltfläche wird verborgen, kein Kontrollkästchen."
 
-#: src/Admin/SettingsPage.php:1114
+#: src/Admin/SettingsPage.php:1108
 msgid "Digital downloads & recordings"
 msgstr "Digitale Downloads und Aufnahmen"
 
-#: src/Admin/SettingsPage.php:1115
+#: src/Admin/SettingsPage.php:1109
 msgid "Content the buyer downloads or streams immediately is a CONDITIONAL exemption (Art. 59(1)(o)): tag it under \"Digital content with immediate access\" in the Conditional group. The buyer sees a consent checkbox and receives a durable-medium e-mail; only then is the button hidden. (A subscription/membership: the initial order keeps the right; the digital access is the 59(1)(o) part.)"
 msgstr "Inhalte, die der Käufer sofort herunterlädt oder streamt, sind eine BEDINGTE Ausnahme (Art. 59(1)(o)): Markieren Sie sie unter „Digitale Inhalte mit Sofortzugang“ in der Gruppe Bedingt. Der Käufer sieht eine Einwilligungs-Checkbox und erhält eine E-Mail auf dauerhaftem Datenträger; erst dann wird der Button ausgeblendet. (Ein Abonnement/eine Mitgliedschaft: die erste Bestellung behält das Recht; der digitale Zugang ist der Teil 59(1)(o).)"
 
-#: src/Admin/SettingsPage.php:1119
+#: src/Admin/SettingsPage.php:1113
 msgid "Live sessions (e.g. Zoom)"
 msgstr "Live-Sitzungen (z. B. Zoom)"
 
-#: src/Admin/SettingsPage.php:1120
+#: src/Admin/SettingsPage.php:1114
 msgid "A dated live session (e.g. a webinar on a fixed date) → treat like an event ticket: \"leisure on a specific date\" (Unconditional). A session that simply starts immediately, with no fixed event date → \"Service fully performed\" (Conditional, needs consent)."
 msgstr "Eine Live-Sitzung mit festem Datum (z.B. ein Webinar an einem festen Datum) → wie ein Veranstaltungsticket behandeln: „Freizeit an einem bestimmten Datum“ (Unbedingt). Eine Sitzung, die einfach sofort beginnt, ohne festes Veranstaltungsdatum → „Dienstleistung vollständig erbracht“ (Bedingt, Einwilligung erforderlich)."
 
-#: src/Admin/SettingsPage.php:1124
+#: src/Admin/SettingsPage.php:1118
 msgid "Services performed immediately"
 msgstr "Sofort erbrachte Dienstleistungen"
 
-#: src/Admin/SettingsPage.php:1125
+#: src/Admin/SettingsPage.php:1119
 msgid "A service that begins at once and is fully performed → \"Service fully performed\" (Art. 59(1)(a), Conditional). The buyer consents at checkout; the exemption applies only once the service is fully performed (partial → pro-rata, the right survives)."
 msgstr "Eine Dienstleistung, die sofort beginnt und vollständig erbracht wird → „Dienstleistung vollständig erbracht“ (Art. 59(1)(a), Bedingt). Der Käufer stimmt beim Bezahlvorgang zu; die Ausnahme gilt erst, wenn die Dienstleistung vollständig erbracht ist (teilweise → anteilig, das Recht bleibt bestehen)."
 
-#: src/Admin/SettingsPage.php:1129
+#: src/Admin/SettingsPage.php:1123
 msgid "Physical goods"
 msgstr "Physische Waren"
 
-#: src/Admin/SettingsPage.php:1130
+#: src/Admin/SettingsPage.php:1124
 msgid "Nothing to do — physical products always keep the 14-day right and always show the button. Only tag the specific exceptions (custom-made, perishable, sealed hygiene) under the matching reason."
 msgstr "Nichts zu tun — physische Produkte behalten immer das 14-tägige Recht und zeigen immer die Schaltfläche. Markieren Sie nur die spezifischen Ausnahmen (maßgefertigt, verderblich, versiegelte Hygiene) unter dem entsprechenden Grund."
 
-#: src/Admin/SettingsPage.php:1135
+#: src/Admin/SettingsPage.php:1129
 msgid "What do you sell? (quick guide)"
 msgstr "Was verkaufen Sie? (Kurzanleitung)"
 
-#: src/Admin/SettingsPage.php:1142
+#: src/Admin/SettingsPage.php:1136
 msgid "→ Go to the matching group below"
 msgstr "→ Zur entsprechenden Gruppe unten gehen"
 
-#: src/Admin/SettingsPage.php:1158
+#: src/Admin/SettingsPage.php:1152
 msgid "Advanced (legacy auto-detect + privacy)"
 msgstr "Erweitert (ältere automatische Erkennung + Datenschutz)"
 
-#: src/Admin/SettingsPage.php:1161
+#: src/Admin/SettingsPage.php:1155
 msgid "Auto-exclude delivered digital (legacy, no longer applied)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:1161
+#: src/Admin/SettingsPage.php:1155
 msgid "This option no longer removes the right of withdrawal: a completed order is no proof of the customer's consent or of performance. Use the \"Digital content with immediate access\" or \"Service fully performed\" reasons, which capture the consent."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:1163
+#: src/Admin/SettingsPage.php:1157
 msgid "This option is still switched on in your settings but is ignored. Orders it used to hide now show the withdrawal function; tag your digital products and services instead."
 msgstr ""
 
-#: src/Admin/SettingsPage.php:1167
+#: src/Admin/SettingsPage.php:1161
 msgid "Store consumer IP with the consent"
 msgstr "IP-Adresse des Verbrauchers mit der Einwilligung speichern"
 
-#: src/Admin/SettingsPage.php:1167
+#: src/Admin/SettingsPage.php:1161
 msgid "Record the IP address alongside each captured consent as corroborating evidence. Stored only on the order (anonymised automatically after the retention period), never in the immutable log. Turn off to minimise personal data — the agreed wording, its hash and the timestamp remain."
 msgstr "Speichert die IP-Adresse neben jeder erfassten Einwilligung als ergänzenden Nachweis. Nur in der Bestellung gespeichert (nach Ablauf der Aufbewahrungsfrist automatisch anonymisiert), nie im unveränderlichen Protokoll. Deaktivieren Sie diese Option, um personenbezogene Daten zu minimieren — der vereinbarte Wortlaut, sein Hash und der Zeitstempel bleiben erhalten."
 
-#: src/Admin/SettingsPage.php:1187
+#: src/Admin/SettingsPage.php:1181
 msgid "Integrations (automations)"
 msgstr "Integrationen (Automatisierungen)"
 
-#: src/Admin/SettingsPage.php:1188
+#: src/Admin/SettingsPage.php:1182
 msgid "Connect external systems (Zapier, Make, n8n, a CRM or helpdesk) to your withdrawal requests. Reading is done with a WordPress Application Password; a webhook can also notify your endpoint the moment a withdrawal is confirmed. The consumer IP is never exposed — only a row hash, for integrity checks."
 msgstr "Verbinden Sie externe Systeme (Zapier, Make, n8n, ein CRM oder Helpdesk) mit Ihren Widerrufsanfragen. Das Lesen erfolgt mit einem WordPress-Anwendungspasswort; ein Webhook kann Ihren Endpunkt zudem benachrichtigen, sobald ein Widerruf bestätigt wird. Die IP-Adresse des Verbrauchers wird nie offengelegt — nur ein Zeilen-Hash für Integritätsprüfungen."
 
-#: src/Admin/SettingsPage.php:1192
+#: src/Admin/SettingsPage.php:1186
 msgid "Read API"
 msgstr "Lese-API"
 
-#: src/Admin/SettingsPage.php:1193
+#: src/Admin/SettingsPage.php:1187
 msgid "Authenticate with a WordPress Application Password (Users → Profile → Application Passwords) over HTTPS. The user needs the plugin admin capability. These endpoints are read-only:"
 msgstr "Authentifizieren Sie sich über HTTPS mit einem WordPress-Anwendungspasswort (Benutzer → Profil → Anwendungspasswörter). Der Benutzer benötigt die Admin-Berechtigung des Plugins. Diese Endpunkte sind schreibgeschützt:"
 
-#: src/Admin/SettingsPage.php:1195
+#: src/Admin/SettingsPage.php:1189
 msgid "list confirmed requests (paginated)."
 msgstr "bestätigte Anfragen auflisten (paginiert)."
 
-#: src/Admin/SettingsPage.php:1196
+#: src/Admin/SettingsPage.php:1190
 msgid "one request (with the consumer email + any partial product selection)."
 msgstr "eine einzelne Anfrage (mit der E-Mail-Adresse des Verbrauchers + einer etwaigen Teilauswahl der Produkte)."
 
-#: src/Admin/SettingsPage.php:1197
+#: src/Admin/SettingsPage.php:1191
 msgid "per-order withdrawal status."
 msgstr "Widerrufsstatus je Bestellung."
 
-#: src/Admin/SettingsPage.php:1199
+#: src/Admin/SettingsPage.php:1193
 msgid "There is no endpoint to create a withdrawal: a withdrawal is the consumer’s own legal declaration and cannot be filed on their behalf via the API."
 msgstr "Es gibt keinen Endpunkt, um einen Widerruf zu erstellen: Ein Widerruf ist die eigene rechtliche Erklärung des Verbrauchers und kann nicht in seinem Namen über die API eingereicht werden."
 
-#: src/Admin/SettingsPage.php:1206
+#: src/Admin/SettingsPage.php:1200
 msgid "Webhook on confirmed withdrawal"
 msgstr "Webhook bei bestätigtem Widerruf"
 
-#: src/Admin/SettingsPage.php:1208
+#: src/Admin/SettingsPage.php:1202
 msgid "POST a signed JSON payload to my endpoint when a withdrawal is confirmed."
 msgstr "Sendet (POST) eine signierte JSON-Nutzlast an meinen Endpunkt, wenn ein Widerruf bestätigt wird."
 
-#: src/Admin/SettingsPage.php:1209
+#: src/Admin/SettingsPage.php:1203
 msgid "Delivered asynchronously, so the consumer is never kept waiting. Payload: event, request_uid, platform, order_ref, order_number, consumer_email, status, country, within_window, created_at, row_hash."
 msgstr "Wird asynchron zugestellt, sodass der Verbraucher nie warten muss. Nutzlast: event, request_uid, platform, order_ref, order_number, consumer_email, status, country, within_window, created_at, row_hash."
 
-#: src/Admin/SettingsPage.php:1212
+#: src/Admin/SettingsPage.php:1206
 msgid "Endpoint URL"
 msgstr "Endpunkt-URL"
 
-#: src/Admin/SettingsPage.php:1214
+#: src/Admin/SettingsPage.php:1208
 msgid "HTTPS recommended. Internal, loopback and cloud-metadata addresses are refused (SSRF protection)."
 msgstr "HTTPS empfohlen. Interne, Loopback- und Cloud-Metadaten-Adressen werden abgelehnt (SSRF-Schutz)."
 
-#: src/Admin/SettingsPage.php:1217
+#: src/Admin/SettingsPage.php:1211
 msgid "Signing secret"
 msgstr "Signatur-Geheimnis"
 
-#: src/Admin/SettingsPage.php:1220
+#: src/Admin/SettingsPage.php:1214
 msgid "(stored — leave the field blank to keep it)"
 msgstr "(gespeichert — Feld leer lassen, um es beizubehalten)"
 
-#: src/Admin/SettingsPage.php:1222
+#: src/Admin/SettingsPage.php:1216
 msgid "Paste your own secret, or tick “Generate” below"
 msgstr "Fügen Sie Ihr eigenes Geheimnis ein oder aktivieren Sie unten „Generieren“"
 
-#: src/Admin/SettingsPage.php:1223
+#: src/Admin/SettingsPage.php:1217
 msgid "Generate a new random secret on save"
 msgstr "Beim Speichern ein neues zufälliges Geheimnis generieren"
 
-#: src/Admin/SettingsPage.php:1225
+#: src/Admin/SettingsPage.php:1219
 msgid "Each delivery is signed: <code>X-WWU-WB-Signature: sha256=HMAC-SHA256(body, secret)</code>, with <code>X-WWU-WB-Event</code> and a unique <code>X-WWU-WB-Delivery</code> id. Verify the signature on your side to trust the payload. The secret is never shown again in full and never written to logs."
 msgstr "Jede Zustellung wird signiert: <code>X-WWU-WB-Signature: sha256=HMAC-SHA256(body, secret)</code>, mit <code>X-WWU-WB-Event</code> und einer eindeutigen <code>X-WWU-WB-Delivery</code>-ID. Überprüfen Sie die Signatur auf Ihrer Seite, um der Nutzlast zu vertrauen. Das Geheimnis wird nie wieder vollständig angezeigt und nie in Protokolle geschrieben."
 
@@ -2158,49 +2153,49 @@ msgstr ""
 msgid "Withdrawal Button: \"service fully performed\" mark removed from line #%d."
 msgstr ""
 
-#: src/Domain/WithdrawalService.php:79
-#: src/Domain/WithdrawalService.php:88
+#: src/Domain/WithdrawalService.php:86
+#: src/Domain/WithdrawalService.php:95
 msgid "This order is not eligible for the right of withdrawal."
 msgstr ""
 
-#: src/Domain/WithdrawalService.php:151
+#: src/Domain/WithdrawalService.php:393
 msgid "Your withdrawal is already being registered. Please wait a few seconds and try again."
 msgstr ""
 
-#: src/Domain/WithdrawalService.php:170
+#: src/Domain/WithdrawalService.php:188
 msgid "Right of withdrawal exercised by the consumer (within the period)."
 msgstr "Widerrufsrecht durch den Verbraucher ausgeübt (innerhalb der Frist)."
 
-#: src/Domain/WithdrawalService.php:171
+#: src/Domain/WithdrawalService.php:189
 msgid "Right of withdrawal exercised by the consumer — flagged outside the computed period; please verify validity."
 msgstr "Widerrufsrecht durch den Verbraucher ausgeübt — als außerhalb der berechneten Frist markiert; bitte Gültigkeit prüfen."
 
-#: src/Domain/WithdrawalService.php:247
+#: src/Domain/WithdrawalService.php:265
 msgid "No pending withdrawal to confirm. Please start again."
 msgstr "Kein ausstehender Widerruf zur Bestätigung. Bitte beginnen Sie erneut."
 
-#: src/Domain/WithdrawalService.php:250
+#: src/Domain/WithdrawalService.php:268
 msgid "This confirmation has expired. Please start the withdrawal again."
 msgstr "Diese Bestätigung ist abgelaufen. Bitte starten Sie den Widerruf erneut."
 
-#: src/Domain/WithdrawalService.php:253
+#: src/Domain/WithdrawalService.php:271
 msgid "Invalid confirmation. Please start the withdrawal again."
 msgstr "Ungültige Bestätigung. Bitte starten Sie den Widerruf erneut."
 
-#: src/Domain/WithdrawalService.php:335
+#: src/Domain/WithdrawalService.php:402
 msgid "Please check the products and quantities and start again."
 msgstr ""
 
-#: src/Domain/WithdrawalService.php:375
-#: src/Domain/WithdrawalService.php:415
+#: src/Domain/WithdrawalService.php:442
+#: src/Domain/WithdrawalService.php:482
 msgid "Check the withdrawn items and cancel the affected subscription manually. For a late request, stop renewals at the end of the paid period."
 msgstr ""
 
-#: src/Domain/WithdrawalService.php:411
+#: src/Domain/WithdrawalService.php:478
 msgid "Renewals stopped. The subscription will end after the prepaid period."
 msgstr ""
 
-#: src/Domain/WithdrawalService.php:413
+#: src/Domain/WithdrawalService.php:480
 msgid "Subscription cancelled automatically following the withdrawal (future renewals stopped). Refund / any pro-rata: handle manually."
 msgstr "Abonnement nach dem Widerruf automatisch gekündigt (künftige Verlängerungen gestoppt). Erstattung / etwaiger anteiliger Betrag: manuell bearbeiten."
 
@@ -2645,12 +2640,12 @@ msgstr ""
 msgid "Evidence could not be saved or scheduled for retry. Please check the database and WP-Cron immediately."
 msgstr ""
 
-#: src/Storage/LogRepository.php:442
+#: src/Storage/LogRepository.php:450
 msgid "Personal data erased, end of the retention period"
 msgstr ""
 
 #. translators: %s: date on which the personal data was erased.
-#: src/Storage/LogRepository.php:445
+#: src/Storage/LogRepository.php:453
 #, php-format
 msgid "Personal data erased on %s, end of the retention period"
 msgstr ""
@@ -2691,7 +2686,7 @@ msgstr ""
 #: templates/emails/plain/webwakeupwdb-withdrawal-ack.php:28
 #: templates/emails/webwakeupwdb-withdrawal-ack.php:54
 #: templates/emails/withdrawal-confirmation.php:37
-#: templates/pdfeceipt-pdf.php:49
+#: templates/pdf/receipt-pdf.php:49
 msgid "Products withdrawn"
 msgstr "Widerrufene Produkte"
 
@@ -2737,14 +2732,14 @@ msgstr "Wir bestätigen, dass wir Ihren Widerruf vom folgenden Fernabsatzvertrag
 #: templates/emails/webwakeupwdb-withdrawal-ack.php:63
 #: templates/emails/withdrawal-confirmation.php:40
 #: templates/form/withdrawal-form.php:68
-#: templates/pdfeceipt-pdf.php:52
+#: templates/pdf/receipt-pdf.php:52
 msgid "Reason (optional)"
 msgstr "Grund (optional)"
 
 #: templates/emails/plain/webwakeupwdb-withdrawal-ack.php:33
 #: templates/emails/webwakeupwdb-withdrawal-ack.php:68
 #: templates/emails/withdrawal-confirmation.php:42
-#: templates/pdfeceipt-pdf.php:54
+#: templates/pdf/receipt-pdf.php:54
 msgid "Date and time of submission"
 msgstr "Datum und Uhrzeit der Einreichung"
 
@@ -2905,37 +2900,37 @@ msgstr "Einige Artikel können gesetzlich nicht widerrufen werden (zum Beispiel 
 msgid "If anything is unclear, contact us before confirming — we are happy to help."
 msgstr "Wenn etwas unklar ist, kontaktieren Sie uns vor der Bestätigung — wir helfen Ihnen gerne weiter."
 
-#: templates/pdfeceipt-pdf.php:44
+#: templates/pdf/receipt-pdf.php:44
 msgid "Acknowledgement of receipt of withdrawal"
 msgstr "Empfangsbestätigung des Widerrufs"
 
-#: templates/pdfeceipt-pdf.php:45
+#: templates/pdf/receipt-pdf.php:45
 msgid "durable medium (Art. 11a Dir. 2011/83/EU)"
 msgstr "dauerhafter Datenträger (Art. 11a Richtlinie 2011/83/EU)"
 
-#: templates/pdfeceipt-pdf.php:55
+#: templates/pdf/receipt-pdf.php:55
 msgid "Addressee (trader)"
 msgstr "Empfänger (Unternehmer)"
 
-#: templates/pdfeceipt-pdf.php:59
+#: templates/pdf/receipt-pdf.php:59
 msgid "Declaration"
 msgstr "Erklärung"
 
 #. translators: 1: name, 2: items.
-#: templates/pdfeceipt-pdf.php:60
+#: templates/pdf/receipt-pdf.php:60
 #, php-format
 msgid "I, %1$s, hereby give notice that I withdraw from my contract of sale of the following goods/services: %2$s."
 msgstr "Ich, %1$s, erkläre hiermit den Widerruf meines Kaufvertrags über die folgenden Waren/Dienstleistungen: %2$s."
 
-#: templates/pdfeceipt-pdf.php:65
+#: templates/pdf/receipt-pdf.php:65
 msgid "Tamper-evidence reference (SHA-256 of the immutable-log record):"
 msgstr "Manipulationssichere Referenz (SHA-256 des unveränderlichen Protokolleintrags):"
 
-#: templates/pdfeceipt-pdf.php:67
+#: templates/pdf/receipt-pdf.php:67
 msgid "Request ID:"
 msgstr "Antrags-ID:"
 
-#: templates/pdfeceipt-pdf.php:68
+#: templates/pdf/receipt-pdf.php:68
 msgid "Verify:"
 msgstr "Überprüfen:"
 
