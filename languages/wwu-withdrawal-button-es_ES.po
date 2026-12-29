@@ -2650,10 +2650,6 @@ msgstr "Otros productos excluidos por el vendedor"
 msgid "Withdrawal Button: services marked as fully performed (Art. 59(1)(a))."
 msgstr "Withdrawal Button: servicios marcados como totalmente prestados (Art. 59(1)(a))."
 
-#: src/Domain/ServicePerformance.php
-msgid "Withdrawal Button: \"services fully performed\" mark removed."
-msgstr "Withdrawal Button: marca «servicios totalmente prestados» eliminada."
-
 #: src/Platform/WooCommerce/ServicePerformedAction.php
 msgid "Withdrawal: clear \"services fully performed\""
 msgstr "Desistimiento: quitar «servicios totalmente prestados»"
@@ -2721,3 +2717,23 @@ msgstr "Enlace configurado actualmente en Complianz:"
 #: src/Admin/SettingsPage.php:198
 msgid "(no public withdrawal page is set yet: create one first)"
 msgstr "(aún no hay una página pública de desistimiento: crea una primero)"
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php:107
+msgid "Withdrawal: clear \"fully performed\" for %s"
+msgstr "Desistimiento: quitar \"totalmente prestado\" de %s"
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php:110
+msgid "Withdrawal: mark %s as fully performed"
+msgstr "Desistimiento: marcar %s como totalmente prestado"
+
+#: src/Domain/ServicePerformance.php:151
+msgid "Withdrawal Button: service of product #%s marked as fully performed (Art. 59(1)(a))."
+msgstr "Botón de desistimiento: servicio del producto n.º %s marcado como totalmente prestado (art. 59.1.a)."
+
+#: src/Domain/ServicePerformance.php:152
+msgid "Withdrawal Button: \"service fully performed\" mark of product #%s removed."
+msgstr "Botón de desistimiento: eliminada la marca \"servicio totalmente prestado\" del producto n.º %s."
+
+#: src/Domain/ServicePerformance.php:147
+msgid "Withdrawal Button: \"services fully performed\" marks removed."
+msgstr "Botón de desistimiento: eliminadas las marcas \"servicios totalmente prestados\"."

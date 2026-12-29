@@ -554,11 +554,11 @@ apply_filters( 'webwakeupwdb_service_performed', bool $performed, NormalizedOrde
 
 | Param | Type | Description |
 |---|---|---|
-| `$performed` | `bool` | `true` when the merchant marked the order as fully performed (order meta), else `false`. |
+| `$performed` | `bool` | `true` when the merchant marked this line (or the whole order) as fully performed (order meta), else `false`. |
 | `$order` | `NormalizedOrder` | The normalized order. |
 | `$item` | `array` | The line item being evaluated (tagged `59_a`, with captured consent). |
 
-**Purpose.** Art. 16(1)(a) CRD / Art. 59(1)(a) CdC: the right of withdrawal is lost for a service only when it has been **fully performed** (and the consumer consented and acknowledged). Consent alone keeps the button. Order status is no proof (WooCommerce completes virtual orders on payment), so performance is an explicit signal: the WooCommerce order action *Withdrawal: mark services as fully performed*, `ServicePerformance::mark( $platform, $order_ref )` for any platform, or this filter for an integration that knows (a booking or subscription plugin). Order-level: it applies to every `59_a` line of the order.
+**Purpose.** Art. 16(1)(a) CRD / Art. 59(1)(a) CdC: the right of withdrawal is lost for a service only when it has been **fully performed** (and the consumer consented and acknowledged). Consent alone keeps the button. Order status is no proof (WooCommerce completes virtual orders on payment), so performance is an explicit signal: the WooCommerce order action *Withdrawal: mark services as fully performed*, `ServicePerformance::mark( $platform, $order_ref, $performed, $line )` for any platform, or this filter for an integration that knows (a booking or subscription plugin). The mark is **per line**: `$line` is the line's product id (the variation id for a variation), or `*` for every line; the WooCommerce order actions offer one mark/clear per service line when an order has several, so marking one service never removes the right on another. Stored in order meta `_webwakeupwdb_service_performed` as a JSON object `{"<line>":"<ISO date>"}`; a plain date is read as `*`.
 
 **Example**
 
@@ -577,7 +577,7 @@ add_filter(
 add_filter( 'webwakeupwdb_service_performed', '__return_true' );
 ```
 
-The action `webwakeupwdb_service_performed_marked( string $platform, string $order_ref, bool $performed )` fires after the mark changes.
+The action `webwakeupwdb_service_performed_marked( string $platform, string $order_ref, bool $performed, string $line )` fires after a mark changes.
 
 ---
 
@@ -594,7 +594,7 @@ The action `webwakeupwdb_service_performed_marked( string $platform, string $ord
 apply_filters( 'webwakeupwdb_store_sells_goods', bool $goods )
 ```
 
-**Purpose.** Whether the store sells shippable goods. When false the public notice and the "how it works" box drop the goods-only wording (send the goods back, the period runs from receiving the goods, delivery costs). Detected from the active platform (WooCommerce: any published product that is neither virtual nor downloadable; EDD alone: false; FluentCart: true) and cached for six hours.
+**Purpose.** Whether the store sells shippable goods. When false the public notice and the "how it works" box drop the goods-only wording (send the goods back, the period runs from receiving the goods, delivery costs). Detected from the active platform (WooCommerce: any published simple product or variation that is neither virtual nor downloadable; variable, grouped and external parents are not asked; EDD alone: false; FluentCart: true) and cached for six hours.
 
 ```php
 add_filter( 'webwakeupwdb_store_sells_goods', '__return_false' ); // services only

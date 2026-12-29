@@ -44,6 +44,14 @@ final class ServicePerformedAction {
 	public const ACTION_CLEAR = 'webwakeupwdb_clear_service_performed';
 
 	/**
+	 * Per-line order-action slug prefixes (followed by the line's product id).
+	 *
+	 * @var string
+	 */
+	public const LINE_MARK_PREFIX  = 'webwakeupwdb_mark_service_line_';
+	public const LINE_CLEAR_PREFIX = 'webwakeupwdb_clear_service_line_';
+
+	/**
 	 * Wire the order-action hooks.
 	 *
 	 * @return void
@@ -52,10 +60,30 @@ final class ServicePerformedAction {
 		add_filter( 'woocommerce_order_actions', array( $this, 'add_actions' ), 20, 2 );
 		add_action( 'woocommerce_order_action_' . self::ACTION_MARK, array( $this, 'mark' ) );
 		add_action( 'woocommerce_order_action_' . self::ACTION_CLEAR, array( $this, 'clear' ) );
+
+		// Per-line actions have a dynamic slug (the product id), so the hook is added for
+		// the one being submitted. WooCommerce itself verifies the nonce and the
+		// capability before it fires `woocommerce_order_action_{slug}`.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- only picks which hook to wire; WooCommerce verifies the nonce.
+		$submitted = isset( $_POST['wc_order_action'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['wc_order_action'] ) ) : '';
+		if ( 1 === preg_match( '/^(' . self::LINE_MARK_PREFIX . '|' . self::LINE_CLEAR_PREFIX . ')(\d+)$/', $submitted, $m ) ) {
+			$performed = self::LINE_MARK_PREFIX === $m[1];
+			$line      = $m[2];
+			add_action(
+				'woocommerce_order_action_' . $submitted,
+				function ( $order ) use ( $performed, $line ): void {
+					if ( $order instanceof \WC_Order ) {
+						ServicePerformance::mark( 'woocommerce', (string) $order->get_id(), $performed, $line );
+					}
+				}
+			);
+		}
 	}
 
 	/**
-	 * Offer the action on orders with an Art. 59(1)(a) line.
+	 * Offer the actions on orders with an Art. 59(1)(a) line: one pair for the whole
+	 * order, and, when the order has several such lines, one per line (a mark on one
+	 * line must not remove the right on the others).
 	 *
 	 * @param mixed $actions Existing order actions (slug => label).
 	 * @param mixed $order   The order being edited (null on very old WooCommerce).
@@ -63,19 +91,37 @@ final class ServicePerformedAction {
 	 */
 	public function add_actions( $actions, $order = null ): array {
 		$actions = is_array( $actions ) ? $actions : array();
-		if ( ! $order instanceof \WC_Order || ! $this->has_service_line( $order ) ) {
+		if ( ! $order instanceof \WC_Order ) {
 			return $actions;
 		}
-		if ( '' !== trim( (string) $order->get_meta( WEBWAKEUPWDB_META_PREFIX . ServicePerformance::META ) ) ) {
+		$lines = $this->service_lines( $order );
+		if ( empty( $lines ) ) {
+			return $actions;
+		}
+		$marks = ServicePerformance::marks( 'woocommerce', (string) $order->get_id() );
+
+		if ( count( $lines ) > 1 ) {
+			foreach ( $lines as $id => $name ) {
+				if ( isset( $marks[ (string) $id ] ) ) {
+					/* translators: %s: product name. */
+					$actions[ self::LINE_CLEAR_PREFIX . $id ] = sprintf( __( 'Withdrawal: clear "fully performed" for %s', 'wwu-withdrawal-button' ), $name );
+				} elseif ( ! isset( $marks[ ServicePerformance::ALL ] ) ) {
+					/* translators: %s: product name. */
+					$actions[ self::LINE_MARK_PREFIX . $id ] = sprintf( __( 'Withdrawal: mark %s as fully performed', 'wwu-withdrawal-button' ), $name );
+				}
+			}
+		}
+		if ( ! empty( $marks ) ) {
 			$actions[ self::ACTION_CLEAR ] = __( 'Withdrawal: clear "services fully performed"', 'wwu-withdrawal-button' );
-		} else {
+		}
+		if ( ! isset( $marks[ ServicePerformance::ALL ] ) ) {
 			$actions[ self::ACTION_MARK ] = __( 'Withdrawal: mark services as fully performed', 'wwu-withdrawal-button' );
 		}
 		return $actions;
 	}
 
 	/**
-	 * Mark the order's services as fully performed.
+	 * Mark every service line of the order as fully performed.
 	 *
 	 * @param mixed $order Order passed by WooCommerce.
 	 * @return void
@@ -87,7 +133,7 @@ final class ServicePerformedAction {
 	}
 
 	/**
-	 * Clear the mark.
+	 * Clear every mark of the order.
 	 *
 	 * @param mixed $order Order passed by WooCommerce.
 	 * @return void
@@ -99,24 +145,27 @@ final class ServicePerformedAction {
 	}
 
 	/**
-	 * Whether the order has a line tagged with a service-performed reason.
+	 * The order's lines tagged with a service-performed reason.
 	 *
 	 * @param \WC_Order $order Order.
-	 * @return bool
+	 * @return array<int,string> Product id (variation id for a variation) => name.
 	 */
-	private function has_service_line( \WC_Order $order ): bool {
+	private function service_lines( \WC_Order $order ): array {
 		$adapter = Services::instance()->platforms->get( 'woocommerce' );
 		$norm    = null !== $adapter ? $adapter->get_order( (string) $order->get_id() ) : null;
+		$lines   = array();
 		if ( null === $norm ) {
-			return false;
+			return $lines;
 		}
 		foreach ( $norm->items as $item ) {
-			$reason = ExemptionResolver::reason_for_item( (array) $item, $norm );
+			$item   = (array) $item;
+			$reason = ExemptionResolver::reason_for_item( $item, $norm );
 			$def    = null !== $reason ? ExceptionTypes::get( $reason ) : null;
 			if ( null !== $def && ExceptionTypes::CONSENT_SERVICE_PERFORMED === ( $def['consent_kind'] ?? '' ) ) {
-				return true;
+				$id           = (int) ( $item['product_id'] ?? 0 );
+				$lines[ $id ] = '' !== (string) ( $item['name'] ?? '' ) ? (string) $item['name'] : '#' . $id;
 			}
 		}
-		return false;
+		return $lines;
 	}
 }

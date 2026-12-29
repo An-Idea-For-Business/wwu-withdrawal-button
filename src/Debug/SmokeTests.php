@@ -582,6 +582,68 @@ final class SmokeTests {
 			$resolver = new \WebWakeUpWdb\WithdrawalButton\Domain\ApplicabilityResolver();
 			$tests[]  = $this->assert( 'service_performed.wc_applicability_shows', $resolver->decide( $state() )->show, 'ApplicabilityResolver shows the function for the consented-but-not-performed order.' );
 
+			// Plain (non-JSON) date written by hand or an integration: whole order.
+			$adapter->set_meta( $ref, 'service_performed', '2026-01-01T00:00:00+00:00' );
+			$tests[] = $this->assert( 'service_performed.legacy_plain_date_is_whole_order', ! $ev->has_withdrawable_item( $state() ), 'A plain ISO date in the meta is read as "whole order".' );
+			$adapter->set_meta( $ref, 'service_performed', '' );
+
+			// Two services in one order: a mark on one line must not remove the right on the other.
+			$product2 = new \WC_Product_Simple();
+			$product2->set_name( 'WWU smoke service two' );
+			$product2->set_virtual( true );
+			$product2->set_regular_price( '30' );
+			$pid2      = $product2->save();
+			$cleanup[] = $product2;
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_a' => array( 'products' => array( $pid, $pid2 ), 'categories' => array() ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			$two = wc_create_order();
+			$two->add_product( wc_get_product( $pid ), 1 );
+			$two->add_product( wc_get_product( $pid2 ), 1 );
+			$two->set_billing_email( 'buyer@example.com' );
+			$two->set_billing_country( 'IT' );
+			$two->set_status( 'completed' );
+			$two->update_meta_data( WEBWAKEUPWDB_META_PREFIX . 'consent', array(
+				array( 'product_id' => $pid, 'reason_id' => '59_a', 'consent_kind' => 'service_performed' ),
+				array( 'product_id' => $pid2, 'reason_id' => '59_a', 'consent_kind' => 'service_performed' ),
+			) );
+			$two->save();
+			$cleanup[] = $two;
+			$ref2 = (string) $two->get_id();
+			$st2  = static function () use ( $adapter, $ref2 ) {
+				return $adapter->get_order( $ref2 );
+			};
+			$withdrawable_ids = static function () use ( $ev, $st2 ) {
+				$o = $st2();
+				$ids = array();
+				foreach ( $o->items as $it ) {
+					$one        = clone $o;
+					$one->items = array( $it );
+					if ( $ev->has_withdrawable_item( $one ) ) {
+						$ids[] = (int) $it['product_id'];
+					}
+				}
+				return $ids;
+			};
+			$perf::mark( 'woocommerce', $ref2, true, (string) $pid );
+			$tests[] = $this->assert( 'service_performed.per_line_other_line_stays', array( $pid2 ) === $withdrawable_ids(), 'Marking one service line leaves the other one withdrawable.' );
+			$actions = (array) apply_filters( 'woocommerce_order_actions', array(), wc_get_order( $two->get_id() ) );
+			$tests[]  = $this->assert( 'service_performed.per_line_actions', isset( $actions[ 'webwakeupwdb_clear_service_line_' . $pid ] ) && isset( $actions[ 'webwakeupwdb_mark_service_line_' . $pid2 ] ) && isset( $actions['webwakeupwdb_mark_service_performed'] ) && isset( $actions['webwakeupwdb_clear_service_performed'] ), 'A two-service order offers a mark/clear action per line plus the whole-order ones.' );
+			$perf::mark( 'woocommerce', $ref2, true, (string) $pid2 );
+			$tests[] = $this->assert( 'service_performed.per_line_both_marked', array() === $withdrawable_ids(), 'Both lines marked: both exempt.' );
+			$perf::mark( 'woocommerce', $ref2, false, (string) $pid );
+			$tests[] = $this->assert( 'service_performed.per_line_clear_one', array( $pid ) === $withdrawable_ids(), 'Clearing one line brings back only that line.' );
+			// The submitted per-line order action is wired (dynamic slug) and marks just that line.
+			$perf::mark( 'woocommerce', $ref2, false );
+			$_POST['wc_order_action'] = 'webwakeupwdb_mark_service_line_' . $pid2; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			( new \WebWakeUpWdb\WithdrawalButton\Platform\WooCommerce\ServicePerformedAction() )->register();
+			do_action( 'woocommerce_order_action_webwakeupwdb_mark_service_line_' . $pid2, wc_get_order( $two->get_id() ) );
+			unset( $_POST['wc_order_action'] );
+			$tests[] = $this->assert( 'service_performed.per_line_submitted_action', array( $pid ) === $withdrawable_ids(), 'The submitted per-line action marks only its own line.' );
+			$perf::mark( 'woocommerce', $ref2, true );
+			$tests[] = $this->assert( 'service_performed.per_line_all_marker', array() === $withdrawable_ids(), 'The whole-order mark covers every line.' );
+			$perf::mark( 'woocommerce', $ref2, false );
+			$tests[] = $this->assert( 'service_performed.per_line_clear_all', array( $pid, $pid2 ) === $withdrawable_ids() && '' === (string) $adapter->get_meta( $ref2, 'service_performed' ), 'Clearing all wipes every mark and stores nothing.' );
+
 			$plain = new \WC_Order();
 			$plain->save();
 			$cleanup[] = $plain;

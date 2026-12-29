@@ -2650,10 +2650,6 @@ msgstr "Altri prodotti esclusi dal venditore"
 msgid "Withdrawal Button: services marked as fully performed (Art. 59(1)(a))."
 msgstr "Withdrawal Button: servizi segnati come interamente eseguiti (Art. 59(1)(a))."
 
-#: src/Domain/ServicePerformance.php
-msgid "Withdrawal Button: \"services fully performed\" mark removed."
-msgstr "Withdrawal Button: segno «servizi interamente eseguiti» rimosso."
-
 #: src/Platform/WooCommerce/ServicePerformedAction.php
 msgid "Withdrawal: clear \"services fully performed\""
 msgstr "Recesso: rimuovi «servizi interamente eseguiti»"
@@ -2721,3 +2717,23 @@ msgstr "Link attualmente impostato in Complianz:"
 #: src/Admin/SettingsPage.php:198
 msgid "(no public withdrawal page is set yet: create one first)"
 msgstr "(nessuna pagina pubblica di recesso è ancora impostata: creane una prima)"
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php:107
+msgid "Withdrawal: clear \"fully performed\" for %s"
+msgstr "Recesso: rimuovi \"interamente eseguito\" per %s"
+
+#: src/Platform/WooCommerce/ServicePerformedAction.php:110
+msgid "Withdrawal: mark %s as fully performed"
+msgstr "Recesso: segna %s come interamente eseguito"
+
+#: src/Domain/ServicePerformance.php:151
+msgid "Withdrawal Button: service of product #%s marked as fully performed (Art. 59(1)(a))."
+msgstr "Pulsante di recesso: servizio del prodotto n. %s segnato come interamente eseguito (art. 59, comma 1, lett. a)."
+
+#: src/Domain/ServicePerformance.php:152
+msgid "Withdrawal Button: \"service fully performed\" mark of product #%s removed."
+msgstr "Pulsante di recesso: rimosso il segno \"servizio interamente eseguito\" del prodotto n. %s."
+
+#: src/Domain/ServicePerformance.php:147
+msgid "Withdrawal Button: \"services fully performed\" marks removed."
+msgstr "Pulsante di recesso: rimossi i segni \"servizi interamente eseguiti\"."

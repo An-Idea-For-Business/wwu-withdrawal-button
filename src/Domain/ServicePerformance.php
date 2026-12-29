@@ -39,9 +39,50 @@ final class ServicePerformance {
 	/**
 	 * Order meta key (written through the platform adapter, which adds the plugin prefix).
 	 *
+	 * The value is a JSON object mapping a line's product id (the variation id for a
+	 * variation) to the ISO date it was marked, e.g. {"123":"2026-12-29T10:00:00+00:00"};
+	 * the key "*" marks every line of the order. A plain non-JSON value (an ISO date
+	 * written by hand or by an integration) is read as "*".
+	 *
 	 * @var string
 	 */
 	public const META = 'service_performed';
+
+	/**
+	 * Key meaning "every service line of the order".
+	 *
+	 * @var string
+	 */
+	public const ALL = '*';
+
+	/**
+	 * Read the stored marks of an order.
+	 *
+	 * @param string $platform  Platform key.
+	 * @param string $order_ref Order reference.
+	 * @return array<string,string> Line key => ISO date.
+	 */
+	public static function marks( string $platform, string $order_ref ): array {
+		$adapter = Services::instance()->platforms->get( $platform );
+		if ( null === $adapter ) {
+			return array();
+		}
+		$raw = trim( (string) $adapter->get_meta( $order_ref, self::META ) );
+		if ( '' === $raw ) {
+			return array();
+		}
+		$decoded = json_decode( $raw, true );
+		if ( is_array( $decoded ) ) {
+			$marks = array();
+			foreach ( $decoded as $key => $date ) {
+				if ( is_scalar( $date ) && '' !== (string) $date ) {
+					$marks[ (string) $key ] = (string) $date;
+				}
+			}
+			return $marks;
+		}
+		return array( self::ALL => $raw );
+	}
 
 	/**
 	 * Whether the service of this order line has been fully performed.
@@ -54,11 +95,10 @@ final class ServicePerformance {
 	 * @return bool
 	 */
 	public static function is_performed( NormalizedOrder $order, array $item ): bool {
-		$performed = false;
-		$adapter   = Services::instance()->platforms->get( $order->platform );
-		if ( null !== $adapter ) {
-			$performed = '' !== trim( (string) $adapter->get_meta( $order->order_ref, self::META ) );
-		}
+		$marks     = self::marks( $order->platform, $order->order_ref );
+		$performed = isset( $marks[ self::ALL ] )
+			|| ( isset( $item['product_id'] ) && isset( $marks[ (string) $item['product_id'] ] ) )
+			|| ( ! empty( $item['parent_id'] ) && isset( $marks[ (string) $item['parent_id'] ] ) );
 
 		/**
 		 * Whether the service of an order line has been fully performed.
@@ -75,36 +115,54 @@ final class ServicePerformance {
 	}
 
 	/**
-	 * Record that the services of an order have been fully performed (or clear the mark).
+	 * Record that a service line (or every service line) of an order has been fully
+	 * performed, or clear the mark.
 	 *
-	 * Order-level: it applies to every Art. 59(1)(a) line of the order.
-	 *
-	 * @param string $platform  Platform key ('woocommerce', 'fluentcart', 'edd').
-	 * @param string $order_ref Platform order reference.
-	 * @param bool   $performed True to mark, false to clear the mark.
+	 * @param string $platform   Platform key ('woocommerce', 'fluentcart', 'edd').
+	 * @param string $order_ref  Platform order reference.
+	 * @param bool   $performed  True to mark, false to clear the mark.
+	 * @param string $line       Line product id (variation id for a variation), or
+	 *                           {@see self::ALL} for every line. Clearing ALL wipes every mark.
 	 * @return bool Whether the mark was written.
 	 */
-	public static function mark( string $platform, string $order_ref, bool $performed = true ): bool {
+	public static function mark( string $platform, string $order_ref, bool $performed = true, string $line = self::ALL ): bool {
 		$adapter = Services::instance()->platforms->get( $platform );
 		if ( null === $adapter ) {
 			return false;
 		}
-		$adapter->set_meta( $order_ref, self::META, $performed ? gmdate( 'c' ) : '' );
+		$marks = self::marks( $platform, $order_ref );
+		if ( $performed ) {
+			$marks[ $line ] = gmdate( 'c' );
+		} elseif ( self::ALL === $line ) {
+			$marks = array();
+		} else {
+			unset( $marks[ $line ] );
+		}
+		$adapter->set_meta( $order_ref, self::META, empty( $marks ) ? '' : (string) wp_json_encode( $marks ) );
 		$adapter->add_note(
 			$order_ref,
-			$performed
-				? __( 'Withdrawal Button: services marked as fully performed (Art. 59(1)(a)).', 'wwu-withdrawal-button' )
-				: __( 'Withdrawal Button: "services fully performed" mark removed.', 'wwu-withdrawal-button' )
+			self::ALL === $line
+				? ( $performed
+					? __( 'Withdrawal Button: services marked as fully performed (Art. 59(1)(a)).', 'wwu-withdrawal-button' )
+					: __( 'Withdrawal Button: "services fully performed" marks removed.', 'wwu-withdrawal-button' ) )
+				: sprintf(
+					/* translators: 1: product id, 2: marked / mark removed. */
+					$performed
+						? __( 'Withdrawal Button: service of product #%s marked as fully performed (Art. 59(1)(a)).', 'wwu-withdrawal-button' )
+						: __( 'Withdrawal Button: "service fully performed" mark of product #%s removed.', 'wwu-withdrawal-button' ),
+					$line
+				)
 		);
 
 		/**
-		 * Fires after the "service fully performed" mark of an order changed.
+		 * Fires after a "service fully performed" mark of an order changed.
 		 *
 		 * @param string $platform  Platform key.
 		 * @param string $order_ref Platform order reference.
-		 * @param bool   $performed Whether the order is now marked as performed.
+		 * @param bool   $performed Whether the line (or the order) is now marked as performed.
+		 * @param string $line      Line product id, or "*" for the whole order.
 		 */
-		do_action( 'webwakeupwdb_service_performed_marked', $platform, $order_ref, $performed );
+		do_action( 'webwakeupwdb_service_performed_marked', $platform, $order_ref, $performed, $line );
 		return true;
 	}
 }
