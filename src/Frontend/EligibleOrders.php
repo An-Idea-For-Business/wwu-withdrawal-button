@@ -33,11 +33,32 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class EligibleOrders {
 
 	/**
-	 * How many recent orders to scan for the list.
+	 * Orders read per query while filling the list.
 	 *
 	 * @var int
 	 */
-	private const SCAN_LIMIT = 20;
+	private const BATCH = 20;
+
+	/**
+	 * Rows shown at most, per platform.
+	 *
+	 * @var int
+	 */
+	private const PAGE_SIZE = 20;
+
+	/**
+	 * Orders read at most, per platform, so the page stays fast for customers with a long history.
+	 *
+	 * @var int
+	 */
+	private const SCAN_CAP = 200;
+
+	/**
+	 * Whether the last list left orders unread (page full or scan cap reached).
+	 *
+	 * @var bool
+	 */
+	private static bool $truncated = false;
 
 	/**
 	 * Localized status label for an order that already has a withdrawal request.
@@ -77,7 +98,8 @@ final class EligibleOrders {
 	public static function render_for_user( int $user_id ): string {
 		// Merge orders from every active platform so a customer sees their
 		// WooCommerce AND FluentCart orders in one chooser.
-		$rows = array_merge( self::collect_woocommerce( $user_id ), self::collect_fluentcart( $user_id ) );
+		self::$truncated = false;
+		$rows            = array_merge( self::collect_woocommerce( $user_id ), self::collect_fluentcart( $user_id ), self::collect_edd( $user_id ) );
 
 		$html = Template::render(
 			'myaccount/withdrawal-list.php',
@@ -85,6 +107,7 @@ final class EligibleOrders {
 				'rows'       => $rows,
 				'logged_in'  => $user_id > 0,
 				'orders_url' => function_exists( 'wc_get_account_endpoint_url' ) ? wc_get_account_endpoint_url( 'orders' ) : '',
+				'truncated'  => self::$truncated,
 			)
 		);
 
@@ -134,7 +157,7 @@ final class EligibleOrders {
 						$lines[] = 'FluentCart: NO customer row for this user (neither user_id nor email). Orders cannot be matched.';
 					} else {
 						$lines[]  = 'FluentCart customer: #' . (int) $customer->id . ' (matched ' . $matched . ')';
-						$orders   = $order_model::where( 'customer_id', $customer->id )->orderBy( 'created_at', 'desc' )->take( self::SCAN_LIMIT )->get();
+						$orders   = $order_model::where( 'customer_id', $customer->id )->orderBy( 'created_at', 'desc' )->take( self::BATCH )->get();
 						$count    = is_countable( $orders ) ? count( $orders ) : 0;
 						$lines[]  = 'FluentCart orders for customer: ' . $count;
 						$orders   = \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::unwrap_collection( $orders );
@@ -171,18 +194,84 @@ final class EligibleOrders {
 	}
 
 	/**
+	 * Fill a list by reading the customer's orders in batches, newest first.
+	 *
+	 * Stops when the page is full, the orders end, or the scan cap is reached; in the first and
+	 * last case the list is flagged as truncated so the customer is told.
+	 *
+	 * @param callable $fetch Returns the order references of one batch: fn( int $offset, int $limit ): string[].
+	 * @param callable $row   Returns the list row of an order reference, or null to skip it.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private static function scan( callable $fetch, callable $row ): array {
+		$rows    = array();
+		$offset  = 0;
+		$scanned = 0;
+		while ( count( $rows ) < self::PAGE_SIZE && $scanned < self::SCAN_CAP ) {
+			$refs = (array) $fetch( $offset, self::BATCH );
+			if ( empty( $refs ) ) {
+				return $rows; // The orders ended.
+			}
+			foreach ( $refs as $ref ) {
+				++$scanned;
+				$one = $row( (string) $ref );
+				if ( null !== $one ) {
+					$rows[] = $one;
+					if ( count( $rows ) >= self::PAGE_SIZE ) {
+						// Orders left unread in this batch (or after it): the customer is told.
+						self::$truncated = self::$truncated || $scanned < $offset + count( $refs ) || count( $refs ) >= self::BATCH;
+						return $rows;
+					}
+				}
+			}
+			$offset += count( $refs );
+			if ( count( $refs ) < self::BATCH ) {
+				return $rows; // A short batch is the last one.
+			}
+		}
+		self::$truncated = true;
+		return $rows;
+	}
+
+	/**
+	 * Build the list row of one order, or null when it is neither actionable nor already requested.
+	 *
+	 * @param OrderDataSource $adapter Adapter.
+	 * @param string          $ref     Order reference.
+	 * @param string          $url     Link to the withdrawal form.
+	 * @return array<string,mixed>|null
+	 */
+	private static function row_for( OrderDataSource $adapter, string $ref, string $url ): ?array {
+		$order = $adapter->get_order( $ref );
+		if ( ! $order ) {
+			return null;
+		}
+		$services     = Services::instance();
+		$status_label = self::request_status_label( $adapter, $order->order_ref, $order );
+		$eligible     = Settings::enabled() && $services->applicability->decide( $order )->show;
+		// Hide orders that are neither actionable nor already requested.
+		if ( '' === $status_label && ! $eligible ) {
+			return null;
+		}
+		$locale = '' !== $order->locale ? $order->locale : determine_locale();
+		return array(
+			'number'   => (string) $order->number,
+			'date'     => $order->created ? wp_date( (string) get_option( 'date_format', 'Y-m-d' ), $order->created->getTimestamp() ) : '',
+			'status'   => $status_label,
+			'eligible' => $eligible,
+			'url'      => $url,
+			'label'    => $services->labels->withdraw_label( $order->country, $locale ),
+		);
+	}
+
+	/**
 	 * Collect the customer's withdrawal-relevant FluentCart orders.
 	 *
 	 * @param int $user_id Current user id.
 	 * @return array<int,array<string,mixed>>
 	 */
 	private static function collect_fluentcart( int $user_id ): array {
-		if ( $user_id <= 0 ) {
-			return array();
-		}
-		// Respect the FluentCart handling mode (off / auto-defer to a native add-on):
-		// list no FluentCart orders on the public form when our handling is suppressed.
-		if ( ! \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::should_render() ) {
+		if ( $user_id <= 0 || ! \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::should_render() ) {
 			return array();
 		}
 		$adapter = Services::instance()->platforms->get( 'fluentcart' );
@@ -194,12 +283,9 @@ final class EligibleOrders {
 		if ( ! class_exists( $customer_model ) || ! class_exists( $order_model ) ) {
 			return array();
 		}
-
-		$rows = array();
 		try {
 			$customer = $customer_model::where( 'user_id', $user_id )->first();
-			// Some FluentCart customers are not linked to a WP user id (created via
-			// guest / manual checkout). Fall back to matching by the user's email.
+			// Some FluentCart customers are not linked to a WP user id (guest / manual checkout): match by email.
 			if ( ! $customer || ! isset( $customer->id ) ) {
 				$wp_user = get_userdata( $user_id );
 				$wp_mail = $wp_user ? (string) $wp_user->user_email : '';
@@ -210,52 +296,61 @@ final class EligibleOrders {
 			if ( ! $customer || ! isset( $customer->id ) ) {
 				return array();
 			}
-			$orders = $order_model::where( 'customer_id', $customer->id )
-				->orderBy( 'created_at', 'desc' )
-				->take( self::SCAN_LIMIT )
-				->get();
+			$customer_id = $customer->id;
 		} catch ( \Throwable $e ) {
 			return array();
 		}
 
-		// Unwrap the Eloquent collection to its models. Casting a collection with
-		// (array) iterates the collection object's INTERNALS, not the orders — the
-		// bug that produced empty refs and hid every FluentCart order.
-		$orders = \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::unwrap_collection( $orders );
-
-		$services = Services::instance();
-		$enabled  = Settings::enabled();
-
-		foreach ( $orders as $fc_order ) {
-			$order_id = isset( $fc_order->id ) ? (string) $fc_order->id : '';
-			if ( '' === $order_id ) {
-				continue;
+		return self::scan(
+			static function ( int $offset, int $limit ) use ( $order_model, $customer_id ): array {
+				try {
+					// Unwrap the Eloquent collection: casting it with (array) reads its internals, not the ids.
+					return array_map( 'strval', \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::unwrap_collection( $order_model::where( 'customer_id', $customer_id )->orderBy( 'created_at', 'desc' )->skip( $offset )->take( $limit )->pluck( 'id' ) ) );
+				} catch ( \Throwable $e ) {
+					return array();
+				}
+			},
+			static function ( string $ref ) use ( $adapter ): ?array {
+				return self::row_for( $adapter, $ref, self::fluentcart_form_url( $ref ) );
 			}
-			$order = $adapter->get_order( $order_id );
-			if ( ! $order ) {
-				continue;
-			}
+		);
+	}
 
-			$status_label = self::request_status_label( $adapter, $order->order_ref, $order );
-			$eligible     = $enabled && $services->applicability->decide( $order )->show;
-
-			// Hide orders that are neither actionable nor already requested.
-			if ( '' === $status_label && ! $eligible ) {
-				continue;
-			}
-
-			$locale = '' !== $order->locale ? $order->locale : determine_locale();
-			$rows[] = array(
-				'number'   => (string) $order->number,
-				'date'     => $order->created ? wp_date( (string) get_option( 'date_format', 'Y-m-d' ), $order->created->getTimestamp() ) : '',
-				'status'   => $status_label,
-				'eligible' => $eligible,
-				'url'      => self::fluentcart_form_url( $order->order_ref ),
-				'label'    => $services->labels->withdraw_label( $order->country, $locale ),
-			);
+	/**
+	 * Collect the customer's withdrawal-relevant Easy Digital Downloads orders.
+	 *
+	 * @param int $user_id Current user id.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private static function collect_edd( int $user_id ): array {
+		if ( $user_id <= 0 || ! function_exists( 'edd_get_orders' ) ) {
+			return array();
 		}
-
-		return $rows;
+		$adapter = Services::instance()->platforms->get( 'edd' );
+		if ( ! $adapter ) {
+			return array();
+		}
+		return self::scan(
+			static function ( int $offset, int $limit ) use ( $user_id ): array {
+				return array_map(
+					'strval',
+					(array) edd_get_orders(
+						array(
+							'user_id' => $user_id,
+							'type'    => 'sale',
+							'number'  => $limit,
+							'offset'  => $offset,
+							'orderby' => 'date_created',
+							'order'   => 'DESC',
+							'fields'  => 'ids',
+						)
+					)
+				);
+			},
+			static function ( string $ref ) use ( $adapter ): ?array {
+				return self::row_for( $adapter, $ref, self::form_url( $ref, 'edd' ) );
+			}
+		);
 	}
 
 	/**
@@ -268,60 +363,31 @@ final class EligibleOrders {
 		if ( $user_id <= 0 || ! function_exists( 'wc_get_orders' ) ) {
 			return array();
 		}
-
 		$adapter = Services::instance()->platforms->get( 'woocommerce' );
 		if ( ! $adapter ) {
 			return array();
 		}
-
-		$wc_orders = wc_get_orders(
-			array(
-				'customer_id' => $user_id,
-				'limit'       => self::SCAN_LIMIT,
-				'orderby'     => 'date',
-				'order'       => 'DESC',
-				'type'        => 'shop_order',
-			)
+		return self::scan(
+			static function ( int $offset, int $limit ) use ( $user_id ): array {
+				return array_map(
+					'strval',
+					(array) wc_get_orders(
+						array(
+							'customer_id' => $user_id,
+							'limit'       => $limit,
+							'offset'      => $offset,
+							'orderby'     => 'date',
+							'order'       => 'DESC',
+							'type'        => 'shop_order',
+							'return'      => 'ids',
+						)
+					)
+				);
+			},
+			static function ( string $ref ) use ( $adapter ): ?array {
+				return self::row_for( $adapter, $ref, self::form_url( $ref ) );
+			}
 		);
-
-		$services = Services::instance();
-		$enabled  = Settings::enabled();
-		$rows     = array();
-
-		foreach ( (array) $wc_orders as $wc_order ) {
-			if ( ! $wc_order instanceof \WC_Order ) {
-				continue;
-			}
-			$order = $adapter->get_order( (string) $wc_order->get_id() );
-			if ( ! $order ) {
-				continue;
-			}
-
-			// Consumer-facing, localized status (refund → handled → requested), shared
-			// with the per-order surfaces. Never the raw internal 'pending' value.
-			$status_label = self::request_status_label( $adapter, $order->order_ref, $order );
-			$eligible     = $enabled && $services->applicability->decide( $order )->show;
-
-			// Only surface orders the customer can act on or has already acted on;
-			// hide orders that are simply out of scope to avoid noise.
-			if ( '' === $status_label && ! $eligible ) {
-				continue;
-			}
-
-			$created = $wc_order->get_date_created();
-			$locale  = '' !== $order->locale ? $order->locale : determine_locale();
-
-			$rows[] = array(
-				'number'   => (string) $order->number,
-				'date'     => $created ? wc_format_datetime( $created ) : '',
-				'status'   => $status_label,
-				'eligible' => $eligible,
-				'url'      => self::form_url( $order->order_ref ),
-				'label'    => $services->labels->withdraw_label( $order->country, $locale ),
-			);
-		}
-
-		return $rows;
 	}
 
 	/**

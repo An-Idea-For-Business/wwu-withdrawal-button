@@ -41,6 +41,7 @@ final class WWU_WB_Integration {
 		'platforms_retention'  => 'suite_platforms_retention',
 		'order_identity'       => 'suite_order_identity',
 		'confirmation_address' => 'suite_confirmation_address',
+		'chooser'              => 'suite_chooser',
 	);
 
 	/**
@@ -1392,6 +1393,94 @@ final class WWU_WB_Integration {
 			}
 			$product->delete( true );
 			$this->reset_rate_limit();
+		}
+		return $tests;
+	}
+
+	/**
+	 * Suite: the order chooser reads past the first batch, includes Easy Digital Downloads and
+	 * says when it stops (WWU-28).
+	 *
+	 * @return array
+	 */
+	private function suite_chooser(): array {
+		if ( ! class_exists( 'WC_Product_Simple' ) ) {
+			return array( $this->skip( 'chooser', 'Needs WooCommerce.' ) );
+		}
+		$tests   = array();
+		$eo      = '\\WebWakeUpWdb\\WithdrawalButton\\Frontend\\EligibleOrders';
+		$user_id = wp_insert_user( array( 'user_login' => 'chooser' . wp_rand( 1000, 99999 ), 'user_pass' => wp_generate_password(), 'user_email' => 'chooser' . wp_rand( 1000, 99999 ) . '@example.com' ) );
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Chooser item' );
+		$product->set_regular_price( '5' );
+		$product->save();
+		$orders = array();
+		$make   = static function ( string $status, int $age_days ) use ( $user_id, $product, &$orders ) {
+			$o = wc_create_order( array( 'customer_id' => $user_id ) );
+			$o->set_billing_country( 'IT' );
+			$o->set_billing_email( 'chooser@example.com' );
+			$o->add_product( $product, 1 );
+			$o->calculate_totals( false );
+			$o->set_date_created( time() - ( $age_days * DAY_IN_SECONDS ) );
+			$o->set_status( $status );
+			$o->save();
+			$orders[] = $o;
+			return $o;
+		};
+		$edd_id      = 0;
+		$saved_main  = get_option( 'webwakeupwdb_settings' );
+		$main        = (array) $saved_main;
+		$main['enabled'] = true;
+		update_option( 'webwakeupwdb_settings', $main );
+		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		try {
+			// 25 newer orders that offer nothing to do (cancelled), then 3 older eligible ones: the old list of 20 showed none.
+			for ( $i = 0; $i < 25; $i++ ) {
+				$make( 'cancelled', 1 + $i );
+			}
+			$old = array();
+			for ( $i = 0; $i < 3; $i++ ) {
+				$old[] = $make( 'processing', 40 + $i );
+			}
+			$html = $eo::render_for_user( $user_id );
+			$all  = true;
+			foreach ( $old as $o ) {
+				$all = $all && false !== strpos( $html, 'webwakeupwdb_order=' . $o->get_id() );
+			}
+			$tests[] = $this->assert( 'chooser.reads_past_first_batch', $all, 'Eligible orders behind 25 ineligible newer ones are listed.' );
+			$tests[] = $this->assert( 'chooser.not_truncated_when_orders_end', false === strpos( $html, 'Only your most recent orders are listed' ), 'No notice when every order was read.' );
+
+			// 30 eligible orders: the page is full and the customer is told.
+			for ( $i = 0; $i < 30; $i++ ) {
+				$make( 'processing', 100 + $i );
+			}
+			$html = $eo::render_for_user( $user_id );
+			$tests[] = $this->assert( 'chooser.page_limit_and_notice', 20 === preg_match_all( '/webwakeupwdb_order=\d+/', $html ) && false !== strpos( $html, 'Only your most recent orders are listed' ), 'A full page is capped at 20 rows and the customer is told older orders are not listed (rows: ' . preg_match_all( '/webwakeupwdb_order=\d+/', $html ) . ').' );
+
+			// Easy Digital Downloads orders of the user are listed too.
+			if ( function_exists( 'edd_add_order' ) && \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'edd' ) ) {
+				foreach ( $orders as $o ) {
+					$o->delete( true );
+				}
+				$orders = array();
+				$edd_id = (int) edd_add_order( array( 'status' => 'complete', 'email' => 'chooser@example.com', 'type' => 'sale', 'currency' => 'EUR', 'total' => 10, 'payment_key' => 'chooser-edd', 'user_id' => $user_id, 'date_created' => current_time( 'mysql', true ) ) );
+				edd_add_order_address( array( 'order_id' => $edd_id, 'type' => 'billing', 'country' => 'IT' ) );
+				$html = $eo::render_for_user( $user_id );
+				$tests[] = $this->assert( 'chooser.includes_edd', $edd_id > 0 && false !== strpos( $html, 'webwakeupwdb_order=' . $edd_id ) && false !== strpos( $html, 'webwakeupwdb_platform=edd' ), 'An Easy Digital Downloads order of the user is listed with its platform.' );
+			} else {
+				$tests[] = $this->skip( 'chooser.includes_edd', 'Easy Digital Downloads is not active.' );
+			}
+		} finally {
+			foreach ( $orders as $o ) {
+				$o->delete( true );
+			}
+			if ( $edd_id && function_exists( 'edd_delete_order' ) ) {
+				edd_delete_order( $edd_id );
+			}
+			$product->delete( true );
+			wp_delete_user( $user_id );
+			false === $saved_main ? delete_option( 'webwakeupwdb_settings' ) : update_option( 'webwakeupwdb_settings', $saved_main );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		}
 		return $tests;
 	}
