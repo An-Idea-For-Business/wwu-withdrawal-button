@@ -147,9 +147,13 @@ final class ExemptionNoteRenderer {
 			return '';
 		}
 
+		$whole = array_sum( array_column( $items, 'qty' ) ) >= array_sum( array_column( $order->items, 'qty' ) );
 		$inner = sprintf(
-			/* translators: %s: the reasons, e.g. "a statutory exception (…); a statutory exception that applies because you expressly agreed to it at checkout (…)". */
-			esc_html__( 'The right of withdrawal does not apply to this order: every item falls under %s.', 'wwu-withdrawal-button' ),
+			$whole
+				/* translators: %s: the reasons, e.g. "a statutory exception (…); a statutory exception that applies because you expressly agreed to it at checkout (…)". */
+				? esc_html__( 'The right of withdrawal does not apply to this order: every item falls under %s.', 'wwu-withdrawal-button' )
+				/* translators: %s: the reasons, as in the sentence for a whole order. Shown once the other products were withdrawn or refunded. */
+				: esc_html__( 'Nothing else in this order can be withdrawn: every remaining item falls under %s.', 'wwu-withdrawal-button' ),
 			implode( '; ', $parts )
 		);
 

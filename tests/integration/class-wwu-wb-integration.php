@@ -1592,7 +1592,7 @@ final class WWU_WB_Integration {
 			$adapter->batch_meta( $ref, array( 'withdrawn' => array( 'Course' => 1 ), 'consent' => '' ) );
 			$adapter->flush();
 			$note    = wp_strip_all_tags( \WebWakeUpWdb\WithdrawalButton\Frontend\ExemptionNoteRenderer::render( $adapter->get_order( $ref ) ) );
-			$tests[] = $this->assert( 'mixed_exempt.note_of_the_rest', '' !== $note && false === stripos( $note, 'agreed' ), 'The note explains only the products left: ' . $note );
+			$tests[] = $this->assert( 'mixed_exempt.note_of_the_rest', false !== strpos( $note, 'every remaining item' ) && false === stripos( $note, 'agreed' ), 'The note explains only the products left: ' . $note );
 		} finally {
 			update_option( 'webwakeupwdb_exclusions', $saved );
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
