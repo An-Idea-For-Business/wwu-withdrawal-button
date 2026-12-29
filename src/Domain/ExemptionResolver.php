@@ -63,7 +63,8 @@ final class ExemptionResolver {
 	 * `webwakeupwdb_excluded_product_ids` filter — that filter is scoped to a placed order.
 	 *
 	 * A product tagged by id also matches its variations: pass the variation's
-	 * parent product id as `$parent_id` (0 when there is none). The caller keeps the
+	 * parent product id as `$parent_id` (0 when there is none). Precedence: the
+	 * product or variation itself, then the parent, then categories. The caller keeps the
 	 * variation id as `$product_id`, so consent entries already stored against it
 	 * keep matching.
 	 *
@@ -75,18 +76,23 @@ final class ExemptionResolver {
 	public static function reason_for( int $product_id, array $category_ids, int $parent_id = 0 ): ?string {
 		$category_ids = array_map( 'intval', $category_ids );
 
-		foreach ( self::map() as $reason => $sets ) {
-			$products   = array_map( 'intval', (array) ( $sets['products'] ?? array() ) );
-			$categories = array_map( 'intval', (array) ( $sets['categories'] ?? array() ) );
-
-			if ( $product_id > 0 && in_array( $product_id, $products, true ) ) {
-				return (string) $reason;
+		// Precedence, independent of the order the reasons were saved in: the product (or
+		// variation) itself, then its parent product, then categories. An explicit
+		// assignment on a variation therefore always beats what it would inherit.
+		$map = self::map();
+		foreach ( array_filter( array( $product_id, $parent_id ) ) as $id ) {
+			foreach ( $map as $reason => $sets ) {
+				if ( in_array( (int) $id, array_map( 'intval', (array) ( $sets['products'] ?? array() ) ), true ) ) {
+					return (string) $reason;
+				}
 			}
-			if ( $parent_id > 0 && in_array( $parent_id, $products, true ) ) {
-				return (string) $reason;
-			}
-			if ( ! empty( $category_ids ) && ! empty( $categories ) && array_intersect( $category_ids, $categories ) ) {
-				return (string) $reason;
+		}
+		if ( ! empty( $category_ids ) ) {
+			foreach ( $map as $reason => $sets ) {
+				$categories = array_map( 'intval', (array) ( $sets['categories'] ?? array() ) );
+				if ( ! empty( $categories ) && array_intersect( $category_ids, $categories ) ) {
+					return (string) $reason;
+				}
 			}
 		}
 
