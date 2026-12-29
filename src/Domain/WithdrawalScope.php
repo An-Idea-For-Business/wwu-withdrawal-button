@@ -59,7 +59,7 @@ final class WithdrawalScope {
 				if ( 'confirmed' !== $row['event'] ) {
 					continue;
 				}
-				$payload         = json_decode( $row['payload_json'], true );
+				$payload         = (array) json_decode( (string) $row['payload_json'], true );
 				$statement       = $payload['statement'] ?? array();
 				$this->exhausted = empty( $statement['products'] );
 				if ( $this->exhausted ) {

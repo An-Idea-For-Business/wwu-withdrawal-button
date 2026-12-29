@@ -6,9 +6,10 @@
  * (Italian "log immodificabile": date, time, IP, contract data). It is:
  *   - APPEND-ONLY: there is no updated_at/deleted_at column and no code path
  *     that updates or deletes a row — with ONE deliberate exception: the GDPR
- *     retention purge (ConsentRetention) may blank the NON-HASHED PII columns
- *     (ip_full, customer_email) once the retention horizon passes. Those columns
- *     are not part of the hashed evidence, so erasing them never breaks the chain.
+ *     retention purge (ConsentRetention, LogErasure) blanks personal data once the
+ *     retention horizon passes: the NON-HASHED columns (ip_full, customer_email) and
+ *     the payload, the latter only after a chained `retention_erased` event has
+ *     recorded a digest of what stays (`erased_by` / `erased_at` mark such a row).
  *   - HASH-CHAINED: each row stores prev_hash + row_hash forming a global chain;
  *     altering or removing any row breaks verification from that point onward.
  *     From schema v3 (plugin 1.1.0) the hash is keyed (HMAC, see LogChain). Each
@@ -87,13 +88,16 @@ final class LogTable {
 			row_hash       char(64) NOT NULL DEFAULT '',
 			chain_version  tinyint(3) unsigned NOT NULL DEFAULT 1,
 			ots_proof_id   bigint(20) unsigned DEFAULT NULL,
+			erased_at      datetime DEFAULT NULL,
+			erased_by      bigint(20) unsigned NOT NULL DEFAULT 0,
 			created_at     datetime NOT NULL,
 			PRIMARY KEY  (id),
 			KEY idx_request (request_uid),
 			KEY idx_order (platform, order_ref),
 			KEY idx_email (customer_email(60)),
 			KEY idx_created (created_at),
-			KEY idx_event (event, id)
+			KEY idx_event (event, id),
+			KEY idx_erase (erased_by, created_at)
 		) {$charset};";
 	}
 

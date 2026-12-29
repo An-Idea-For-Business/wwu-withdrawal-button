@@ -363,6 +363,10 @@ final class LogRepository {
 	 * @return bool
 	 */
 	public function verify_row( array $row ): bool {
+		if ( self::is_erased( $row ) ) {
+			$cache = array();
+			return self::ERASED_OK === $this->check_erased( $row, $cache );
+		}
 		$evidence = array(
 			'request_uid' => (string) ( $row['request_uid'] ?? '' ),
 			'platform'    => (string) ( $row['platform'] ?? '' ),
@@ -378,6 +382,141 @@ final class LogRepository {
 		$version  = isset( $row['chain_version'] ) ? (int) $row['chain_version'] : 1;
 		$computed = LogChain::compute( (string) ( $row['prev_hash'] ?? '' ), $evidence, $version );
 		return hash_equals( $computed, (string) ( $row['row_hash'] ?? '' ) );
+	}
+
+	/**
+	 * Event slug of the chained record that announces an erasure of expired personal data.
+	 *
+	 * @var string
+	 */
+	public const EVENT_ERASED = 'retention_erased';
+
+	/**
+	 * Outcomes of check_erased().
+	 */
+	private const ERASED_OK     = 'ok';
+	private const ERASED_BROKEN = 'broken';
+	private const ERASED_ERROR  = 'error';
+
+	/**
+	 * Append a system event once, without queueing a retry or alerting on failure.
+	 *
+	 * The retention job uses this: when the write fails it must change nothing and simply try
+	 * again on its next run.
+	 *
+	 * @param array $row Evidence fields, as for append().
+	 * @return int Inserted row id, 0 on failure.
+	 */
+	public function append_once( array $row ): int {
+		return $this->insert( $row );
+	}
+
+	/**
+	 * Whether a stored row has had its personal data erased at the end of the retention period.
+	 *
+	 * @param array $row Stored row.
+	 * @return bool
+	 */
+	public static function is_erased( array $row ): bool {
+		return (int) ( $row['erased_by'] ?? 0 ) > 0;
+	}
+
+	/**
+	 * The sentence shown where the consumer's data used to be, for an erased row.
+	 *
+	 * @param array $row Stored erased row.
+	 * @return string Plain text ("" when the row is not erased).
+	 */
+	public static function erased_label( array $row ): string {
+		if ( ! self::is_erased( $row ) ) {
+			return '';
+		}
+		$gmt  = (string) ( $row['erased_at'] ?? '' );
+		$date = '' !== $gmt && '0000-00-00 00:00:00' !== $gmt ? get_date_from_gmt( $gmt, (string) get_option( 'date_format', 'Y-m-d' ) ) : '';
+		if ( '' === $date ) {
+			return __( 'Personal data erased, end of the retention period', 'wwu-withdrawal-button' );
+		}
+		/* translators: %s: date on which the personal data was erased. */
+		return sprintf( __( 'Personal data erased on %s, end of the retention period', 'wwu-withdrawal-button' ), $date );
+	}
+
+	/**
+	 * Keyed digest of what stays in a row after its personal data is erased.
+	 *
+	 * The row hash of an erased row cannot be recomputed (the payload it committed to is gone), so
+	 * the chained erasure event stores this digest of every field that remains. A later change to
+	 * any of them, or a row blanked without the event, no longer verifies.
+	 *
+	 * @param array $row Stored row (before or after the erasure: these fields do not change).
+	 * @return string 64-char hex digest.
+	 */
+	public static function row_digest( array $row ): string {
+		$fields = array(
+			(string) ( $row['request_uid'] ?? '' ),
+			(string) ( $row['platform'] ?? '' ),
+			(string) ( $row['order_ref'] ?? '' ),
+			(string) ( $row['event'] ?? '' ),
+			(string) ( $row['ip_address'] ?? '' ),
+			(string) ( $row['created_at'] ?? '' ),
+			(string) ( $row['prev_hash'] ?? '' ),
+			(string) ( $row['row_hash'] ?? '' ),
+			(int) ( $row['chain_version'] ?? 1 ),
+		);
+		return hash_hmac( 'sha256', (string) wp_json_encode( $fields ), \WebWakeUpWdb\WithdrawalButton\Security\Secret::get() );
+	}
+
+	/**
+	 * Check an erased row against the chained erasure event that names it.
+	 *
+	 * The row must hold no personal data any more, and the event it points to must be a genuine
+	 * chained row (its own hash verifies), come later in the chain and list this row with the
+	 * digest of what remains. The link to the neighbouring rows is checked by verify_chain().
+	 *
+	 * @param array $row   Stored erased row.
+	 * @param array $cache Small cache of already read events, keyed by id (by reference).
+	 * @return string One of the ERASED_* constants.
+	 */
+	private function check_erased( array $row, array &$cache ): string {
+		global $wpdb;
+		foreach ( array( 'payload_json', 'customer_email', 'ip_full' ) as $column ) {
+			if ( '' !== (string) ( $row[ $column ] ?? '' ) ) {
+				return self::ERASED_BROKEN;
+			}
+		}
+		$event_id = (int) $row['erased_by'];
+		if ( $event_id <= (int) ( $row['id'] ?? 0 ) ) {
+			return self::ERASED_BROKEN;
+		}
+
+		if ( ! isset( $cache[ $event_id ] ) ) {
+			$wpdb->last_error = '';
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table name from LogTable::name(); values are bound.
+			$event = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . LogTable::name() . ' WHERE id = %d AND event = %s', $event_id, self::EVENT_ERASED ), ARRAY_A );
+			if ( '' !== (string) $wpdb->last_error ) {
+				return self::ERASED_ERROR;
+			}
+			$digests = null;
+			if ( is_array( $event ) && ! self::is_erased( $event ) && $this->verify_row( $event ) ) {
+				$digests = array();
+				$payload = json_decode( (string) $event['payload_json'], true );
+				foreach ( (array) ( is_array( $payload ) ? ( $payload['rows'] ?? array() ) : array() ) as $entry ) {
+					if ( is_array( $entry ) && isset( $entry['id'], $entry['digest'] ) ) {
+						$digests[ (int) $entry['id'] ] = (string) $entry['digest'];
+					}
+				}
+			}
+			if ( count( $cache ) >= 4 ) {
+				array_shift( $cache );
+			}
+			$cache[ $event_id ] = $digests;
+		}
+
+		$digests = $cache[ $event_id ];
+		$id      = (int) ( $row['id'] ?? 0 );
+		if ( ! is_array( $digests ) || ! isset( $digests[ $id ] ) ) {
+			return self::ERASED_BROKEN;
+		}
+		return hash_equals( $digests[ $id ], self::row_digest( $row ) ) ? self::ERASED_OK : self::ERASED_BROKEN;
 	}
 
 	/**
@@ -431,6 +570,7 @@ final class LogRepository {
 		$expected_prev = LogChain::genesis();
 		$last_id       = 0;
 		$seen          = 0;
+		$events        = array();
 
 		while ( true ) {
 			$batch = self::VERIFY_BATCH;
@@ -444,7 +584,7 @@ final class LogRepository {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table name from LogTable::name(); values are bound.
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT id, request_uid, platform, order_ref, event, payload_json, ip_address, prev_hash, row_hash, chain_version, created_at FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d",
+					"SELECT id, request_uid, platform, order_ref, customer_email, event, payload_json, ip_address, ip_full, prev_hash, row_hash, chain_version, erased_by, created_at FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d",
 					$last_id,
 					$batch
 				),
@@ -460,6 +600,21 @@ final class LogRepository {
 			foreach ( $rows as $row ) {
 				if ( ! hash_equals( $expected_prev, (string) $row['prev_hash'] ) ) {
 					return (int) $row['id'];
+				}
+				if ( self::is_erased( $row ) ) {
+					// Erased at the end of the retention period: the link above holds, the content
+					// is gone, so the chained erasure event stands in for the row hash.
+					$check = $this->check_erased( $row, $events );
+					if ( self::ERASED_ERROR === $check ) {
+						return self::COULD_NOT_VERIFY;
+					}
+					if ( self::ERASED_OK !== $check ) {
+						return (int) $row['id'];
+					}
+					$expected_prev = (string) $row['row_hash'];
+					$last_id       = (int) $row['id'];
+					++$seen;
+					continue;
 				}
 				$evidence = array(
 					'request_uid' => (string) $row['request_uid'],

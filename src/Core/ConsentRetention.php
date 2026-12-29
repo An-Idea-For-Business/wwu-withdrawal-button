@@ -17,9 +17,9 @@
  *     to the ANONYMISED IP, so the chain is never rewritten and stays verifiable.
  *   - Stored PDF receipts older than the horizon are deleted.
  *
- * What is NOT purged: the withdrawal statement inside each log row (name, email, optional
- * reason, user agent). `payload_json` is part of the hashed evidence, so erasing it would
- * break the chain's verifiability; it is kept by design and the settings text says so.
+ * The withdrawal statement inside each log row (name, email, reason, user agent) is hashed
+ * evidence. At the horizon it is erased through a chained `retention_erased` event that keeps the
+ * chain verifiable (see Storage\LogErasure); the consent wording and its hash stay.
  *
  * @package WebWakeUpWdb\WithdrawalButton
  *
@@ -102,6 +102,7 @@ final class ConsentRetention {
 		// on rows past the horizon. Platform-agnostic, so it runs even when
 		// WooCommerce is absent (the log can hold FluentCart / EDD rows too).
 		$this->purge_log( $cutoff );
+		( new \WebWakeUpWdb\WithdrawalButton\Storage\LogErasure() )->run( $cutoff, self::BATCH );
 
 		$this->purge_receipts( $cutoff );
 		$this->purge_woocommerce_consents( $cutoff, $years );

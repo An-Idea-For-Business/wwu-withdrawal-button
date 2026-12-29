@@ -44,6 +44,7 @@ final class WWU_WB_Integration {
 		'chooser'              => 'suite_chooser',
 		'log_verification'     => 'suite_log_verification',
 		'fluentcart_cancel'    => 'suite_fluentcart_cancel',
+		'log_erasure'          => 'suite_log_erasure',
 	);
 
 	/**
@@ -1546,7 +1547,7 @@ final class WWU_WB_Integration {
 		$saved = get_option( $migr::OPTION_DB_VERSION );
 		update_option( $migr::OPTION_DB_VERSION, '5' );
 		$migr::maybe_upgrade();
-		$tests[] = $this->assert( 'log.index_added_by_upgrade', $has() && '6' === (string) get_option( $migr::OPTION_DB_VERSION ), 'The upgrade from schema 5 adds idx_event and records version 6.' );
+		$tests[] = $this->assert( 'log.index_added_by_upgrade', $has() && (string) WEBWAKEUPWDB_SCHEMA_VERSION === (string) get_option( $migr::OPTION_DB_VERSION ), 'The upgrade from schema 5 adds idx_event and records the current schema version.' );
 		$after = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$tests[] = $this->assert( 'log.rows_kept_by_upgrade', $after === $total && 0 === $repo->verify_chain(), 'Existing rows are untouched and the chain still verifies after the upgrade.' );
 		$plan = $wpdb->get_row( "EXPLAIN SELECT * FROM {$table} WHERE event = 'confirmed' ORDER BY id DESC LIMIT 50", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -1617,6 +1618,302 @@ final class WWU_WB_Integration {
 			}
 			\FluentCart\App\Models\Customer::query()->where( 'id', $cust->id )->delete();
 		}
+		return $tests;
+	}
+
+	/**
+	 * Insert a log row at the head of the chain under a chosen chain version and creation date.
+	 *
+	 * @param array $args uid, platform, ref, event, payload, created, version, email, ip.
+	 * @return int Row id.
+	 */
+	private function raw_log_row( array $args ): int {
+		global $wpdb;
+		$table = \WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable::name();
+		$prev  = (string) $wpdb->get_var( "SELECT row_hash FROM {$table} ORDER BY id DESC LIMIT 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$prev  = '' === $prev ? \WebWakeUpWdb\WithdrawalButton\Storage\LogChain::genesis() : $prev;
+		$ver   = (int) ( $args['version'] ?? 2 );
+		$ev    = array(
+			'request_uid' => $args['uid'],
+			'platform'    => $args['platform'] ?? 'woocommerce',
+			'order_ref'   => $args['ref'] ?? '1',
+			'event'       => $args['event'],
+			'payload'     => $args['payload'] ?? array(),
+			'ip_address'  => '203.0.113.0',
+			'created_at'  => $args['created'],
+		);
+		$wpdb->insert(
+			$table,
+			array(
+				'request_uid'    => $ev['request_uid'],
+				'platform'       => $ev['platform'],
+				'order_ref'      => $ev['order_ref'],
+				'customer_email' => $args['email'] ?? '',
+				'event'          => $ev['event'],
+				'payload_json'   => (string) wp_json_encode( $ev['payload'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
+				'ip_address'     => $ev['ip_address'],
+				'ip_full'        => $args['ip'] ?? '',
+				'prev_hash'      => $prev,
+				'row_hash'       => \WebWakeUpWdb\WithdrawalButton\Storage\LogChain::compute( $prev, $ev, $ver ),
+				'chain_version'  => $ver,
+				'created_at'     => $ev['created_at'],
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * Suite: expired personal data is erased through a chained event and the log stays verifiable (WWU-31).
+	 *
+	 * @return array
+	 */
+	private function suite_log_erasure(): array {
+		global $wpdb;
+		$tests = array();
+		$repo  = new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository();
+		$job   = new \WebWakeUpWdb\WithdrawalButton\Storage\LogErasure();
+		$table = \WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable::name();
+		$base  = (int) $wpdb->get_var( "SELECT COALESCE(MAX(id),0) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tests[] = $this->assert( 'erase.chain_intact_before', 0 === $repo->verify_chain(), 'The chain is intact before the test writes anything.' );
+
+		$cutoff = time() - ( 10 * YEAR_IN_SECONDS );
+		$old    = gmdate( 'Y-m-d H:i:s', time() - ( 11 * YEAR_IN_SECONDS ) );
+		$secret = array( 'name' => 'Greta Erasable', 'email' => 'greta.erasable@example.com', 'reason' => 'private reason text' );
+		$stmt   = array_merge( $secret, array( 'order_ref' => '4242', 'products' => array( 'Book' ), 'product_quantities' => array( 'Book' => 1 ) ) );
+
+		// A real WooCommerce order that holds the plugin's own copies of the statement.
+		$order = wc_create_order();
+		$order->set_billing_email( 'greta.erasable@example.com' );
+		$order->save();
+		$oref  = (string) $order->get_id();
+		$adapter = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'woocommerce' );
+		$uid_a = wp_generate_uuid4();
+		$uid_b = wp_generate_uuid4();
+		$adapter->set_meta( $oref, 'recovery_' . $uid_a, array( 'statement' => $stmt ) );
+		$adapter->set_meta( $oref, 'pending', array( 'request_uid' => $uid_b, 'statement' => $stmt, 'token_hash' => 'x', 'expires' => 1 ) );
+		$adapter->set_meta( $oref, 'requested_at', '2014-01-01T00:00:00Z' );
+
+		// Old rows under chain v1 and v2, some already purged by 1.4.2 (email and IP empty, statement kept).
+		$rows = array();
+		$rows['v1_sub']  = $this->raw_log_row( array( 'uid' => $uid_b, 'ref' => $oref, 'event' => 'statement_submitted', 'payload' => array( 'statement' => $stmt, 'user_agent' => 'UA' ), 'created' => $old, 'version' => 1, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
+		$rows['v1_conf'] = $this->raw_log_row( array( 'uid' => $uid_a, 'ref' => $oref, 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt, 'within_window' => true, 'order_number' => 'N-1' ), 'created' => $old, 'version' => 1, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
+		$rows['v1_fail'] = $this->raw_log_row( array( 'uid' => $uid_a, 'ref' => $oref, 'event' => 'receipt_failed', 'payload' => array( 'reason' => 'rejected ' . $secret['email'] ), 'created' => $old, 'version' => 1, 'email' => $secret['email'] ) );
+		$rows['v2_conf'] = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => '4243', 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => '', 'ip' => '' ) );
+		$rows['consent'] = $this->raw_log_row( array( 'uid' => 'consent-4244', 'ref' => '4244', 'event' => 'exemption_consent', 'payload' => array( 'entries' => array( array( 'text_hash' => 'abc' ) ) ), 'created' => $old, 'version' => 2, 'email' => $secret['email'] ) );
+		$rows['recent']  = $repo->append( array( 'request_uid' => wp_generate_uuid4(), 'platform' => 'woocommerce', 'order_ref' => '4245', 'customer_email' => 'recent@example.com', 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'ip_address' => '203.0.113.9' ) );
+		$rows['v2_last'] = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => '4246', 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
+		$expired = array( 'v1_sub', 'v1_conf', 'v1_fail', 'v2_conf', 'v2_last' );
+		$tests[] = $this->assert( 'erase.rows_written', 0 === $repo->verify_chain(), 'Rows written under chain versions 1 and 2 and the current one verify in full before the job.' );
+
+		// Upgrade from schema 5 and from 6 on a table that already has rows (none erased yet).
+		$migr  = '\\WebWakeUpWdb\\WithdrawalButton\\Core\\Migrator';
+		$saved = get_option( $migr::OPTION_DB_VERSION );
+		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$cols  = static function () use ( $wpdb, $table ) {
+			return (array) $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		};
+		foreach ( array( 5, 6 ) as $from ) {
+			$wpdb->query( "ALTER TABLE {$table} DROP INDEX idx_erase" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$table} DROP COLUMN erased_at, DROP COLUMN erased_by" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			if ( 5 === $from ) {
+				$wpdb->query( "ALTER TABLE {$table} DROP INDEX idx_event" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			}
+			update_option( $migr::OPTION_DB_VERSION, (string) $from );
+			$migr::maybe_upgrade();
+			$idx = (array) $wpdb->get_col( "SHOW INDEX FROM {$table}", 2 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$tests[] = $this->assert( 'erase.upgrade_from_' . $from, in_array( 'erased_by', $cols(), true ) && in_array( 'erased_at', $cols(), true ) && in_array( 'idx_erase', $idx, true ) && in_array( 'idx_event', $idx, true ) && (string) WEBWAKEUPWDB_SCHEMA_VERSION === (string) get_option( $migr::OPTION_DB_VERSION ) && (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ) === $count, 'Upgrade from schema ' . $from . ' adds the erasure columns and indexes and keeps all ' . $count . ' rows.' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$tests[] = $this->assert( 'erase.after_upgrade_from_' . $from, 0 === $repo->verify_chain(), 'The rows written before the upgrade still verify in full after it.' );
+		}
+		false === $saved ? delete_option( $migr::OPTION_DB_VERSION ) : update_option( $migr::OPTION_DB_VERSION, $saved );
+
+		// Several batches (2 + 2 + 1), the chain verifies after each.
+		$counts = array();
+		$ok     = true;
+		for ( $i = 0; $i < 4; $i++ ) {
+			$counts[] = $job->run( $cutoff, 2 );
+			$ok       = $ok && 0 === $repo->verify_chain();
+		}
+		$tests[] = $this->assert( 'erase.batches', array( 2, 2, 1, 0 ) === $counts, 'Erased in batches of 2, 2, 1, then nothing left (got ' . wp_json_encode( $counts ) . ').' );
+		$tests[] = $this->assert( 'erase.chain_intact_each_batch', $ok && 0 === $repo->verify_chain(), 'The chain verifies as intact after every batch and at the end.' );
+
+		$get = static function ( int $id ) use ( $wpdb, $table ) {
+			return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		};
+		$blank = true;
+		foreach ( $expired as $key ) {
+			$r     = $get( $rows[ $key ] );
+			$blank = $blank && '' === $r['payload_json'] && '' === $r['customer_email'] && '' === $r['ip_full'] && (int) $r['erased_by'] > 0 && '' !== (string) $r['erased_at'];
+		}
+		$tests[] = $this->assert( 'erase.rows_blanked', $blank, 'Payload, email and full IP are blank and the row is marked erased, for v1, v2 and already-purged rows.' );
+		$consent = $get( $rows['consent'] );
+		$recent  = $get( $rows['recent'] );
+		$tests[] = $this->assert( 'erase.consent_wording_kept', false !== strpos( $consent['payload_json'], 'abc' ) && 0 === (int) $consent['erased_by'], 'The consent wording hash stays: that row is not erased.' );
+		$tests[] = $this->assert( 'erase.recent_untouched', false !== strpos( $recent['payload_json'], 'Greta' ) && 0 === (int) $recent['erased_by'] && 'recent@example.com' === $recent['customer_email'], 'A row inside the retention period is untouched.' );
+
+		$events = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE event = %s AND id > %d", 'retention_erased', $base ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$leak   = false;
+		foreach ( $events as $e ) {
+			$leak = $leak || false !== stripos( $e['payload_json'] . $e['customer_email'], 'greta' ) || false !== stripos( $e['payload_json'], '@' ) || false !== stripos( $e['payload_json'], 'private' );
+		}
+		$tests[] = $this->assert( 'erase.event_has_no_personal_data', 3 === count( $events ) && ! $leak, 'Three chained erasure events (one per batch), none holding a name, email or reason.' );
+
+		// The plugin's own copies on the shop's order.
+		$tests[] = $this->assert( 'erase.order_copies_cleared', empty( $adapter->get_meta( $oref, 'recovery_' . $uid_a ) ) && empty( $adapter->get_meta( $oref, 'pending' ) ), 'The plugin\'s recovery copy and unconfirmed statement on the order are cleared.' );
+		$tests[] = $this->assert( 'erase.order_itself_kept', '2014-01-01T00:00:00Z' === $adapter->get_meta( $oref, 'requested_at' ) && wc_get_order( (int) $oref ) instanceof \WC_Order, 'The order and the plugin\'s non-personal meta are left alone.' );
+
+		// Public verification and readers cope with an erased row.
+		$tests[] = $this->assert( 'erase.verify_row_ok', $repo->verify_row( $get( $rows['v1_conf'] ) ) && $repo->verify_row( $get( $rows['v2_last'] ) ), 'The per-row verification accepts an erased row named by its event.' );
+		$route = new \WP_REST_Request( 'GET', '/' . WEBWAKEUPWDB_REST_NAMESPACE . '/verify/' . $uid_a );
+		$route->set_param( 'uid', $uid_a );
+		$route->set_param( 't', \WebWakeUpWdb\WithdrawalButton\DurableMedium\VerifiableLink::token( $uid_a ) );
+		$route->set_param( 'format', 'json' );
+		$this->reset_rate_limit();
+		$res  = rest_do_request( $route );
+		$data = $res->get_data();
+		$data = $data['data'] ?? $data;
+		$tests[] = $this->assert( 'erase.public_verification', 200 === $res->get_status() && ! empty( $data['record_intact'] ) && ! empty( $data['erased'] ) && null === $data['within_window'] && '' !== (string) $data['erased_at'], 'Public verification of an erased row says intact and erased, not tampered (status ' . $res->get_status() . ', ' . wp_json_encode( $data ) . ').' );
+		$reader = new \WebWakeUpWdb\WithdrawalButton\Api\RequestReader();
+		$detail = $reader->detail( $uid_a );
+		$tests[] = $this->assert( 'erase.api_detail', is_array( $detail ) && '' === $detail['consumer_email'] && null === $detail['within_window'] && 'N-1' !== $detail['order_number'], 'The REST detail of an erased request has no email and no in-time claim.' );
+		$list = $reader->list( array(), 1, 50 );
+		$tests[] = $this->assert( 'erase.api_list', is_array( $list ) && ! empty( $list['rows'] ), 'The REST list still works with erased rows in it.' );
+		wp_set_current_user( 1 );
+		$_GET['paged'] = '1';
+		ob_start();
+		( new \WebWakeUpWdb\WithdrawalButton\Admin\RequestsDashboard() )->render();
+		$html = (string) ob_get_clean();
+		$tests[] = $this->assert( 'erase.dashboard', false !== strpos( $html, 'Personal data erased on' ) && false === strpos( $html, 'Greta' ) && false !== strpos( $html, 'chain intact' ), 'The dashboard shows "Personal data erased on <date>, end of the retention period" where the consumer was, and the chain badge stays intact.' );
+
+		// Damage is still reported.
+		$id  = $rows['v1_conf'];
+		$ref = (string) $get( $id )['order_ref'];
+		$wpdb->update( $table, array( 'order_ref' => '9999' ), array( 'id' => $id ) );
+		$tests[] = $this->assert( 'erase.changed_order_ref', $id === $repo->verify_chain() && ! $repo->verify_row( $get( $id ) ), 'A changed order_ref on an erased row is reported (row ' . $id . ').' );
+		$wpdb->update( $table, array( 'order_ref' => $ref ), array( 'id' => $id ) );
+		$wpdb->update( $table, array( 'payload_json' => '{"statement":{"name":"pasted"}}' ), array( 'id' => $id ) );
+		$tests[] = $this->assert( 'erase.content_pasted_into_erased_row', $id === $repo->verify_chain(), 'Content put back into an erased row is reported.' );
+		$wpdb->update( $table, array( 'payload_json' => '' ), array( 'id' => $id ) );
+		$tests[] = $this->assert( 'erase.restored_intact', 0 === $repo->verify_chain(), 'Restoring the row makes the chain intact again.' );
+
+		$ev_row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", (int) $get( $id )['erased_by'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->delete( $table, array( 'id' => (int) $ev_row['id'] ) );
+		$broken = $repo->verify_chain();
+		$tests[] = $this->assert( 'erase.removed_event', $broken > 0, 'Removing an erasure event is reported (first broken row ' . $broken . ').' );
+		$wpdb->insert( $table, $ev_row );
+		$tests[] = $this->assert( 'erase.event_restored', 0 === $repo->verify_chain(), 'Putting the event back restores verification.' );
+
+		// A row blanked by hand, with no event, is broken and never "legitimised" by the job.
+		$hand = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => '4250', 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
+		$wpdb->update( $table, array( 'payload_json' => '', 'customer_email' => '', 'ip_full' => '' ), array( 'id' => $hand ) );
+		$tests[] = $this->assert( 'erase.hand_blanked_reported', $hand === $repo->verify_chain(), 'A row blanked by hand is reported as broken.' );
+		$n = $job->run( $cutoff, 5 );
+		$h = $get( $hand );
+		$tests[] = $this->assert( 'erase.job_skips_unverified', 0 === $n && 0 === (int) $h['erased_by'] && $hand === $repo->verify_chain(), 'The job does not erase a row that no longer verifies, so the damage stays visible.' );
+		// A row pointed at an event that does not name it.
+		$wpdb->update( $table, array( 'erased_by' => (int) $ev_row['id'] ), array( 'id' => $hand ) );
+		$tests[] = $this->assert( 'erase.not_named_by_event', $hand === $repo->verify_chain(), 'A row marked erased by an event that does not name it is reported.' );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id >= %d", $hand ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tests[] = $this->assert( 'erase.chain_after_cleanup', 0 === $repo->verify_chain(), 'The chain verifies again after the cleanup.' );
+
+		// Interruption points.
+		$digest_event = function ( array $ids ) use ( $repo, $get, $cutoff ) {
+			$list = array();
+			foreach ( $ids as $rid ) {
+				$list[] = array( 'id' => $rid, 'digest' => \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::row_digest( $get( $rid ) ) );
+			}
+			return $repo->append_once( array( 'request_uid' => wp_generate_uuid4(), 'platform' => '', 'order_ref' => '', 'event' => 'retention_erased', 'payload' => array( 'rows' => $list, 'cutoff' => gmdate( 'Y-m-d\TH:i:s\Z', $cutoff ) ) ) );
+		};
+		$mk = function ( int $n ) use ( $old, $stmt, $secret ) {
+			$out = array();
+			for ( $i = 0; $i < $n; $i++ ) {
+				$out[] = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => (string) ( 5000 + $i ), 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
+			}
+			return $out;
+		};
+		// (a) event stored, no row blanked.
+		$ids = $mk( 3 );
+		$digest_event( $ids );
+		$tests[] = $this->assert( 'erase.interrupt_event_only', 0 === $repo->verify_chain(), 'Event stored but no row blanked: no false break.' );
+		$done = $job->run( $cutoff, 10 );
+		$tests[] = $this->assert( 'erase.interrupt_event_only_completed', 3 === $done && 0 === $repo->verify_chain(), 'The next run completes it (erased ' . $done . ').' );
+		// (b) event stored, only some rows blanked.
+		$ids = $mk( 3 );
+		$eid = $digest_event( $ids );
+		$wpdb->update( $table, array( 'payload_json' => '', 'customer_email' => '', 'ip_full' => '', 'erased_at' => gmdate( 'Y-m-d H:i:s' ), 'erased_by' => $eid ), array( 'id' => $ids[0] ) );
+		$tests[] = $this->assert( 'erase.interrupt_partial', 0 === $repo->verify_chain(), 'Event stored and one of three rows blanked: no false break.' );
+		$done = $job->run( $cutoff, 10 );
+		$tests[] = $this->assert( 'erase.interrupt_partial_completed', 2 === $done && 0 === $repo->verify_chain(), 'The next run blanks the remaining two (erased ' . $done . ').' );
+		// (c) the event cannot be written: another session holds the append lock.
+		$ids  = $mk( 2 );
+		$lock = new \mysqli( DB_HOST, DB_USER, DB_PASSWORD, DB_NAME );
+		$lock->query( "SELECT GET_LOCK('webwakeupwdb_log_append', 1)" );
+		$done = $job->run( $cutoff, 10 );
+		$lock->query( "SELECT RELEASE_LOCK('webwakeupwdb_log_append')" );
+		$lock->close();
+		$still = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE id IN ( %d, %d ) AND erased_by = 0 AND payload_json <> ''", $ids[0], $ids[1] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tests[] = $this->assert( 'erase.interrupt_event_fails', 0 === $done && 2 === $still && 0 === $repo->verify_chain(), 'When the event cannot be stored nothing is blanked and the chain is intact.' );
+		$done = $job->run( $cutoff, 10 );
+		$tests[] = $this->assert( 'erase.interrupt_event_fails_retried', 2 === $done && 0 === $repo->verify_chain(), 'The next run erases them.' );
+
+		// Many erased rows over several events: verification stays correct and light.
+		$bulk = $mk( 120 );
+		$tests[] = $this->assert( 'erase.bulk_written', 120 === count( $bulk ), 'Wrote 120 expired rows.' );
+		$total = 0;
+		for ( $i = 0; $i < 6; $i++ ) {
+			$total += $job->run( $cutoff, 25 );
+		}
+		$mem = memory_get_usage();
+		$res = $repo->verify_chain();
+		$tests[] = $this->assert( 'erase.bulk_verified', 120 === $total && 0 === $res && ( memory_get_peak_usage() - $mem ) < 64 * MB_IN_BYTES, 'Erased 120 rows over five events; the whole chain verifies (erased ' . $total . ', result ' . $res . ').' );
+
+		// The daily job as WordPress runs it: erases, and still blanks the email and IP columns of the consent row.
+		$last = $mk( 1 );
+		( new \WebWakeUpWdb\WithdrawalButton\Core\ConsentRetention() )->purge();
+		$consent = $get( $rows['consent'] );
+		$lastrow = $get( $last[0] );
+		$tests[] = $this->assert( 'erase.daily_job', (int) $lastrow['erased_by'] > 0 && '' === $consent['customer_email'] && 0 === (int) $consent['erased_by'] && 0 === $repo->verify_chain(), 'ConsentRetention::purge() erases an expired row, blanks the consent row\'s email, and the chain verifies.' );
+
+		// The same order number on every active platform: each platform's own copies are cleared.
+		$trio = $this->make_same_id_orders( 'trio-erase@example.com' );
+		if ( null === $trio ) {
+			$tests[] = $this->skip( 'erase.all_platforms', 'Needs WooCommerce, Easy Digital Downloads and FluentCart active together.' );
+		} else {
+			$all_ok = true;
+			$what   = array();
+			foreach ( array( 'woocommerce', 'edd', 'fluentcart' ) as $key ) {
+				$ad  = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( $key );
+				$uid = wp_generate_uuid4();
+				$ad->set_meta( (string) $trio['id'], 'recovery_' . $uid, array( 'statement' => $stmt ) );
+				$ad->set_meta( (string) $trio['id'], 'pending', array( 'request_uid' => $uid, 'statement' => $stmt ) );
+				$set_ok = ( $set_ok ?? true ) && ! empty( $ad->get_meta( (string) $trio['id'], 'pending' ) ) && ! empty( $ad->get_meta( (string) $trio['id'], 'recovery_' . $uid ) );
+				$this->raw_log_row( array( 'uid' => $uid, 'platform' => $key, 'ref' => (string) $trio['id'], 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
+				$what[ $key ] = array( $ad, $uid );
+			}
+			$job->run( $cutoff, 10 );
+			foreach ( $what as $key => $pair ) {
+				$cleared = empty( $pair[0]->get_meta( (string) $trio['id'], 'recovery_' . $pair[1] ) ) && empty( $pair[0]->get_meta( (string) $trio['id'], 'pending' ) );
+				$all_ok  = $all_ok && $cleared;
+				if ( ! $cleared ) {
+					$what[ $key ] = 'NOT cleared';
+				}
+			}
+			$tests[] = $this->assert( 'erase.all_platforms', ! empty( $set_ok ) && $all_ok && 0 === $repo->verify_chain(), 'Order copies are cleared on WooCommerce, EDD and FluentCart orders that share one numeric ID, and the chain verifies.' );
+			$this->drop_same_id_orders( $trio );
+		}
+
+		// A queued retry copy past the horizon is removed, a recent one stays.
+		add_option( 'webwakeupwdb_evidence_old', array( 'payload' => array( 'submitted_at' => gmdate( 'Y-m-d\TH:i:s\Z', time() - ( 11 * YEAR_IN_SECONDS ) ), 'statement' => $stmt ) ), '', false );
+		add_option( 'webwakeupwdb_evidence_new', array( 'payload' => array( 'submitted_at' => gmdate( 'Y-m-d\TH:i:s\Z' ), 'statement' => $stmt ) ), '', false );
+		$job->run( $cutoff, 5 );
+		$gone = false === get_option( 'webwakeupwdb_evidence_old', false ) && false !== get_option( 'webwakeupwdb_evidence_new', false );
+		delete_option( 'webwakeupwdb_evidence_new' );
+		$tests[] = $this->assert( 'erase.queued_rows', $gone, 'A queued evidence copy older than the horizon is removed; a recent one stays.' );
+
+
+		// Cleanup: rows written by this suite are the tail of the chain.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id > %d", $base ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		delete_transient( 'webwakeupwdb_chain_status' );
+		$order->delete( true );
 		return $tests;
 	}
 
