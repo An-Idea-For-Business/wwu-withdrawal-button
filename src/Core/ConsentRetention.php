@@ -160,25 +160,36 @@ final class ConsentRetention {
 			return;
 		}
 
-		$order_ids = wc_get_orders(
+		$due   = array(
 			array(
-				'limit'        => self::BATCH,
-				'return'       => 'ids',
-				'orderby'      => 'date',
-				'order'        => 'ASC',
-				'date_created' => '<' . $cutoff,
-				'meta_query'   => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- bounded daily cron, not a hot path.
-					array(
-						'key'     => WEBWAKEUPWDB_META_PREFIX . 'consent',
-						'compare' => 'EXISTS',
-					),
-					array(
-						'key'     => WEBWAKEUPWDB_META_PREFIX . 'consent_purged',
-						'compare' => 'NOT EXISTS',
-					),
-				),
-			)
+				'key'     => WEBWAKEUPWDB_META_PREFIX . 'consent',
+				'compare' => 'EXISTS',
+			),
+			array(
+				'key'     => WEBWAKEUPWDB_META_PREFIX . 'consent_purged',
+				'compare' => 'NOT EXISTS',
+			),
 		);
+		$query = array(
+			'limit'        => self::BATCH,
+			'return'       => 'ids',
+			'orderby'      => 'date',
+			'order'        => 'ASC',
+			'date_created' => '<' . $cutoff,
+		);
+		// WooCommerce ignores meta_query when orders are stored as posts: every run would get the same
+		// oldest orders and never reach the others. There the condition goes in through its own filter.
+		$as_posts = static function ( $args ) use ( $due ) {
+			$args['meta_query'] = array_merge( (array) ( $args['meta_query'] ?? array() ), $due ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- bounded daily cron, not a hot path.
+			return $args;
+		};
+		$util     = '\\Automattic\\WooCommerce\\Utilities\\OrderUtil';
+		if ( class_exists( $util ) && $util::custom_orders_table_usage_is_enabled() ) {
+			$query['meta_query'] = $due; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- as above.
+		}
+		add_filter( 'woocommerce_order_data_store_cpt_get_orders_query', $as_posts );
+		$order_ids = wc_get_orders( $query );
+		remove_filter( 'woocommerce_order_data_store_cpt_get_orders_query', $as_posts );
 
 		if ( empty( $order_ids ) || ! is_array( $order_ids ) ) {
 			return;

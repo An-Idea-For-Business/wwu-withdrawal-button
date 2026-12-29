@@ -2644,6 +2644,27 @@ final class WWU_WB_Integration {
 			$tests[] = $this->skip( 'sweep.edd', 'Easy Digital Downloads is not active on this site.' );
 		}
 
+		if ( function_exists( 'wc_create_order' ) ) {
+			// Both order storages: only the orders with a consent to erase are read, or the oldest hundred would hide the rest.
+			$aged = static function ( array $consent ) {
+				$order = wc_create_order();
+				$order->set_date_created( time() - ( 3 * YEAR_IN_SECONDS ) );
+				if ( $consent ) {
+					$order->update_meta_data( '_webwakeupwdb_consent', $consent );
+				}
+				$order->save();
+				return $order->get_id();
+			};
+			$with  = $aged( $entry( $old ) );
+			$plain = $aged( array() );
+			$job->purge();
+			$kept    = wc_get_order( $plain )->get_meta( '_webwakeupwdb_consent_purged' );
+			$erased  = wc_get_order( $with )->get_meta( '_webwakeupwdb_consent' );
+			$tests[] = $this->assert( 'sweep.wc_only_orders_with_consent', '' === $kept && '' === ( $erased[0]['ip'] ?? 'x' ), 'The WooCommerce sweep erases the expired consent and does not touch an old order without one.' );
+			wc_get_order( $with )->delete( true );
+			wc_get_order( $plain )->delete( true );
+		}
+
 		false === $saved ? delete_option( 'webwakeupwdb_settings' ) : update_option( 'webwakeupwdb_settings', $saved );
 		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		return $tests;

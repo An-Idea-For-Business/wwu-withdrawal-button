@@ -131,7 +131,7 @@ For the conditional Art. 59 exemptions, the plugin also stores the consumer's ch
 == Changelog ==
 
 = 1.5.0 =
-This release changes behaviour in several places, so read the points marked "Change". It is one release: it replaces the unpublished 1.4.3 and 1.5.1 builds.
+This release changes behaviour in several places, so read the points marked "Change".
 
 **Change: services and subscriptions**
 * **The button stays until the service is fully performed.** For products tagged *Service fully performed* (Art. 59(1)(a) Codice del consumo, Art. 16(a) Directive 2011/83/EU) the customer ticks a checkout box asking the service to start during the withdrawal period and acknowledging that, if they withdraw, they pay a proportionate amount for what was supplied. The right is lost only once the service has been fully performed, so the withdrawal button now stays on those orders until you mark that line as performed (WooCommerce order action *Withdrawal: mark services as fully performed*, one per service line, or the `webwakeupwdb_service_performed` filter). Consents already stored stay valid. To keep the old behaviour add `add_filter( 'webwakeupwdb_service_performed', '__return_true' );`.
@@ -159,6 +159,9 @@ This release changes behaviour in several places, so read the points marked "Cha
 * **Timestamps:** a proof is shown as confirmed only when the calendar returned a Bitcoin attestation; each pending proof is upgraded with the provider that created it; proofs from 1.4.2 are held until they pass that test.
 
 **Fixes also present in 1.4.2**
+* Shops that store WooCommerce orders as posts (not HPOS): the daily retention job read the same hundred oldest orders at every run and never erased the IP address from the consents of the others. It now reads only the orders that still have one to erase.
+* A statement is confirmed on the order as it is at that moment: if a chosen product was replaced, or everything left became exempt, the customer is asked to start again.
+* A subscription switched to a product the order never sold is left to the merchant instead of being cancelled automatically.
 * The order email of a block checkout paid at once had no withdrawal link (the order was read while still pending); orders are now read again after they change, on the three platforms.
 * On WooCommerce up to 10.3 a receipt PDF could make the next WooCommerce email of the same request end in a fatal error (two versions of the same CSS parser). Fixed.
 * **Dompdf 3.1.6**, which closes published security advisories. The PHP 7.4 build now ships the same PDF engine.
@@ -321,7 +324,7 @@ This release changes behaviour in several places, so read the points marked "Cha
 == Upgrade Notice ==
 
 = 1.5.0 =
-Several behaviour changes. The withdrawal button now stays on "Service fully performed" orders until you mark that line as performed, and the old automatic "virtual product" exemption is ignored (orders it hid show the button again). Mixed orders offer only the products the right covers. Complianz clauses start appearing where the switches were already on. Personal data in the evidence log is now erased at the end of the retention period (10 years by default) and the erasure is recorded. Fixes a fatal error with receipt PDFs on WooCommerce up to 10.3 and ships Dompdf 3.1.6. Read the changelog before updating.
+Changes behaviour: the button stays on services until you mark them performed, mixed orders offer only covered products, Complianz clauses appear where switched on, and personal data in the log is erased after the retention period. Fixes email errors up to WooCommerce 10.3. Read the changelog.
 
 = 1.2.13 =
 Partial withdrawal now lets the customer pick a quantity per item (e.g. 1 of 3) — an optional, no-JS number field; blank = the whole line. Shown on the receipt, dashboard and REST API. Informational and fully back-compatible (additive data). Issue #47.
