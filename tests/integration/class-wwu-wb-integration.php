@@ -42,6 +42,7 @@ final class WWU_WB_Integration {
 		'order_identity'       => 'suite_order_identity',
 		'confirmation_address' => 'suite_confirmation_address',
 		'chooser'              => 'suite_chooser',
+		'log_verification'     => 'suite_log_verification',
 	);
 
 	/**
@@ -1482,6 +1483,77 @@ final class WWU_WB_Integration {
 			false === $saved_main ? delete_option( 'webwakeupwdb_settings' ) : update_option( 'webwakeupwdb_settings', $saved_main );
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		}
+		return $tests;
+	}
+
+	/**
+	 * Suite: log verification reads in batches, never calls a database error "intact", and the
+	 * listing index arrives through the schema version on a table that already has rows (WWU-33).
+	 *
+	 * @return array
+	 */
+	private function suite_log_verification(): array {
+		global $wpdb;
+		$tests = array();
+		$repo  = new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository();
+		$table = \WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable::name();
+		$base  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$uids  = array();
+		for ( $i = 0; $i < 520; $i++ ) {
+			$uids[] = $uid = wp_generate_uuid4();
+			$repo->append( array( 'request_uid' => $uid, 'platform' => 'woocommerce', 'order_ref' => (string) ( 9000 + $i ), 'customer_email' => 'v@example.com', 'event' => 0 === $i % 2 ? 'confirmed' : 'statement_submitted', 'payload' => array( 'n' => $i ), 'ip_address' => '203.0.113.7' ) );
+		}
+		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tests[] = $this->assert( 'log.rows_written', $total === $base + 520, 'Wrote 520 rows, more than one verification batch (total ' . $total . ').' );
+		$tests[] = $this->assert( 'log.intact_across_batches', 0 === $repo->verify_chain(), 'A chain longer than one batch verifies as intact.' );
+
+		// A change in the second batch is found, with its row id.
+		$victim = (int) $wpdb->get_var( "SELECT id FROM {$table} ORDER BY id ASC LIMIT 1 OFFSET " . ( $total - 5 ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$orig   = (string) $wpdb->get_var( $wpdb->prepare( "SELECT payload_json FROM {$table} WHERE id = %d", $victim ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->update( $table, array( 'payload_json' => '{"n":"tampered"}' ), array( 'id' => $victim ) );
+		$tests[] = $this->assert( 'log.tamper_found_in_later_batch', $victim === $repo->verify_chain(), 'A tampered row past the first batch is reported by id.' );
+		$wpdb->update( $table, array( 'payload_json' => $orig ), array( 'id' => $victim ) );
+		$tests[] = $this->assert( 'log.limit_respected', 0 === $repo->verify_chain( 10 ), 'verify_chain( limit ) still works.' );
+
+		// Memory stays bounded: peak growth while verifying is far below loading every row at once.
+		$before = memory_get_usage();
+		$repo->verify_chain();
+		$tests[] = $this->assert( 'log.memory_bounded', ( memory_get_peak_usage() - $before ) < 64 * MB_IN_BYTES, 'Verification does not load the whole log into memory.' );
+
+		// A database error is "could not verify", never "intact", and is not cached.
+		delete_transient( 'webwakeupwdb_chain_status' );
+		$gone = $table . '_gone';
+		$wpdb->suppress_errors( true );
+		$wpdb->query( "RENAME TABLE {$table} TO {$gone}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$res    = $repo->verify_chain();
+		$cached = $repo->chain_status_cached();
+		$had    = get_transient( 'webwakeupwdb_chain_status' );
+		$wpdb->query( "RENAME TABLE {$gone} TO {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->suppress_errors( false );
+		$tests[] = $this->assert( 'log.db_error_not_intact', \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::COULD_NOT_VERIFY === $res && 0 !== $res, 'An unreadable log is reported as could-not-verify (got ' . $res . ').' );
+		$tests[] = $this->assert( 'log.db_error_not_cached', \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::COULD_NOT_VERIFY === $cached && false === $had, 'The dashboard status does not cache an error.' );
+		$tests[] = $this->assert( 'log.recovers_after_error', 0 === $repo->chain_status_cached(), 'Once the table is readable again the status is intact.' );
+		delete_transient( 'webwakeupwdb_chain_status' );
+
+		// Index through the schema version, on a table that already has rows.
+		$migr = '\\WebWakeUpWdb\\WithdrawalButton\\Core\\Migrator';
+		$wpdb->query( "ALTER TABLE {$table} DROP INDEX idx_event" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$has = static function () use ( $wpdb, $table ) {
+			return (bool) $wpdb->get_var( "SHOW INDEX FROM {$table} WHERE Key_name = 'idx_event'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		};
+		$tests[] = $this->assert( 'log.index_absent_before', ! $has(), 'Simulated pre-upgrade table has no idx_event.' );
+		$saved = get_option( $migr::OPTION_DB_VERSION );
+		update_option( $migr::OPTION_DB_VERSION, '5' );
+		$migr::maybe_upgrade();
+		$tests[] = $this->assert( 'log.index_added_by_upgrade', $has() && '6' === (string) get_option( $migr::OPTION_DB_VERSION ), 'The upgrade from schema 5 adds idx_event and records version 6.' );
+		$after = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tests[] = $this->assert( 'log.rows_kept_by_upgrade', $after === $total && 0 === $repo->verify_chain(), 'Existing rows are untouched and the chain still verifies after the upgrade.' );
+		$plan = $wpdb->get_row( "EXPLAIN SELECT * FROM {$table} WHERE event = 'confirmed' ORDER BY id DESC LIMIT 50", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tests[] = $this->assert( 'log.listing_uses_index', 'idx_event' === ( $plan['key'] ?? '' ), 'The Requests listing query uses idx_event (key: ' . ( $plan['key'] ?? 'none' ) . ').' );
+		false === $saved ? delete_option( $migr::OPTION_DB_VERSION ) : update_option( $migr::OPTION_DB_VERSION, $saved );
+
+		// The rows written here are evidence in a disposable site; they are removed again.
+		$wpdb->query( "DELETE FROM {$table} WHERE request_uid IN ('" . implode( "','", array_map( 'esc_sql', $uids ) ) . "')" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return $tests;
 	}
 
