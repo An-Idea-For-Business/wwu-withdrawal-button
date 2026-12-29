@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * WooCommerce adapter.
  */
-final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
+final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware, OrderEmailLookup {
 
 	/**
 	 * Per-request cache of loaded orders.
@@ -445,5 +445,29 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
 		 * @param \WC_Order $order The order.
 		 */
 		return (bool) apply_filters( 'webwakeupwdb_order_has_vat_number', $found, $order );
+	}
+
+	/**
+	 * Order IDs placed with a billing email, newest first.
+	 *
+	 * @param string $email Billing email.
+	 * @param int    $limit Maximum number of IDs.
+	 * @return string[]
+	 */
+	public function find_order_refs_by_email( string $email, int $limit ): array {
+		if ( ! $this->is_active() || ! is_email( $email ) ) {
+			return array();
+		}
+		$ids = wc_get_orders(
+			array(
+				'billing_email' => $email,
+				'limit'         => max( 1, $limit ),
+				'orderby'       => 'date',
+				'order'         => 'DESC',
+				'return'        => 'ids',
+				'type'          => 'shop_order',
+			)
+		);
+		return array_map( 'strval', (array) $ids );
 	}
 }

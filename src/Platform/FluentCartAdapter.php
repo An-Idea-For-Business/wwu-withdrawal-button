@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * FluentCart adapter.
  */
-final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
+final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, OrderEmailLookup {
 
 	/**
 	 * Per-request order cache.
@@ -782,5 +782,30 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 		} catch ( \Throwable $e ) {
 			return null;
 		}
+	}
+
+	/**
+	 * Order IDs of the customer with an email, newest first.
+	 *
+	 * @param string $email Customer email.
+	 * @param int    $limit Maximum number of IDs.
+	 * @return string[]
+	 */
+	public function find_order_refs_by_email( string $email, int $limit ): array {
+		$customer_model = '\\FluentCart\\App\\Models\\Customer';
+		$order_model    = '\\FluentCart\\App\\Models\\Order';
+		if ( ! $this->is_active() || ! is_email( $email ) || ! class_exists( $customer_model ) || ! class_exists( $order_model ) ) {
+			return array();
+		}
+		try {
+			$customer = $customer_model::query()->where( 'email', $email )->first();
+			if ( ! $customer || ! isset( $customer->id ) ) {
+				return array();
+			}
+			$ids = $order_model::query()->where( 'customer_id', $customer->id )->orderBy( 'created_at', 'desc' )->limit( max( 1, $limit ) )->pluck( 'id' );
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		return array_map( 'strval', self::unwrap_collection( $ids ) );
 	}
 }

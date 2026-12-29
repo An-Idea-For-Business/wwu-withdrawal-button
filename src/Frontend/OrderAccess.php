@@ -19,6 +19,7 @@ namespace WebWakeUpWdb\WithdrawalButton\Frontend;
 use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Platform\NormalizedOrder;
 use WebWakeUpWdb\WithdrawalButton\Platform\OrderDataSource;
+use WebWakeUpWdb\WithdrawalButton\Platform\OrderEmailLookup;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -124,9 +125,15 @@ final class OrderAccess {
 	}
 
 	/**
-	 * Guest lookup: orders whose internal ID is the typed value and whose own email matches.
+	 * Guest lookup: find the order a guest means from what they typed.
 	 *
-	 * @param string $typed    Order ID typed by the guest.
+	 * The typed value is compared with the number the platform prints on the order, among
+	 * the orders placed with the typed email (so any sequential-number plugin works without
+	 * knowing its meta), then with the internal ID. The email must always match the order's
+	 * own email. The scan is bounded and the caller applies the same generic error and rate
+	 * limit as any other failure, so nothing can be enumerated.
+	 *
+	 * @param string $typed    Order number or ID typed by the guest.
 	 * @param string $email    Email typed by the guest.
 	 * @param string $platform Optional adapter key.
 	 * @return array{0:OrderDataSource,1:NormalizedOrder}[] Matching orders (usually one).
@@ -136,16 +143,44 @@ final class OrderAccess {
 		if ( '' === $typed || ! is_email( $email ) ) {
 			return array();
 		}
-		$hits = array();
+
+		$by_number = array();
+		$by_id     = array();
 		foreach ( Services::instance()->platforms->active() as $adapter ) {
 			if ( '' !== $platform && $adapter->key() !== $platform ) {
 				continue;
 			}
-			$order = $adapter->get_order( $typed );
-			if ( $order && 0 === strcasecmp( $order->email, $email ) ) {
-				$hits[] = array( $adapter, $order );
+			$refs = array();
+			if ( $adapter instanceof OrderEmailLookup ) {
+				$refs = array_map( 'strval', $adapter->find_order_refs_by_email( $email, self::LOOKUP_LIMIT ) );
+			}
+			/**
+			 * Orders of an email address to compare the typed order number with.
+			 *
+			 * Return the internal order references the guest could mean for this platform, for
+			 * example when an order-number plugin keeps the number outside the order. Every
+			 * reference is still checked: the order's own email must equal the typed email.
+			 * Keep the list short (the default is at most 50 per platform).
+			 *
+			 * @param string[] $refs     Internal order references (newest first).
+			 * @param string   $email    Email typed by the guest.
+			 * @param string   $typed    Order number typed by the guest.
+			 * @param string   $platform Adapter key.
+			 */
+			$refs = (array) apply_filters( 'webwakeupwdb_lookup_order_refs', $refs, $email, $typed, $adapter->key() );
+			foreach ( array_slice( array_unique( array_map( 'strval', $refs ) ), 0, self::LOOKUP_LIMIT ) as $ref ) {
+				$order = $adapter->get_order( $ref );
+				if ( $order && 0 === strcasecmp( $order->email, $email ) && 0 === strcasecmp( ltrim( (string) $order->number, '#' ), $typed ) ) {
+					$by_number[] = array( $adapter, $order );
+				}
+			}
+			if ( ctype_digit( $typed ) ) {
+				$order = $adapter->get_order( $typed );
+				if ( $order && 0 === strcasecmp( $order->email, $email ) ) {
+					$by_id[] = array( $adapter, $order );
+				}
 			}
 		}
-		return $hits;
+		return ! empty( $by_number ) ? $by_number : $by_id;
 	}
 }

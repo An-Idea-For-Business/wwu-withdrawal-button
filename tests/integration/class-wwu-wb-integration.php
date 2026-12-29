@@ -1253,13 +1253,60 @@ final class WWU_WB_Integration {
 			$tests[] = $this->assert( 'identity.token_bound_to_platform', 'ok' === $r['state'] && 'edd' === $r['adapter']->key(), 'A token minted for EDD opens only the EDD order, even without a platform.' );
 
 			$matches = $oa::lookup( $id, $email );
-			$tests[] = $this->assert( 'identity.lookup_ambiguous', 3 === count( $matches ), 'The same ID and email on three platforms yields three matches (got ' . count( $matches ) . ').' );
+			$tests[] = $this->assert( 'identity.lookup_ambiguous', count( $matches ) >= 2, 'The same number and email on several platforms yields several matches, never a guess (got ' . count( $matches ) . ').' );
 			$resp = $this->call_lookup( array( 'order_ref' => $id, 'email' => $email ) );
 			$tests[] = $this->assert( 'identity.rest_ambiguous', 409 === $resp->get_status() && false !== strpos( wp_json_encode( $resp->get_data() ), 'ambiguous' ), 'The lookup route asks for the platform-specific link (HTTP 409, got ' . $resp->get_status() . ').' );
 			$resp = $this->call_lookup( array( 'order_ref' => $id, 'email' => $email, 'platform' => 'fluentcart' ) );
 			$data = $resp->get_data();
 			$data = isset( $data['data'] ) ? $data['data'] : $data;
 			$tests[] = $this->assert( 'identity.rest_lookup_platform', 200 === $resp->get_status() && 'fluentcart' === ( $data['platform'] ?? '' ) && ! empty( $data['access_token'] ), 'With the platform the lookup returns that platform and a token.' );
+
+			// WWU-25: the number the platform prints, among the orders of the typed email.
+			add_filter( 'woocommerce_order_number', $num = static function ( $n, $order ) {
+				return 'S-' . ( 1000 + (int) $order->get_id() );
+			}, 10, 2 );
+			$printed = 'S-' . ( 1000 + (int) $id );
+			$m       = $oa::lookup( $printed, $email );
+			$tests[] = $this->assert( 'number.sequential_plugin_number', 1 === count( $m ) && 'woocommerce' === $m[0][0]->key(), 'A number printed by a sequential-number plugin finds the order (got ' . count( $m ) . ').' );
+			$m       = $oa::lookup( '#' . strtolower( $printed ), $email );
+			$tests[] = $this->assert( 'number.hash_and_case_ignored', 1 === count( $m ), 'A leading # and letter case do not matter.' );
+			$tests[] = $this->assert( 'number.other_email_denied', array() === $oa::lookup( $printed, 'someone-else@example.com' ), 'The number of another customer\'s order never matches.' );
+			$fc_no   = (string) \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'fluentcart' )->get_order( $id )->number;
+			$m       = $oa::lookup( $fc_no, $email );
+			$tests[] = $this->assert( 'number.fluentcart_invoice_number', 1 === count( $m ) && 'fluentcart' === $m[0][0]->key(), 'A FluentCart invoice number finds the FluentCart order.' );
+			$a = $this->call_lookup( array( 'order_ref' => $printed, 'email' => 'someone-else@example.com' ) );
+			$b = $this->call_lookup( array( 'order_ref' => 'no-such-number', 'email' => $email ) );
+			$tests[] = $this->assert( 'number.same_generic_error', 403 === $a->get_status() && 403 === $b->get_status() && wp_json_encode( $a->get_data() ) === wp_json_encode( $b->get_data() ), 'A wrong email and an unknown number give the same error.' );
+			$ok = $this->call_lookup( array( 'order_ref' => $printed, 'email' => $email ) );
+			$d  = $ok->get_data();
+			$d  = isset( $d['data'] ) ? $d['data'] : $d;
+			$tests[] = $this->assert( 'number.rest_returns_internal_ref', 200 === $ok->get_status() && $id === (string) ( $d['order_ref'] ?? '' ) && 'woocommerce' === ( $d['platform'] ?? '' ), 'The lookup answers with the internal reference and platform behind the printed number.' );
+			$this->reset_rate_limit();
+			$last = 0;
+			for ( $i = 0; $i < 11; $i++ ) {
+				$req = new \WP_REST_Request( 'POST', '/' . WEBWAKEUPWDB_REST_NAMESPACE . '/withdrawal/lookup' );
+				$req->set_param( 'order_ref', 'x' . $i );
+				$req->set_param( 'email', $email );
+				$last = rest_do_request( $req )->get_status();
+			}
+			$tests[] = $this->assert( 'number.rate_limited', 429 === $last, 'The same rate limit applies to number lookups (got ' . $last . ').' );
+			$this->reset_rate_limit();
+			remove_filter( 'woocommerce_order_number', $num, 10 );
+
+			add_filter( 'webwakeupwdb_lookup_order_refs', $none = static function () {
+				return array();
+			}, 10, 4 );
+			$tests[] = $this->assert( 'number.id_fallback', 3 === count( $oa::lookup( $id, $email ) ), 'With no number match the internal ID still works.' );
+			remove_filter( 'webwakeupwdb_lookup_order_refs', $none, 10 );
+			add_filter( 'webwakeupwdb_lookup_order_refs', $flt = static function ( $refs, $e, $typed, $platform ) use ( $id ) {
+				return 'woocommerce' === $platform ? array( $id ) : array();
+			}, 10, 4 );
+			add_filter( 'woocommerce_order_number', $num2 = static function () {
+				return 'PLUGIN-ONLY';
+			} );
+			$tests[] = $this->assert( 'number.integration_filter', 1 === count( $oa::lookup( 'PLUGIN-ONLY', $email ) ), 'The webwakeupwdb_lookup_order_refs filter lets an integration supply the candidates.' );
+			remove_filter( 'woocommerce_order_number', $num2 );
+			remove_filter( 'webwakeupwdb_lookup_order_refs', $flt, 10 );
 		} finally {
 			$this->drop_same_id_orders( $trio );
 			$this->reset_rate_limit();
