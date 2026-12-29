@@ -466,10 +466,6 @@ msgstr "Biblioteca PDF no encontrada. El justificante por correo sigue funcionan
 msgid "Trusted timestamp — legal \"data certa\" (recommended)"
 msgstr "Sello de tiempo de confianza — \"fecha cierta\" legal (recomendado)"
 
-#: src/Admin/DashboardPage.php:200
-msgid "Enabled (%s). Each confirmed withdrawal is anchored to an independent, tamper-proof timestamp — the legally decisive proof of WHEN it was received."
-msgstr "Activado (%s). Cada desistimiento confirmado queda anclado a un sello de tiempo independiente e inalterable: la prueba legalmente decisiva de CUÁNDO se recibió."
-
 #: src/Admin/DashboardPage.php:203
 msgid "OFF — please turn this on. The log is already tamper-evident, but a trusted timestamp adds an independent \"data certa\": proof of the exact date and time a withdrawal was received, which is the fact the statutory 14-day deadline turns on. OpenTimestamps is free and sends only an anonymous one-way hash — never personal data."
 msgstr "DESACTIVADO — actívalo. El registro ya es a prueba de manipulaciones, pero un sello de tiempo de confianza añade una \"fecha cierta\" independiente: la prueba de la fecha y hora exactas en que se recibió un desistimiento, el hecho del que depende el plazo legal de 14 días. OpenTimestamps es gratuito y solo envía un hash unidireccional anónimo, nunca datos personales."
@@ -1413,10 +1409,6 @@ msgstr "Dónde recibir el aviso de las nuevas solicitudes de desistimiento. Sepa
 #: src/Admin/SettingsPage.php:615
 msgid "Evidence retention (years)"
 msgstr "Conservación de pruebas (años)"
-
-#: src/Admin/SettingsPage.php:617
-msgid "How long to keep the immutable log (default 10 — the contract limitation period)."
-msgstr "Durante cuánto tiempo conservar el registro inalterable (por defecto 10 — el plazo de prescripción contractual)."
 
 #: src/Admin/SettingsPage.php:629
 msgid "Trusted timestamp"
@@ -2761,3 +2753,17 @@ msgstr "una exclusión establecida por el vendedor (%s)"
 #: src/Admin/SettingsPage.php:493
 msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
 msgstr "El derecho de desistimiento no se aplica a este pedido: cada artículo está sujeto a una excepción legal al derecho de 14 días (Contenido digital de acceso inmediato — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), que aceptaste expresamente al finalizar la compra."
+
+#: src/Admin/DashboardPage.php:200
+msgid "Enabled (%s). Each confirmed withdrawal is submitted for an independent timestamp. A proof can stay pending for hours (OpenTimestamps waits for a Bitcoin block); the plugin stores what the provider returns but does not verify it itself."
+msgstr "Activo (%s). Cada desistimiento confirmado se envía para obtener una marca de tiempo independiente. Una prueba puede quedar pendiente durante horas (OpenTimestamps espera un bloque de Bitcoin); el plugin guarda lo que devuelve el proveedor, pero no lo verifica por sí mismo."
+
+#: src/Admin/SettingsPage.php:633
+msgid "After this many years (default 10, the contract limitation period) the plugin erases the full IP address and the customer email column of each log entry, the IP stored with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders, and the stored PDF receipts. The withdrawal statement inside each log entry (name, email, reason) is part of the tamper-evident chain and is kept so the chain stays verifiable."
+msgstr "Pasado este número de años (por defecto 10, el plazo de prescripción del contrato) el plugin borra la dirección IP completa y la columna de correo del cliente de cada entrada del registro, la IP guardada con los consentimientos de los pedidos de WooCommerce, Easy Digital Downloads y FluentCart, y los recibos PDF almacenados. La declaración de desistimiento dentro de cada entrada (nombre, correo, motivo) forma parte de la cadena a prueba de manipulaciones y se conserva para que la cadena siga siendo verificable."
+
+#: templates/button/withdrawal-button.php
+msgid "About %d day left to withdraw"
+msgid_plural "About %d days left to withdraw"
+msgstr[0] "Quedan unos %d día para desistir"
+msgstr[1] "Quedan unos %d días para desistir"
