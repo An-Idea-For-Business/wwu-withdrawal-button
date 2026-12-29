@@ -466,10 +466,6 @@ msgstr "PDF-biblioteket hittades inte. E-postkvittot fungerar fortfarande (det �
 msgid "Trusted timestamp — legal \"data certa\" (recommended)"
 msgstr "Betrodd tidsstämpel – juridiskt \"data certa\" (rekommenderas)"
 
-#: src/Admin/DashboardPage.php:200
-msgid "Enabled (%s). Each confirmed withdrawal is anchored to an independent, tamper-proof timestamp — the legally decisive proof of WHEN it was received."
-msgstr "Aktiverad (%s). Varje bekräftad ångerrätt förankras till en oberoende, manipulationssäker tidsstämpel – det juridiskt avgörande beviset på NÄR den togs emot."
-
 #: src/Admin/DashboardPage.php:203
 msgid "OFF — please turn this on. The log is already tamper-evident, but a trusted timestamp adds an independent \"data certa\": proof of the exact date and time a withdrawal was received, which is the fact the statutory 14-day deadline turns on. OpenTimestamps is free and sends only an anonymous one-way hash — never personal data."
 msgstr "AVSTÄNGD – aktivera denna funktion. Loggen är redan manipulationssäker, men en betrodd tidsstämpel lägger till ett oberoende \"data certa\": bevis på exakt datum och tid när en ångerrätt togs emot, vilket är avgörande för den lagstadgade 14-dagarsfristen. OpenTimestamps är gratis och skickar endast en anonym envägshash – aldrig personuppgifter."
@@ -1413,10 +1409,6 @@ msgstr "Var du ska meddelas om nya ångerbegäranden. Skilj flera adresser åt m
 #: src/Admin/SettingsPage.php:615
 msgid "Evidence retention (years)"
 msgstr "Bevisbevarandetid (år)"
-
-#: src/Admin/SettingsPage.php:617
-msgid "How long to keep the immutable log (default 10 — the contract limitation period)."
-msgstr "Hur länge den oföränderliga loggen ska sparas (standard 10 — den avtalsrättsliga preskriptionstiden)."
 
 #: src/Admin/SettingsPage.php:629
 msgid "Trusted timestamp"
@@ -2761,3 +2753,17 @@ msgstr "ett undantag som säljaren har bestämt (%s)"
 #: src/Admin/SettingsPage.php:493
 msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
 msgstr "Ångerrätten gäller inte för denna beställning: varje artikel omfattas av ett lagstadgat undantag från 14-dagarsrätten (Digitalt innehåll med omedelbar åtkomst — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), som du uttryckligen godkände i kassan."
+
+#: src/Admin/DashboardPage.php:200
+msgid "Enabled (%s). Each confirmed withdrawal is submitted for an independent timestamp. A proof can stay pending for hours (OpenTimestamps waits for a Bitcoin block); the plugin stores what the provider returns but does not verify it itself."
+msgstr "Aktiv (%s). Varje bekräftad ångerrätt skickas in för en oberoende tidsstämpel. Ett bevis kan vara under behandling i timmar (OpenTimestamps väntar på ett Bitcoin-block); tillägget sparar det leverantören returnerar men verifierar det inte själv."
+
+#: src/Admin/SettingsPage.php:633
+msgid "After this many years (default 10, the contract limitation period) the plugin erases the full IP address and the customer email column of each log entry, the IP stored with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders, and the stored PDF receipts. The withdrawal statement inside each log entry (name, email, reason) is part of the tamper-evident chain and is kept so the chain stays verifiable."
+msgstr "Efter så här många år (standard 10, avtalets preskriptionstid) raderar tillägget den fullständiga IP-adressen och kundens e-postkolumn i varje loggpost, IP-adressen som sparats med samtycken på ordrar i WooCommerce, Easy Digital Downloads och FluentCart samt de sparade PDF-kvittona. Ångerrättsförklaringen i varje loggpost (namn, e-post, skäl) ingår i den manipuleringsskyddade kedjan och sparas så att kedjan förblir verifierbar."
+
+#: templates/button/withdrawal-button.php
+msgid "About %d day left to withdraw"
+msgid_plural "About %d days left to withdraw"
+msgstr[0] "Ungefär %d dag kvar att ångra sig"
+msgstr[1] "Ungefär %d dagar kvar att ångra sig"

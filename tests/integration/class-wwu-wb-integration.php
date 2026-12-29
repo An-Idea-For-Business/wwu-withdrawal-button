@@ -38,6 +38,7 @@ final class WWU_WB_Integration {
 		'service_performed'    => 'suite_service_performed',
 		'service_checkout'     => 'suite_service_checkout',
 		'review_fixes'         => 'suite_review_fixes',
+		'platforms_retention'  => 'suite_platforms_retention',
 	);
 
 	/**
@@ -795,8 +796,14 @@ final class WWU_WB_Integration {
 			if ( ! empty( $restore_ids ) ) {
 				$wpdb->query( "UPDATE {$wpdb->posts} SET post_status = 'draft' WHERE ID IN (" . implode( ',', $restore_ids ) . ')' );
 			}
+			// FluentCart's product types are not inspected, so its presence makes the profile 'mixed' by design.
+			$fc_present = null !== \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'fluentcart' );
+			$cleanup_products = array();
 			try {
-				$cleanup_products = array();
+				if ( $fc_present ) {
+					$tests[] = $this->skip( 'store_profile.catalogue_cases', 'FluentCart is active: the store profile is mixed by design.' );
+					throw new \RuntimeException( 'skip-profile' );
+				}
 				$make             = static function ( \WC_Product $p, string $name, bool $virtual, bool $downloadable, string $status = 'publish' ) use ( &$cleanup_products ): \WC_Product {
 					$p->set_name( $name );
 					$p->set_virtual( $virtual );
@@ -870,6 +877,10 @@ final class WWU_WB_Integration {
 				$order_goods    = $this->fake_order( 'IT', 'completed', false, array( array( 'product_id' => 2, 'virtual' => false ) ) );
 				$order_both     = $this->fake_order( 'IT', 'completed', false, array( array( 'product_id' => 1, 'virtual' => true ), array( 'product_id' => 2, 'virtual' => false ) ) );
 				$tests[] = $this->assert( 'store_profile.regime_for_order', 'services' === $sp::regime_for_order( $order_services ) && 'goods' === $sp::regime_for_order( $order_goods ) && 'mixed' === $sp::regime_for_order( $order_both ), 'The regime of an order follows its own lines, whatever the store sells.' );
+			} catch ( \RuntimeException $skip ) {
+				if ( 'skip-profile' !== $skip->getMessage() ) {
+					throw $skip;
+				}
 			} finally {
 				foreach ( array_reverse( $cleanup_products ) as $p ) {
 					$p->delete( true );
@@ -1032,6 +1043,105 @@ final class WWU_WB_Integration {
 			}
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		}
+		return $tests;
+	}
+
+	/**
+	 * Suite: capability default, FluentCart status mapping, retention scope, timestamp state,
+	 * scheduled-event cleanup (WWU-10, 24, 31, 32, 39).
+	 *
+	 * @return array
+	 */
+	private function suite_platforms_retention(): array {
+		$tests = array();
+		$ns    = '\\WebWakeUpWdb\\WithdrawalButton\\';
+		$auth  = $ns . 'REST\\Authentication';
+		$fc    = $ns . 'Platform\\FluentCartAdapter';
+
+		// WWU-10: the default capability follows the store platform; the filter still wins.
+		$woo = class_exists( 'WooCommerce' ) || function_exists( 'WC' );
+		$tests[] = $this->assert( 'capability.default', $auth::capability() === ( $woo ? 'manage_woocommerce' : 'manage_options' ), 'Default admin capability is ' . ( $woo ? 'manage_woocommerce' : 'manage_options' ) . ' for this site.' );
+		add_filter( 'webwakeupwdb_admin_capability', $f = static function () {
+			return 'edit_pages';
+		} );
+		$tests[] = $this->assert( 'capability.filter_wins', 'edit_pages' === $auth::capability(), 'The webwakeupwdb_admin_capability filter still overrides the default.' );
+		remove_filter( 'webwakeupwdb_admin_capability', $f );
+
+		// WWU-24: FluentCart statuses are normalised.
+		$matrix = array(
+			array( 'processing', 'paid', 'processing' ),
+			array( 'completed', 'paid', 'completed' ),
+			array( 'on-hold', 'paid', 'paid' ),
+			array( 'on-hold', 'pending', 'on-hold' ),
+			array( 'canceled', 'paid', 'canceled' ),
+			array( 'cancelled', 'pending', 'canceled' ),
+			array( 'failed', 'failed', 'canceled' ),
+			array( 'processing', 'refunded', 'refunded' ),
+			array( 'completed', 'partially_refunded', 'completed' ),
+			array( 'on-hold', 'failed', 'failed' ),
+		);
+		$bad = array();
+		foreach ( $matrix as $row ) {
+			if ( $fc::eligible_status( $row[0], $row[1] ) !== $row[2] ) {
+				$bad[] = $row[0] . '/' . $row[1] . '=>' . $fc::eligible_status( $row[0], $row[1] );
+			}
+		}
+		$tests[] = $this->assert( 'fluentcart.status_matrix', empty( $bad ), 'FluentCart status matrix: ' . implode( ', ', $bad ) );
+
+		// WWU-32: only a Bitcoin attestation counts as confirmed.
+		$ots  = $ns . 'Timestamp\\OpenTimestampsProvider';
+		$tag  = "\x05\x88\x96\x0d\x73\xd7\x19\x01";
+		$good = "\x00junk" . $tag . "\x03" . "\xc0\xc4\x2b"; // payload len 3, height varint 0xc0 0xc4 0x2b.
+		$tests[] = $this->assert( 'timestamps.bitcoin_height', 713280 === $ots::bitcoin_height( $good ), 'A Bitcoin attestation yields a block height.' );
+		$tests[] = $this->assert( 'timestamps.pending_has_no_height', null === $ots::bitcoin_height( "\x00pending calendar reply, no attestation" ), 'A reply without a Bitcoin attestation stays pending.' );
+		$tests[] = $this->assert( 'timestamps.truncated_rejected', null === $ots::bitcoin_height( $tag . "\x09\x01" ), 'A truncated attestation is not accepted.' );
+
+		// WWU-39: scheduled events with arguments are cleared on deactivation.
+		$install = $ns . 'Core\\Install';
+		wp_schedule_single_event( time() + 3600, 'webwakeupwdb_deliver_webhook', array( 'uid-a', 1 ) );
+		wp_schedule_single_event( time() + 3601, 'webwakeupwdb_deliver_webhook', array( 'uid-b', 3 ) );
+		wp_schedule_single_event( time() + 3602, 'webwakeupwdb_complete_network_activation', array( array( 5, 6 ) ) );
+		$install::deactivate( false );
+		$tests[] = $this->assert(
+			'cron.args_cleared',
+			false === wp_next_scheduled( 'webwakeupwdb_deliver_webhook', array( 'uid-a', 1 ) ) && false === wp_next_scheduled( 'webwakeupwdb_deliver_webhook', array( 'uid-b', 3 ) ) && false === wp_next_scheduled( 'webwakeupwdb_complete_network_activation', array( array( 5, 6 ) ) ),
+			'Events scheduled with arguments are removed on deactivation.'
+		);
+
+		// WWU-31: the retention sweep erases IPs on FluentCart consent records and old receipts.
+		$saved_main = get_option( 'webwakeupwdb_settings' );
+		$main       = (array) $saved_main;
+		$main['retention_years'] = 1;
+		update_option( 'webwakeupwdb_settings', $main );
+		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		$old = gmdate( 'c', time() - ( 3 * YEAR_IN_SECONDS ) );
+		$new = gmdate( 'c', time() - DAY_IN_SECONDS );
+		update_option( 'webwakeupwdb_fc_990001', array( 'consent' => array( array( 'reason_id' => '59_a', 'ip' => '203.0.113.9', 'consented_at' => $old ) ) ), false );
+		update_option( 'webwakeupwdb_fc_990002', array( 'consent' => array( array( 'reason_id' => '59_a', 'ip' => '203.0.113.10', 'consented_at' => $new ) ) ), false );
+		$up   = wp_upload_dir( null, false );
+		$dir  = trailingslashit( $up['basedir'] ) . 'webwakeupwdb/receipts';
+		wp_mkdir_p( $dir );
+		$oldf = $dir . '/wwu-test-old.pdf';
+		$newf = $dir . '/wwu-test-new.pdf';
+		file_put_contents( $oldf, '%PDF-1.4 old' ); // phpcs:ignore WordPress.WP_Filesystem
+		file_put_contents( $newf, '%PDF-1.4 new' ); // phpcs:ignore WordPress.WP_Filesystem
+		touch( $oldf, time() - ( 3 * YEAR_IN_SECONDS ) );
+		( new \WebWakeUpWdb\WithdrawalButton\Core\ConsentRetention() )->purge();
+		$o1 = get_option( 'webwakeupwdb_fc_990001' );
+		$o2 = get_option( 'webwakeupwdb_fc_990002' );
+		$fc_on   = null !== \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'fluentcart' );
+		if ( ! $fc_on ) {
+			$tests[] = $this->skip( 'retention.fluentcart', 'FluentCart is not active on this site.' );
+		}
+		$fc_on && $tests[] = $this->assert( 'retention.fluentcart_old_ip_erased', '' === (string) ( $o1['consent'][0]['ip'] ?? 'x' ), 'An old FluentCart consent record loses its IP.' );
+		$fc_on && $tests[] = $this->assert( 'retention.fluentcart_recent_ip_kept', '203.0.113.10' === ( $o2['consent'][0]['ip'] ?? '' ), 'A recent FluentCart consent record keeps its IP.' );
+		$tests[] = $this->assert( 'retention.old_receipt_deleted', ! file_exists( $oldf ) && file_exists( $newf ), 'Only the receipt past the horizon is deleted.' );
+		delete_option( 'webwakeupwdb_fc_990001' );
+		delete_option( 'webwakeupwdb_fc_990002' );
+		wp_delete_file( $newf );
+		false === $saved_main ? delete_option( 'webwakeupwdb_settings' ) : update_option( 'webwakeupwdb_settings', $saved_main );
+		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+
 		return $tests;
 	}
 

@@ -422,9 +422,34 @@ final class Install {
 	 * @return void
 	 */
 	public static function deactivate( bool $network_wide ): void {
-		wp_clear_scheduled_hook( self::CRON_COMPLETE_NETWORK );
-		ConsentRetention::unschedule();
-		\WebWakeUpWdb\WithdrawalButton\Timestamp\TimestampService::clear_cron();
+		if ( $network_wide && is_multisite() ) {
+			// Scheduled events live in each site's own options: clear them on every site.
+			$site_ids = get_sites(
+				array(
+					'fields' => 'ids',
+					'number' => 0,
+				)
+			);
+			foreach ( $site_ids as $site_id ) {
+				switch_to_blog( (int) $site_id );
+				self::clear_site_schedules();
+				restore_current_blog();
+			}
+		} else {
+			self::clear_site_schedules();
+		}
 		flush_rewrite_rules( false );
+	}
+
+	/**
+	 * Clear this site's scheduled events, whatever their arguments (network provisioning
+	 * batches and webhook retries carry arguments).
+	 *
+	 * @return void
+	 */
+	private static function clear_site_schedules(): void {
+		foreach ( array( self::CRON_COMPLETE_NETWORK, ConsentRetention::CRON_HOOK, \WebWakeUpWdb\WithdrawalButton\Timestamp\TimestampService::CRON_UPGRADE, \WebWakeUpWdb\WithdrawalButton\Api\Webhook::DELIVER_HOOK ) as $hook ) {
+			wp_unschedule_hook( $hook );
+		}
 	}
 }

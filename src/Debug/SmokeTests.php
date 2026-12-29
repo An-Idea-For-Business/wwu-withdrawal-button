@@ -449,12 +449,58 @@ final class SmokeTests {
 		$calc  = new \WebWakeUpWdb\WithdrawalButton\Domain\WindowCalculator();
 
 		$recent = $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( false ) ), new \DateTimeImmutable( '-2 days' ) );
-		$old    = $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( false ) ), new \DateTimeImmutable( '-30 days' ) );
+		$old    = $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( true ) ), new \DateTimeImmutable( '-30 days' ) );
+		$old_g  = $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( false ) ), new \DateTimeImmutable( '-30 days' ) );
 
 		$tests[] = $this->assert( 'window.recent_within', $calc->is_within_window( $recent ), 'Order 2 days old is within the 14-day window.' );
-		$tests[] = $this->assert( 'window.old_outside', ! $calc->is_within_window( $old ), 'Order 30 days old is outside the window.' );
+		$tests[] = $this->assert( 'window.old_outside', ! $calc->is_within_window( $old ), 'A digital order 30 days old (start = the order) is outside the window.' );
 		$days = $calc->days_remaining( $recent );
-		$tests[] = $this->assert( 'window.days_remaining', is_int( $days ) && $days >= 11 && $days <= 12, 'Days remaining ≈ 12 (got ' . var_export( $days, true ) . ').' );
+		$tests[] = $this->assert( 'window.days_remaining', is_int( $days ) && $days >= 11 && $days <= 14, 'Days remaining ≈ 12, up to 14 when the last day falls on a weekend (got ' . var_export( $days, true ) . ').' );
+
+		// Goods without a delivery date: the start is an estimate, never reported as late.
+		$calc->deadline( $old_g );
+		$tests[] = $this->assert( 'window.goods_estimate_not_late', $calc->is_within_window( $old_g ) && $calc->last_is_estimate(), 'Goods with no delivery evidence: not flagged late, and the deadline is marked as an estimate.' );
+		$calc->deadline( $old );
+		$tests[] = $this->assert( 'window.digital_not_estimate', ! $calc->last_is_estimate(), 'A digital order is never an estimate.' );
+		// A real delivery date (filter) makes the deadline firm and the late flag real again.
+		$f_deliv = static function () {
+			return new \DateTimeImmutable( '-3 days' );
+		};
+		add_filter( 'webwakeupwdb_delivery_date', $f_deliv );
+		$within_after_delivery = $calc->is_within_window( $old_g );
+		$estimate_flag         = $calc->last_is_estimate();
+		remove_filter( 'webwakeupwdb_delivery_date', $f_deliv );
+		$tests[] = $this->assert( 'window.delivery_date_filter', $within_after_delivery && ! $estimate_flag, 'With a delivery date 3 days ago the goods order is within the window and is not an estimate.' );
+		$f_deliv_old = static function () {
+			return new \DateTimeImmutable( '-40 days' );
+		};
+		add_filter( 'webwakeupwdb_delivery_date', $f_deliv_old );
+		$late_after_delivery = ! $calc->is_within_window( $old_g );
+		remove_filter( 'webwakeupwdb_delivery_date', $f_deliv_old );
+		$tests[] = $this->assert( 'window.delivery_date_late', $late_after_delivery, 'With a delivery date 40 days ago the same order is late.' );
+
+		// Calendar rules (Reg. 1182/71 art. 3): the day of the event is not counted, the period ends with the
+		// last hour of the last day, and a Saturday, Sunday or public holiday end moves to the next working day.
+		$tz     = wp_timezone();
+		$f_days = static function () {
+			return 14;
+		};
+		add_filter( 'webwakeupwdb_withdrawal_window_days', $f_days );
+		$at     = function ( string $date ) use ( $calc, $tz ) {
+			$d = $calc->deadline( $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( true ) ), new \DateTimeImmutable( $date . ' 15:30:00', $tz ) ) );
+			return $d ? $d->setTimezone( $tz )->format( 'Y-m-d H:i:s' ) : '';
+		};
+		$tests[] = $this->assert( 'window.ends_end_of_day', '2026-03-17 23:59:59' === $at( '2026-03-03' ), 'Ordered Tue 3 March 15:30: the period ends Tue 17 March at 23:59:59 (got ' . $at( '2026-03-03' ) . ').' );
+		$tests[] = $this->assert( 'window.saturday_moves_to_monday', '2026-03-23 23:59:59' === $at( '2026-03-07' ), 'Last day on a Saturday moves to Monday 23 March (got ' . $at( '2026-03-07' ) . ').' );
+		$tests[] = $this->assert( 'window.sunday_moves_to_monday', '2026-03-23 23:59:59' === $at( '2026-03-08' ), 'Last day on a Sunday moves to Monday 23 March (got ' . $at( '2026-03-08' ) . ').' );
+		$f_hol = static function ( $holiday, $day ) {
+			return $holiday || '2026-03-16' === $day->format( 'Y-m-d' ) || '2026-03-17' === $day->format( 'Y-m-d' );
+		};
+		add_filter( 'webwakeupwdb_is_public_holiday', $f_hol, 10, 2 );
+		$tests[] = $this->assert( 'window.holiday_moves_forward', '2026-03-18 23:59:59' === $at( '2026-03-02' ), 'Last day on a public holiday followed by another moves to the next working day (got ' . $at( '2026-03-02' ) . ').' );
+		remove_filter( 'webwakeupwdb_is_public_holiday', $f_hol, 10 );
+		$tests[] = $this->assert( 'window.across_dst', '2026-03-30 23:59:59' === $at( '2026-03-14' ), 'A period across the March clock change ends at the same local end of day (got ' . $at( '2026-03-14' ) . ').' );
+		remove_filter( 'webwakeupwdb_withdrawal_window_days', $f_days );
 
 		// --- Type-aware window start (1.2.9): digital = order date, physical = delivery (completed). ---
 		// Distinct paid vs completed dates so each branch is observable.
@@ -473,10 +519,12 @@ final class SmokeTests {
 		$phys_open = $mk( array( $this->fake_item( false ) ), null, 'processing' );
 		$no_items  = $mk( array(), $d_completed );
 
-		$tests[] = $this->assert( 'window.digital_uses_order_date', $digital->window_start() == $d_paid, 'All-digital order starts the clock at the order date (paid), not the later completed date.' );
+		$tests[] = $this->assert( 'window.digital_uses_order_date', $digital->window_start() == $d_paid, 'All-digital order starts the clock at the order date, not the later completed date.' );
 		$tests[] = $this->assert( 'window.physical_uses_completed', $physical->window_start() == $d_completed, 'Physical order starts at the completed (delivery proxy) date — unchanged behaviour.' );
 		$tests[] = $this->assert( 'window.mixed_treated_physical', $mixed->window_start() == $d_completed, 'Mixed cart (digital + physical) is treated as physical (completed date).' );
 		$tests[] = $this->assert( 'window.physical_uncompleted_fallback', $phys_open->window_start() == $d_paid, 'Physical order not yet completed falls back to the order date (countdown preserved).' );
+		$physical_dl = $mk( array( array_merge( $this->fake_item( false ), array( 'downloadable' => true ) ) ), $d_completed );
+		$tests[] = $this->assert( 'window.downloadable_physical_is_goods', $physical_dl->window_start() == $d_completed, 'A physical product that also offers a download is goods: it starts at delivery, not at the order.' );
 		$tests[] = $this->assert( 'window.empty_items_physical_fallback', $no_items->window_start() == $d_completed, 'Unknown/empty items are treated as physical (completed → paid → created).' );
 
 		return $tests;

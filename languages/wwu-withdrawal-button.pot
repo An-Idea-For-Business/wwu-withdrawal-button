@@ -461,10 +461,6 @@ msgstr ""
 msgid "Trusted timestamp — legal \"data certa\" (recommended)"
 msgstr ""
 
-#: src/Admin/DashboardPage.php:200
-msgid "Enabled (%s). Each confirmed withdrawal is anchored to an independent, tamper-proof timestamp — the legally decisive proof of WHEN it was received."
-msgstr ""
-
 #: src/Admin/DashboardPage.php:203
 msgid "OFF — please turn this on. The log is already tamper-evident, but a trusted timestamp adds an independent \"data certa\": proof of the exact date and time a withdrawal was received, which is the fact the statutory 14-day deadline turns on. OpenTimestamps is free and sends only an anonymous one-way hash — never personal data."
 msgstr ""
@@ -1407,10 +1403,6 @@ msgstr ""
 
 #: src/Admin/SettingsPage.php:615
 msgid "Evidence retention (years)"
-msgstr ""
-
-#: src/Admin/SettingsPage.php:617
-msgid "How long to keep the immutable log (default 10 — the contract limitation period)."
 msgstr ""
 
 #: src/Admin/SettingsPage.php:629
@@ -2749,3 +2741,17 @@ msgstr ""
 #: src/Admin/SettingsPage.php:493
 msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
 msgstr ""
+
+#: src/Admin/DashboardPage.php:200
+msgid "Enabled (%s). Each confirmed withdrawal is submitted for an independent timestamp. A proof can stay pending for hours (OpenTimestamps waits for a Bitcoin block); the plugin stores what the provider returns but does not verify it itself."
+msgstr ""
+
+#: src/Admin/SettingsPage.php:633
+msgid "After this many years (default 10, the contract limitation period) the plugin erases the full IP address and the customer email column of each log entry, the IP stored with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders, and the stored PDF receipts. The withdrawal statement inside each log entry (name, email, reason) is part of the tamper-evident chain and is kept so the chain stays verifiable."
+msgstr ""
+
+#: templates/button/withdrawal-button.php
+msgid "About %d day left to withdraw"
+msgid_plural "About %d days left to withdraw"
+msgstr[0] ""
+msgstr[1] ""

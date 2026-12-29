@@ -75,6 +75,27 @@ final class TimestampService {
 	}
 
 	/**
+	 * The provider that created a stored proof.
+	 *
+	 * @param string            $key        Provider key stored with the proof.
+	 * @param TimestampProvider $configured Currently configured provider.
+	 * @return TimestampProvider|null Null when the key is unknown.
+	 */
+	private function provider_for( string $key, TimestampProvider $configured ): ?TimestampProvider {
+		if ( $configured->key() === $key ) {
+			return $configured;
+		}
+		$config = (array) get_option( 'webwakeupwdb_timestamp', array() );
+		if ( 'opentimestamps' === $key ) {
+			return new OpenTimestampsProvider();
+		}
+		if ( 'rfc3161' === $key ) {
+			return new Rfc3161Provider( (array) ( $config['rfc3161'] ?? array() ) );
+		}
+		return null;
+	}
+
+	/**
 	 * Stamp the row_hash of a newly-written 'confirmed' log row.
 	 *
 	 * @param int    $log_id Log row id.
@@ -161,7 +182,13 @@ final class TimestampService {
 		}
 		$repo = new TimestampRepository();
 		foreach ( $repo->pending( 20 ) as $stamp ) {
-			$result = $provider->upgrade( $stamp );
+			// Each proof is upgraded with the provider that created it, not with whichever
+			// provider is configured now (the merchant may have switched since).
+			$owner = $this->provider_for( (string) ( $stamp['provider'] ?? '' ), $provider );
+			if ( null === $owner ) {
+				continue;
+			}
+			$result = $owner->upgrade( $stamp );
 			if ( null !== $result ) {
 				$repo->mark_confirmed( (int) $stamp['id'], (string) $result['proof_blob'], $result['bitcoin_block'] );
 				Debug::info( 'timestamp', 'confirmed', array( 'id' => (int) $stamp['id'] ) );
@@ -205,7 +232,8 @@ final class TimestampService {
 	}
 
 	/**
-	 * Count confirmed log rows that still have no timestamp proof (un-anchored).
+	 * Count confirmed log rows that have no CONFIRMED timestamp proof yet (never stamped,
+	 * or stamped but still pending).
 	 *
 	 * Surfaced in admin so the merchant can see whether any evidence lacks an
 	 * external anchor. Returns 0 when the provider is 'none' (anchoring off by intent).
@@ -218,10 +246,29 @@ final class TimestampService {
 		}
 		global $wpdb;
 		$table = LogTable::name();
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table name is constant-derived; values bound.
+		$ts    = \WebWakeUpWdb\WithdrawalButton\Storage\Database\TimestampTable::name();
+		// A row counts as anchored only when it has a CONFIRMED proof: a proof that is still
+		// pending (or failed to complete) is not an anchor yet.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table names are constant-derived; values bound.
 		return (int) $wpdb->get_var(
-			$wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE event = %s AND ots_proof_id IS NULL", 'confirmed' )
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$table} l WHERE l.event = %s AND NOT EXISTS ( SELECT 1 FROM {$ts} t WHERE t.log_id = l.id AND t.status = %s )",
+				'confirmed',
+				'confirmed'
+			)
 		);
+	}
+
+	/**
+	 * Count stored proofs that are submitted but not yet confirmed.
+	 *
+	 * @return int
+	 */
+	public function count_pending(): int {
+		global $wpdb;
+		$ts = \WebWakeUpWdb\WithdrawalButton\Storage\Database\TimestampTable::name();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table name is constant-derived; value bound.
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$ts} WHERE status = %s", 'pending' ) );
 	}
 
 	/**

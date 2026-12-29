@@ -125,6 +125,12 @@ final class Shortcodes {
 		}
 		list( $adapter, $order ) = $ctx;
 
+		// FluentCart handling switched off (or deferred to FluentCart's own add-on): no new
+		// withdrawal is started from our public form either.
+		if ( 'fluentcart' === $order->platform && ! \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::should_render() ) {
+			return '<p class="webwakeupwdb-notice">' . esc_html__( 'The right of withdrawal is not available for this order.', 'wwu-withdrawal-button' ) . '</p>';
+		}
+
 		// Close the direct-shortcode path: a renewal order (or any order the
 		// applicability engine excludes) must not render the two-step form even when
 		// reached via [webwakeupwdb_form order_id=…]. The button surfaces already gate on

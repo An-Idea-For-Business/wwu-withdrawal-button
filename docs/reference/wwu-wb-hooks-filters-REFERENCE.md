@@ -30,7 +30,7 @@ Every `apply_filters()` / `do_action()` listed below was verified by reading the
 | | |
 |---|---|
 | **Type** | `filter` |
-| **Fire sites** | `src/Debug/Audience.php:102`, `src/REST/Authentication.php:35` |
+| **Fire site** | `src/REST/Authentication.php` (`Authentication::capability()`, used by the admin pages, the admin REST routes and the debug audience) |
 
 **Signature**
 
@@ -40,7 +40,7 @@ apply_filters( 'webwakeupwdb_admin_capability', string $capability )
 
 | Param | Type | Description |
 |---|---|---|
-| `$capability` | `string` | WordPress capability required to access admin features and REST endpoints. Default: `'manage_options'`. |
+| `$capability` | `string` | WordPress capability required to access admin features and REST endpoints. Default: `'manage_woocommerce'` when WooCommerce is active, `'manage_options'` otherwise (EDD-only and FluentCart-only stores). |
 
 **Purpose.** Overrides the capability gate used by both the debug audience check and every REST endpoint permission callback. Useful when you run the plugin in a multisite environment where a custom `shop_manager` capability should grant access.
 
@@ -241,6 +241,36 @@ add_filter(
     3
 );
 ```
+
+---
+
+### `webwakeupwdb_delivery_date`
+
+| | |
+|---|---|
+| **Type** | `filter` |
+| **Fire site** | `src/Domain/WindowCalculator.php` (`WindowCalculator::start()`) |
+
+```php
+apply_filters( 'webwakeupwdb_delivery_date', null, NormalizedOrder $order )
+```
+
+Return the real delivery date of a goods order (`\DateTimeImmutable`, Unix timestamp or date string) when your store knows it, for example from a carrier plugin. Without it the withdrawal period for goods is estimated from the order date and the plugin never flags the order as late on that estimate alone.
+
+---
+
+### `webwakeupwdb_is_public_holiday`
+
+| | |
+|---|---|
+| **Type** | `filter` |
+| **Fire site** | `src/Domain/WindowCalculator.php` (`WindowCalculator::deadline()`) |
+
+```php
+apply_filters( 'webwakeupwdb_is_public_holiday', false, \DateTimeImmutable $day )
+```
+
+Return `true` when `$day` (in the site time zone) is a public holiday. A period that would end on a Saturday, a Sunday or such a day ends at the end of the next working day (Regulation (EEC) 1182/71 art. 3(4)). No calendar is bundled.
 
 ---
 

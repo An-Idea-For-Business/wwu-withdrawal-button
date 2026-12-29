@@ -466,10 +466,6 @@ msgstr "PDF-Bibliothek nicht gefunden. Die E-Mail-Quittung funktioniert weiterhi
 msgid "Trusted timestamp — legal \"data certa\" (recommended)"
 msgstr "Qualifizierter Zeitstempel — rechtssicherer Nachweis (empfohlen)"
 
-#: src/Admin/DashboardPage.php:200
-msgid "Enabled (%s). Each confirmed withdrawal is anchored to an independent, tamper-proof timestamp — the legally decisive proof of WHEN it was received."
-msgstr "Aktiviert (%s). Jeder bestätigte Widerruf wird mit einem unabhängigen, manipulationssicheren Zeitstempel verankert — dem rechtlich entscheidenden Nachweis darüber, WANN er eingegangen ist."
-
 #: src/Admin/DashboardPage.php:203
 msgid "OFF — please turn this on. The log is already tamper-evident, but a trusted timestamp adds an independent \"data certa\": proof of the exact date and time a withdrawal was received, which is the fact the statutory 14-day deadline turns on. OpenTimestamps is free and sends only an anonymous one-way hash — never personal data."
 msgstr "AUS — bitte aktivieren Sie diese Funktion. Das Protokoll ist bereits manipulationssicher, doch ein qualifizierter Zeitstempel liefert zusätzlich einen unabhängigen, rechtssicheren Nachweis: den Beweis für Datum und Uhrzeit des Widerrufseingangs, auf den die gesetzliche 14-tägige Widerrufsfrist abstellt. OpenTimestamps ist kostenlos und übermittelt lediglich einen anonymen Einweg-Hashwert — niemals personenbezogene Daten."
@@ -1413,10 +1409,6 @@ msgstr "Wohin Sie über neue Widerrufsanfragen benachrichtigt werden. Trennen Si
 #: src/Admin/SettingsPage.php:615
 msgid "Evidence retention (years)"
 msgstr "Aufbewahrungsdauer Nachweise (Jahre)"
-
-#: src/Admin/SettingsPage.php:617
-msgid "How long to keep the immutable log (default 10 — the contract limitation period)."
-msgstr "Wie lange das unveränderliche Protokoll aufbewahrt werden soll (Standard 10 – die vertragliche Verjährungsfrist)."
 
 #: src/Admin/SettingsPage.php:629
 msgid "Trusted timestamp"
@@ -2761,3 +2753,17 @@ msgstr "ein vom Verkäufer festgelegter Ausschluss (%s)"
 #: src/Admin/SettingsPage.php:493
 msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
 msgstr "Das Widerrufsrecht gilt für diese Bestellung nicht: jeder Artikel fällt unter eine gesetzliche Ausnahme vom 14-tägigen Recht (Digitaler Inhalt mit sofortigem Zugang — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), der Sie an der Kasse ausdrücklich zugestimmt haben."
+
+#: src/Admin/DashboardPage.php:200
+msgid "Enabled (%s). Each confirmed withdrawal is submitted for an independent timestamp. A proof can stay pending for hours (OpenTimestamps waits for a Bitcoin block); the plugin stores what the provider returns but does not verify it itself."
+msgstr "Aktiv (%s). Jeder bestätigte Widerruf wird für einen unabhängigen Zeitstempel eingereicht. Ein Nachweis kann stundenlang ausstehen (OpenTimestamps wartet auf einen Bitcoin-Block); das Plugin speichert, was der Anbieter liefert, prüft es aber nicht selbst."
+
+#: src/Admin/SettingsPage.php:633
+msgid "After this many years (default 10, the contract limitation period) the plugin erases the full IP address and the customer email column of each log entry, the IP stored with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders, and the stored PDF receipts. The withdrawal statement inside each log entry (name, email, reason) is part of the tamper-evident chain and is kept so the chain stays verifiable."
+msgstr "Nach dieser Anzahl von Jahren (Standard 10, die Verjährungsfrist des Vertrags) löscht das Plugin die vollständige IP-Adresse und die Kunden-E-Mail-Spalte jedes Protokolleintrags, die bei den Einwilligungen von WooCommerce-, Easy-Digital-Downloads- und FluentCart-Bestellungen gespeicherte IP sowie die gespeicherten PDF-Belege. Die Widerrufserklärung in jedem Protokolleintrag (Name, E-Mail, Grund) ist Teil der manipulationssicheren Kette und bleibt erhalten, damit die Kette überprüfbar bleibt."
+
+#: templates/button/withdrawal-button.php
+msgid "About %d day left to withdraw"
+msgid_plural "About %d days left to withdraw"
+msgstr[0] "Noch etwa %d Tag zum Widerruf"
+msgstr[1] "Noch etwa %d Tage zum Widerruf"

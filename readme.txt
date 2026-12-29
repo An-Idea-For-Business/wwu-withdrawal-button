@@ -130,6 +130,15 @@ For the conditional Art. 59 exemptions, the plugin also stores the consumer's ch
 
 == Changelog ==
 
+= 1.5.1 =
+* **Fix: stores without WooCommerce.** Easy Digital Downloads-only and FluentCart-only sites can now open and save the plugin settings (the default capability was `manage_woocommerce`, which an administrator does not have without WooCommerce). It is now `manage_options` there; with WooCommerce nothing changes, and the `webwakeupwdb_admin_capability` filter still overrides it.
+* **Fix: the withdrawal deadline.** For goods the period runs from delivery, so without delivery evidence the date shown is an estimate and the order is never flagged as late on that date alone (provide the real date with the new `webwakeupwdb_delivery_date` filter, for example from a carrier plugin). Digital content and services run from the purchase. Whatever the start, the period ends at the end of the last day in the site's time zone, and when that day is a Saturday, a Sunday or a public holiday it moves to the next working day (Regulation (EEC) 1182/71, art. 3(4)). Holidays come from the new `webwakeupwdb_is_public_holiday` filter; no calendar is bundled. A product is "digital" for this purpose when it ships nothing (the virtual flag), not when it merely has a download.
+* **Fix: FluentCart.** The checkout acknowledgement is validated against the real FluentCart cart; "Off" now switches the checkout box, the account portal menu, the dashboard banner and the withdrawal form off on every FluentCart surface; refunded, failed, canceled and paid-but-on-hold orders are recognised correctly.
+* **Fix: the withdrawal form block** loads the same assets as the shortcode and its order lookup works without JavaScript (a plain form post, with the same generic reply).
+* **Fix: retention.** The "retention years" setting now also erases the consent-record IP on Easy Digital Downloads and FluentCart orders and deletes stored PDF receipts older than the horizon. The withdrawal statement inside each log entry (name, email, reason) is part of the hash chain and cannot be erased without breaking it: the setting's description now says so.
+* **Fix: timestamps.** A proof is shown as confirmed only when the calendar returned a Bitcoin attestation (the block height is stored); each pending proof is upgraded with the provider that created it, even after you switch provider; the dashboard counts confirmed withdrawals without a confirmed proof and says that a proof can stay pending for hours and that the plugin does not verify it itself.
+* **Fix: deactivation and uninstall.** Scheduled events that carry arguments (webhook retries, network activation batches) are removed on deactivation, on every site when network-deactivated. Uninstall always removes configuration and events; evidence (log, timestamps, consent records, order data, PDF receipts) is kept unless "erase on uninstall" is chosen, in which case all of it is removed on every platform.
+
 = 1.5.0 =
 * **Change — services and subscriptions: the right is lost only when the service is fully performed.** For products tagged *Service fully performed* (Art. 59(1)(a) Codice del consumo / Art. 16(a) Directive 2011/83/EU) the customer now ticks a checkout box asking for the service to start during the withdrawal period and acknowledging that, if they withdraw, they pay a proportionate amount for what was supplied; the right is lost only once the service has been fully performed. The withdrawal button stays available for the whole period until you mark the order as fully performed (WooCommerce order actions *Withdrawal: mark services as fully performed*, one per service line on orders with several, or the `webwakeupwdb_service_performed` filter). Works for variable subscription products, with a free first period or a coupon; renewals never ask for it. The confirmation e-mail and the public notice say the same.
 * **What changes if you already use "Service fully performed":** the withdrawal button reappears on those orders until you mark them as performed (the intended correction); consents already stored stay valid; new orders get the new checkbox text. To keep the old behaviour add `add_filter( 'webwakeupwdb_service_performed', '__return_true' );`.
@@ -295,6 +304,9 @@ For the conditional Art. 59 exemptions, the plugin also stores the consumer's ch
 * Foundation: bootstrap, schema (immutable log + timestamp tables), debug stack, REST diagnostics.
 
 == Upgrade Notice ==
+
+= 1.5.1 =
+Fixes for sites without WooCommerce (settings now open), the deadline calculation (weekend and holiday extension, delivery date), FluentCart checkout and Off mode, retention, timestamps and cleanup on deactivation. No data migration.
 
 = 1.5.0 =
 Behaviour change for "Service fully performed": the withdrawal button now stays on those orders until you mark them as fully performed (order action or the webwakeupwdb_service_performed filter); previously the checkout consent alone hid it. Stored consents stay valid. The legacy "auto-exclude delivered digital" option is now ignored: orders it hid show the button again (tag digital products instead). See the changelog before updating.

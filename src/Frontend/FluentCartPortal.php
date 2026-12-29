@@ -36,6 +36,7 @@ namespace WebWakeUpWdb\WithdrawalButton\Frontend;
 use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Core\Settings;
 use WebWakeUpWdb\WithdrawalButton\Frontend\ExemptionNoteRenderer;
+use WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter;
 use WebWakeUpWdb\WithdrawalButton\Platform\NormalizedOrder;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -86,7 +87,7 @@ final class FluentCartPortal {
 	public function register_endpoint( $endpoints ): array {
 		$endpoints = is_array( $endpoints ) ? $endpoints : array();
 
-		if ( ! Settings::enabled() ) {
+		if ( ! Settings::enabled() || ! FluentCartAdapter::should_render() ) {
 			return $endpoints;
 		}
 
@@ -110,6 +111,9 @@ final class FluentCartPortal {
 	 * @return void
 	 */
 	public function render_endpoint( ...$args ): void {
+		if ( ! FluentCartAdapter::should_render() ) {
+			return; // Off, or FluentCart's own add-on handles withdrawals.
+		}
 		( new Assets() )->ensure();
 
 		$heading = '<h2 class="webwakeupwdb-portal__title">' . esc_html__( 'Right of withdrawal', 'wwu-withdrawal-button' ) . '</h2>';
@@ -130,7 +134,7 @@ final class FluentCartPortal {
 	public function add_menu_item( $menu_items, $context = null ): array {
 		$menu_items = is_array( $menu_items ) ? $menu_items : array();
 
-		if ( ! Settings::enabled() ) {
+		if ( ! Settings::enabled() || ! FluentCartAdapter::should_render() ) {
 			return $menu_items;
 		}
 
@@ -158,7 +162,7 @@ final class FluentCartPortal {
 	public function add_dashboard_banner( $data, $context = null ): array {
 		$data = is_array( $data ) ? $data : array();
 
-		if ( ! Settings::enabled() ) {
+		if ( ! Settings::enabled() || ! FluentCartAdapter::should_render() ) {
 			return $data;
 		}
 
@@ -194,7 +198,7 @@ final class FluentCartPortal {
 
 		// FluentCart handling can be off, or auto-deferred to FluentCart's own
 		// withdrawal add-on — then render no portal button (avoid a duplicate).
-		if ( ! \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::should_render() ) {
+		if ( ! FluentCartAdapter::should_render() ) {
 			return $sections;
 		}
 

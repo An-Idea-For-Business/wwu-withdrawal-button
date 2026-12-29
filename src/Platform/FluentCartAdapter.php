@@ -127,9 +127,15 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 	 * Map a FluentCart order's fulfillment + payment status to the normalized
 	 * status used for withdrawal eligibility.
 	 *
-	 * Eligibility presupposes a concluded (paid) contract. FluentCart signals this
-	 * via payment_status, not necessarily the fulfillment status (which may be
-	 * 'pending'). Surfaces 'paid' when paid, keeping completed/processing if set.
+	 * Spellings follow FluentCart's `Status` class: order status `processing`, `completed`,
+	 * `on-hold`, `canceled`, `failed`; payment status `pending`, `paid`, `partially_paid`,
+	 * `failed`, `refunded`, `partially_refunded`, `authorized`, `payment_scheduled`.
+	 *
+	 * Terminal states win: a canceled or failed order, or one whose payment was failed or
+	 * fully refunded, is never eligible even if the other status still says paid or
+	 * completed. A partial refund keeps the remaining eligibility. Otherwise eligibility
+	 * presupposes a concluded (paid) contract, which FluentCart signals through the payment
+	 * status, not necessarily the fulfillment status (which may be `pending`).
 	 * Pure + static so it is unit-testable without FluentCart active.
 	 *
 	 * @param string $fulfillment Order fulfillment status.
@@ -137,10 +143,22 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 	 * @return string
 	 */
 	public static function eligible_status( string $fulfillment, string $payment ): string {
-		$payment = strtolower( $payment );
-		$status  = $fulfillment;
-		if ( in_array( $payment, array( 'paid', 'partially_paid', 'partially-paid', 'partially_refunded', 'partially-refunded' ), true )
-			&& ! in_array( strtolower( $fulfillment ), array( 'completed', 'processing' ), true ) ) {
+		$payment     = strtolower( str_replace( '-', '_', $payment ) );
+		$fulfillment = strtolower( $fulfillment );
+
+		if ( in_array( $fulfillment, array( 'canceled', 'cancelled', 'failed' ), true ) ) {
+			return 'canceled';
+		}
+		if ( 'refunded' === $payment ) {
+			return 'refunded';
+		}
+		if ( 'failed' === $payment ) {
+			return 'failed';
+		}
+
+		$status = $fulfillment;
+		if ( in_array( $payment, array( 'paid', 'partially_paid', 'partially_refunded' ), true )
+			&& ! in_array( $fulfillment, array( 'completed', 'processing' ), true ) ) {
 			$status = 'paid';
 		}
 		return $status;

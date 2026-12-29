@@ -466,10 +466,6 @@ msgstr "Bibliothèque PDF introuvable. Le reçu par e-mail fonctionne toujours (
 msgid "Trusted timestamp — legal \"data certa\" (recommended)"
 msgstr "Horodatage de confiance — « data certa » légale (recommandé)"
 
-#: src/Admin/DashboardPage.php:200
-msgid "Enabled (%s). Each confirmed withdrawal is anchored to an independent, tamper-proof timestamp — the legally decisive proof of WHEN it was received."
-msgstr "Activé (%s). Chaque rétractation confirmée est ancrée à un horodatage indépendant et infalsifiable — la preuve juridiquement décisive du MOMENT de sa réception."
-
 #: src/Admin/DashboardPage.php:203
 msgid "OFF — please turn this on. The log is already tamper-evident, but a trusted timestamp adds an independent \"data certa\": proof of the exact date and time a withdrawal was received, which is the fact the statutory 14-day deadline turns on. OpenTimestamps is free and sends only an anonymous one-way hash — never personal data."
 msgstr "DÉSACTIVÉ — veuillez l'activer. Le journal est déjà inviolable, mais un horodatage de confiance ajoute une « data certa » indépendante : la preuve de la date et de l'heure exactes de réception d'une rétractation, fait dont dépend le délai légal de 14 jours. OpenTimestamps est gratuit et n'envoie qu'un hachage anonyme à sens unique — jamais de données personnelles."
@@ -1413,10 +1409,6 @@ msgstr "Où vous notifier des nouvelles demandes de rétractation. Séparez plus
 #: src/Admin/SettingsPage.php:615
 msgid "Evidence retention (years)"
 msgstr "Conservation des preuves (années)"
-
-#: src/Admin/SettingsPage.php:617
-msgid "How long to keep the immutable log (default 10 — the contract limitation period)."
-msgstr "Durée de conservation du journal immuable (par défaut 10 — le délai de prescription contractuel)."
 
 #: src/Admin/SettingsPage.php:629
 msgid "Trusted timestamp"
@@ -2761,3 +2753,17 @@ msgstr "une exclusion fixée par le vendeur (%s)"
 #: src/Admin/SettingsPage.php:493
 msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
 msgstr "Le droit de rétractation ne s'applique pas à cette commande : chaque article relève d'une exception légale au droit de 14 jours (Contenu numérique à accès immédiat — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), que vous avez expressément acceptée au moment de la commande."
+
+#: src/Admin/DashboardPage.php:200
+msgid "Enabled (%s). Each confirmed withdrawal is submitted for an independent timestamp. A proof can stay pending for hours (OpenTimestamps waits for a Bitcoin block); the plugin stores what the provider returns but does not verify it itself."
+msgstr "Activé (%s). Chaque rétractation confirmée est soumise pour un horodatage indépendant. Une preuve peut rester en attente pendant des heures (OpenTimestamps attend un bloc Bitcoin) ; l'extension conserve ce que le fournisseur renvoie mais ne le vérifie pas elle-même."
+
+#: src/Admin/SettingsPage.php:633
+msgid "After this many years (default 10, the contract limitation period) the plugin erases the full IP address and the customer email column of each log entry, the IP stored with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders, and the stored PDF receipts. The withdrawal statement inside each log entry (name, email, reason) is part of the tamper-evident chain and is kept so the chain stays verifiable."
+msgstr "Après ce nombre d'années (10 par défaut, le délai de prescription du contrat), l'extension efface l'adresse IP complète et la colonne e-mail du client de chaque entrée du journal, l'IP enregistrée avec les consentements des commandes WooCommerce, Easy Digital Downloads et FluentCart, ainsi que les reçus PDF conservés. La déclaration de rétractation contenue dans chaque entrée (nom, e-mail, motif) fait partie de la chaîne infalsifiable et est conservée afin que la chaîne reste vérifiable."
+
+#: templates/button/withdrawal-button.php
+msgid "About %d day left to withdraw"
+msgid_plural "About %d days left to withdraw"
+msgstr[0] "Environ %d jour restant pour se rétracter"
+msgstr[1] "Environ %d jours restants pour se rétracter"
