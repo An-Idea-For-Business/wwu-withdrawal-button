@@ -3,49 +3,76 @@
 All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); the project uses Semantic Versioning.
 
-## [1.5.1] (proposed) - Platforms, deadline, retention, timestamps, cleanup
+## [1.5.0] — 2026-12-29 — Services and subscriptions, platforms, deadline, evidence and personal data
 
+One release. It replaces the 1.4.3, 1.5.0 and 1.5.1 builds that were prepared on the way and never published (the last published version is 1.4.2). The user-facing description, with the upgrade notice, is the 1.5.0 entry of `readme.txt`; this entry holds the technical notes, grouped by area. Hook, REST and template changes are listed in `docs/reference/wwu-wb-hooks-filters-REFERENCE.md` and `docs/reference/wwu-wb-rest-api-REFERENCE.md`.
+
+**Behaviour changes for existing stores:** the *Service fully performed* exemption keeps the button until the line is marked performed; the legacy "auto-exclude delivered digital" option is ignored; mixed orders offer only the covered products; goods without a delivery date are no longer flagged late; Complianz clauses reach the documents on sites where the switches were already on; FluentCart "Off" now switches every surface off; unpaid FluentCart orders are not eligible; personal data in the evidence log is erased at the end of the retention period. Schema 6 and 7 are applied on upgrade (see "Evidence log and retention").
+
+### Evidence log and retention (schema 6 and 7)
+- **Erasure.** `Storage\LogErasure::run( $cutoff, $batch )` (daily, `LogErasure::BATCH` = 100 rows per run) first appends a chained `retention_erased` event (`LogRepository::EVENT_ERASED`; payload `{rows:[{id,digest}], cutoff}`, ids and keyed digests only, no personal data), then blanks the payload, `customer_email` and `ip_full` of the named rows and sets `erased_at` and `erased_by` (the event id). `LogRepository::row_digest()` is an HMAC over what stays in the row, so `verify_chain()` accepts an erased row only when its hash link holds and the event names it with a matching digest. If the process stops between the event and the blanking, the rows still verify in full and the next run finishes. `exemption_consent` rows keep their payload (wording and hash, no personal data). `LogRepository::is_erased()` and `erased_label()` give the dashboard and the public verification page what to show; the resend link is not offered for an erased row.
+- **Schema 6** adds `KEY idx_event (event,id)`; **schema 7** adds `erased_at`, `erased_by` and `KEY idx_erase (erased_by, created_at)`. A migration whose change did not take effect (for instance the database user may not ALTER) returns false: the stored schema version is kept, the option `webwakeupwdb_migration_failed` is set, an admin notice is shown and the transient `webwakeupwdb_migration_retry` (one hour) spaces the retries. `LogTable::has_schema()` tells whether a column exists.
+- **Verification.** `verify_chain()` reads in batches of 500 and returns `LogRepository::COULD_NOT_VERIFY` (-1) on a database error, never "intact"; `chain_status_cached()` caches the result. The dashboard says "could not be verified (database error)" for -1.
+- **Other copies.** `ConsentRetention` erases the consent-record IP on WooCommerce, Easy Digital Downloads and FluentCart orders and the stored PDF receipts older than the horizon; it works through the orders with a cursor (`webwakeupwdb_retention_cursor_<platform>`), skips records that are not yet expired or whose date cannot be read instead of stopping, and reads up to 2000 (EDD) / 5000 (FluentCart) orders per run.
+- **Writes that wait.** A failed evidence write is queued and retried (`LogRepository::RETRY_HOOK`); a failed acknowledgement keeps a marker option `webwakeupwdb_receipt_wait_<uid>` that `ConfirmationDispatcher::requeue()` schedules again on activation. Both survive deactivation and an uninstall that keeps evidence. The append lock name is per site (`LogRepository::lock_name()`).
+- **Timestamps.** Proofs from 1.4.2 are held until they pass the Bitcoin-attestation test (`TimestampService::reconcile_legacy_opentimestamps`, batches of 50, no network).
+
+### Order identity, lookup and links
+- `OrderAccess` (`src/Frontend/OrderAccess.php`) resolves the platform of an order from the caller's proof. `GuestAccess::mint()/verify()` bind a guest token to its platform; links issued by 1.4.2 keep working for their original lifetime. The optional URL parameter `webwakeupwdb_platform` and the REST parameter `platform` carry it. A reference found on more than one platform returns the REST error `webwakeupwdb_ambiguous_order` (HTTP 409).
+- Guest lookup accepts the order number the shop prints (filter `webwakeupwdb_lookup_order_refs`; optional interface `Platform\OrderEmailLookup::find_order_refs_by_email()`); the response carries `order_ref`, `platform`, `order_number`, `access_token`. The confirmation address may differ from the order email; a single-use confirm token authorises step two, and a statement submitted with an expired token is kept. The chooser lists Easy Digital Downloads orders, reads in pages of 20 up to 200 and says when the list stops.
+- Two simultaneous confirmations of the same statement: a per-order lock lets the first through, the second gets its result (REST `webwakeupwdb_busy`, HTTP 409, while the first is still running).
+
+### Scope, quantities, refunds and subscriptions
+- Only products the right covers can be withdrawn; the form lists them and names the others; a whole-order statement is recorded as the covered products. The template variable `exempt_items` of `templates/form/withdrawal-form.php` carries the names of the others. A line added after the statement is not covered. Form fields `product_qty_hex[...]` carry quantities, keyed by the hex of the product key so that names containing brackets survive without JavaScript; quantities are capped to what is left.
+- Partial refunds are told apart from full refunds on every platform; the dashboard shows "Partially refunded" (`status_label`) and the button stays for the remaining products.
+- Automatic cancellation covers only subscriptions created by the withdrawn order, each contract judged on its own period; a late request ends the subscription at the paid term. FluentCart `cancel_subscription()` uses `cancelRemoteSubscription()` and the status `canceled`.
+- Adapters read the order again after it changes (the email of a block checkout paid at once was built from the pending copy).
+
+### PDF engine
+Dompdf 3.1.6 (closes published advisories) on every build, including the PHP 7.4 build. WooCommerce up to 10.3 styles its emails with an unprefixed Sabberworm 8; a receipt rendered first loaded version 9 and the next WooCommerce email of the request ended in a fatal error. Version 8, which Dompdf accepts, is shipped.
+
+### Earlier technical notes folded into this release
+#### Platforms, deadline, retention, timestamps, cleanup
 See the 1.5.1 entry in `readme.txt` for the user-facing description. Technical notes:
 - `Authentication::capability()` defaults to `manage_woocommerce` only when WooCommerce is loaded, else `manage_options`.
 - `WindowCalculator::start()` returns the start and whether it is an estimate; goods without delivery evidence are never "late" (`is_within_window()` true). `webwakeupwdb_delivery_date` (DateTimeImmutable|int|string|null) supplies real delivery; `webwakeupwdb_is_public_holiday` (bool, DateTimeImmutable) extends the end to the next working day (Reg. 1182/71 art. 3(4), max 14 steps); the end is 23:59:59 in `wp_timezone()`; `webwakeupwdb_compute_deadline` still has the last word.
 - `NormalizedOrder::is_all_digital()` is public and based on the virtual flag only.
 - FluentCart: validation reads the cart with `CartHelper::getCart()` (the validation filter carries no cart object); every surface bails when `FluentCartAdapter::should_render()` is false; `eligible_status()` maps canceled/failed/refunded and paid-but-on-hold.
 - New `Frontend\GuestLookupFallback` (admin-post `webwakeupwdb_lookup`) lets the guest lookup work without JavaScript through an internal REST dispatch.
-- `ConsentRetention` covers log IP/email, WooCommerce/EDD/FluentCart consent IPs and receipt PDFs; the statement payload stays (it is hashed in chain v2). Option for a future chain version: hash a salted commitment of the personal fields and keep the cleartext in an erasable column.
+- `ConsentRetention` covers log IP/email, WooCommerce/EDD/FluentCart consent IPs and receipt PDFs; the statement payload is erased by `LogErasure` (see "Evidence log and retention" above).
 - `OpenTimestampsProvider::bitcoin_height()` parses the calendar reply; `TimestampService` dispatches each proof to its own provider and counts unanchored/pending rows from the timestamp table.
 - `Install::deactivate()` uses `wp_unschedule_hook()` on every site for network deactivation; `uninstall.php` follows the erase choice for FluentCart per-order options, order meta and receipt PDFs.
 
-## [1.5.0] — 2026-12-29 — Services and subscriptions: the checkout request, and the right is lost only when the service is fully performed (Art. 59(1)(a))
-
+#### Services and subscriptions (Art. 59(1)(a))
 **Behaviour change for existing stores** (hence a minor version). Art. 7(3), 8(8), 14(3), 16(a) Directive 2011/83/EU; Art. 50(3), 51(8), 57(3), 59(1)(a) Codice del consumo. Texts read on legislation.gov.uk (retained EU text; EUR-Lex refused automated access) and on brocardi.it / miolegale.it for the Italian articles: a consumer who wants a service to start during the withdrawal period must make an express request on a durable medium and acknowledge that the right is lost once the contract has been **fully performed**; if they withdraw after asking, they pay a **proportionate amount** for what was supplied until they informed the trader (Art. 57(3) / 14(3)). The right is lost only when the service is fully performed, with the prior express consent. Digital content is different (Art. 16(m) / 59(1)(o)): there the right is lost once performance has begun, and `59_o` is unchanged.
 
-### What changes for stores that already use the *Service fully performed* reason (`59_a`)
+#### What changes for stores that already use the *Service fully performed* reason (`59_a`)
 Before: as soon as the customer ticked the checkout box, the withdrawal button disappeared for that order. After the update:
 1. **The button reappears** on those orders (in My Account, the order emails link, the withdrawal page) for the whole withdrawal period, and a withdrawal can be submitted, until the merchant marks the order as fully performed. This is the intended correction.
 2. **Consents already stored stay valid and are not rewritten** (same order meta, same reason id, original wording and hash preserved). They are what lets the order become exempt once it is marked as performed.
 3. **New orders** show the new checkbox wording (below) and send the new durable-medium confirmation.
 4. To keep the old behaviour: `add_filter( 'webwakeupwdb_service_performed', '__return_true' );`.
 
-### The checkout request
+#### The checkout request
 - Wording of the `59_a` checkbox: the customer expressly asks for the service to start during the withdrawal period, understands they pay a proportionate amount for what has been supplied if they withdraw, and loses the right only once the service has been fully performed. It never says the right is lost on immediate access (that is `59_o`, digital content only).
 - Works like the other conditional reasons: tag the product or category with *Service fully performed*; required checkbox in the classic and the block checkout, stored on the order as evidence (hash, time, optional IP), PII-free log event, durable-medium e-mail. Variable subscription products tagged by category or parent product are covered (1.4.3). It does not depend on the order total: a free first period or a 100% coupon still asks for it (tested in the classic checkout).
 - Renewals: a renewal order never asks for the request (a renewal in the classic cart is skipped; the block capture ignores renewal orders) and never offers the button (existing renewal gate). Known limit: in the block checkout the field is gated by product id only, so a renewal placed through the block checkout still shows the checkbox, but nothing is recorded for it.
 - The durable-medium e-mail for a service no longer says the right is lost "once performance has begun": it says the customer can withdraw during the whole period, pays a proportionate amount, and loses the right only when the service is fully performed. The digital-content e-mail is unchanged. The public notice (`[webwakeupwdb_policy]`) says the same for services.
 - The refund and the proportionate amount stay manual (WooCommerce refunds).
 
-### The signal "fully performed" (no guessing)
-WooCommerce sets virtual orders to *completed* on payment, so order status is never proof. A consented `59_a` line is exempt only when `ServicePerformance::is_performed()` is true: order meta `_webwakeupwdb_service_performed` (ISO date) written by `ServicePerformance::mark( $platform, $order_ref, $performed )` (any platform; order note + action `webwakeupwdb_service_performed_marked`), the WooCommerce order actions **Withdrawal: mark services as fully performed** / **clear** (only on orders with a `59_a` line), or the filter `webwakeupwdb_service_performed( bool $performed, NormalizedOrder $order, array $item )` for integrations. **The mark is per line**: stored as a JSON object `{"<product or variation id>":"<ISO date>"}` (`*` = every line; a plain date is read as `*`), `ServicePerformance::mark( $platform, $order_ref, $performed, $line )`, and an order with several service lines gets one mark/clear order action per line, so marking one service does not remove the right on the others. The stored format is new in 1.5.0 (no earlier release wrote it). Default false (fail-safe toward the consumer). The 1.4.1 server-side gate uses the same evaluator.
+##### The signal "fully performed" (no guessing)
+WooCommerce sets virtual orders to *completed* on payment, so order status is never proof. A consented `59_a` line is exempt only when `ServicePerformance::is_performed()` is true: the line's own order meta `_webwakeupwdb_service_performed_<native order-item id>` holds an ISO date written by `ServicePerformance::mark( $platform, $order_ref, $performed, $line )` (`$line` = native order-item id, or null for every consented service line; order note per line + action `webwakeupwdb_service_performed_marked`), by the WooCommerce order actions **Withdrawal: mark services as fully performed** / **clear** (one pair per service line on orders with several, so marking one service never removes the right on another), or by the filter `webwakeupwdb_service_performed( bool $performed, NormalizedOrder $order, array $item )` for integrations. `mark()` returns false for an unknown order or line and when the write did not stick. Default false (fail-safe toward the consumer). The server-side gate of 1.4.1 uses the same evaluator.
 
-### Block checkout: consent resolved from the real cart (end-to-end run in a headless browser, WWU-13, WWU-14, WWU-20)
+#### Block checkout: consent resolved from the real cart (end-to-end run in a headless browser, WWU-13, WWU-14, WWU-20)
 - **Category-tagged products never got the checkbox in the block checkout** (also in 1.4.2 and earlier): the field was registered on `woocommerce_init`, before WooCommerce registers its taxonomies, so the category lookup matched nothing. Such orders kept the right (fail-safe) but the customer was never asked.
 - The field no longer relies on an enumerated, cached list of product ids (which had a 1000-id cap and an hour of staleness). The server computes, from the actual cart, the conditional reasons that apply (effective reason per line: the variation itself, then the parent, then categories; none for a renewal) and exposes them through the Store API cart extension `webwakeupwdb.reasons`; the field is required when its reason is there and hidden otherwise. Same effective reason as the capture on order creation, so a variation tagged on its own and a tagged parent ask for one acknowledgement (the variation's), not two.
 - **Precedence of tags** is now deterministic and independent of the order reasons were saved in: the item or variation itself, then its parent, then categories (WWU-14; 1.4.2 matched a variation's own tag first).
 - **Renewals in the block checkout** no longer show the checkbox (empty reasons). The renewal is detected from the `subscription_renewal` cart-item key (WooCommerce Subscriptions), the same key the classic checkout uses; not verified against a real Subscriptions install here.
 
-### Goods, services or both (WWU-18, WWU-19, WWU-21)
+#### Goods, services or both (WWU-18, WWU-19, WWU-21)
 `StoreProfile::regime()` is `goods`, `services` or `mixed`. A line is a good when it needs shipping (WooCommerce: not virtual; a *downloadable* flag on a physical product does not make it digital); the sellable units are simple-like products and variations with a published parent (variable, grouped and external parents are not asked). Mixed, empty or unknown catalogues (and FluentCart, whose product types are not inspected) show **both** texts: the return of goods and the proportionate amount for services. Services-only stores get no goods wording; goods-only stores get no proportionate-amount wording. `StoreProfile::regime_for_order()` gives the regime of one order from its own lines (the `templates/partials/consumer-guidance.php` partial accepts an optional `$guidance_order`). The cache is cleared on product save, trash and status change; filters `webwakeupwdb_store_regime` and, for compatibility, `webwakeupwdb_store_sells_goods`. The wording promises a proportionate amount only "where one is due" (a free contract, a free trial or a fully discounted order may owe nothing).
 
-### Other fixes from the independent review
+#### Other fixes from the independent review
 * **Legacy "auto-exclude delivered digital" no longer removes the right (WWU-15).** A completed order is no proof of the consumer's consent or of performance; the setting is ignored, relabelled in Settings, and a warning is shown while it is still on. **Behaviour change:** orders it used to hide now show the withdrawal function; tag digital products with *Digital content with immediate access*, which collects the consent.
 * **A failed digital-content confirmation keeps the button (WWU-02).** When the durable-medium confirmation of a *Digital content with immediate access* order is recorded as not sent, the right is not treated as lost; orders without that record are unchanged. Filter `webwakeupwdb_digital_performance_begun`.
 * **Exemption precedence is item, parent, category (WWU-14)** in capture and in the block checkout. The block checkout resolves what the real cart needs on the server (no product-id enumeration, no cache), and honours `treat_renewals_as_withdrawable` for renewals (WWU-13, WWU-20).
@@ -54,16 +81,13 @@ WooCommerce sets virtual orders to *completed* on payment, so order status is ne
 * **`ServicePerformance::mark()` confirms persistence (WWU-37):** an unknown order, or a write that did not stick, returns `false`, adds no note and fires no action.
 * **Tests that write to the store are no longer in the shipped plugin (WWU-16, WWU-38).** The suites that change options, products, orders, coupons or the cart now live in `tests/integration/` (excluded from the release ZIP) and run only in a disposable WordPress: `WWU_WB_INTEGRATION=1 wp eval-file wp-content/plugins/wwu-withdrawal-button/tests/integration/run.php`. The shipped Inspector keeps only read-only suites.
 
-### Not done on purpose
+#### Not done on purpose
 No automatic detection from order or subscription status; no pro-rata calculation; the mark is per line (see below), set by hand or by an integration. Proposal (not built): show the order's service consent and a suggested proportionate amount (total price x days elapsed / days of the period) on the admin withdrawal request screen.
 
-### Tests
+#### Tests
 Shipped read-only smoke runner: 146 pass. Integration suites (`tests/integration`, disposable WordPress 7.2 + WooCommerce 11.4): 125 pass: service performance (mark / clear / per line / filter / persistence), digital confirmation, legacy option ignored, store regime (virtual-only, grouped and external ignored, draft ignored, publishing flips the regime without a manual flush, physical with a download is goods, mixed, empty), wording per regime, clauses in six languages, configured period, exemption notes, block and classic checkout fields. The checkout was also exercised end to end in a headless browser (block and classic; paid and zero-total orders; simple, variable and variation products; renewal; conflicting reasons).
 
----
-
-## [1.4.3] — 2026-12-29 — Variable-product exemptions, consumer-facing notice, Complianz slugs
-
+#### Variable-product exemptions, consumer-facing notice, Complianz slugs
 Defects found while installing the plugin on a store running WooCommerce 11.1, Complianz 7.6 and the Complianz Terms & Conditions add-on 1.4.
 
 - **Fix — exemptions never matched variable products.** `WooCommerceAdapter::map_items()`, `WooCheckoutConsent` and `WooBlockCheckoutConsent` read `get_category_ids()` on the *variation*, which is empty (WooCommerce keeps `product_cat` on the parent), and a product tagged by its parent id was never compared with the variation id. Now: `WooCommerceAdapter::product_category_ids()` resolves a variation's categories through its parent; the normalized item gains `parent_id`; `ExemptionResolver::reason_for( $product_id, $category_ids, $parent_id = 0 )` also matches the parent id. The variation id stays the line's `product_id`, so consent entries already stored on orders keep matching (the evaluator also accepts an entry stored against the parent id). Block checkout: the Store API cart carries the *variation* id, so the field-gating enumeration now lists the variation ids of every tagged parent (cap raised 300 → 1000 ids; transient key bumped to `…_v2` so a stale one-hour cache is dropped). **EDD and FluentCart checked and not affected:** their line id is the download / product post id (EDD price options and FluentCart variations are not separate products), so a product or category tag already matches.
@@ -73,6 +97,8 @@ Defects found while installing the plugin on a store running WooCommerce 11.1, C
 - **Tests.** New suite `exemption_variations` (real variable product + order, classic/block gating); `policy` and `complianz_docs` suites extended. Run in a throwaway WordPress + WooCommerce container.
 
 Additive for stored data (no schema change); behaviour change only where a variable product was tagged and silently ignored before.
+
+---
 
 ## [1.4.2] — 2026-09-04 — Translation catalogues repaired (`.po` back-filled from `.mo`)
 

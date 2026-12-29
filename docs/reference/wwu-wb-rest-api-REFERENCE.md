@@ -15,7 +15,8 @@ must not be fabricated on their behalf.
 API or the webhook — it stays in the evidence log. The `row_hash` is surfaced so a
 receiver can verify integrity without ever seeing the IP. The list never includes
 the email; the detail + webhook include the email (already in the merchant's order
-data) but never the IP or the hash-chain internals.
+data) but never the IP or the hash-chain internals. Once the retention period has
+passed, the personal data of a request is erased (see "Erased requests" below).
 
 ---
 
@@ -24,7 +25,7 @@ data) but never the IP or the hash-chain internals.
 Reads authenticate with a **WordPress Application Password** (Users → Profile →
 Application Passwords) over HTTPS, sent as HTTP Basic auth. WordPress resolves the
 user; the request is then authorised by capability — the user must have the plugin
-admin capability (default `manage_woocommerce`, filter `webwakeupwdb_admin_capability`).
+admin capability (default `manage_woocommerce` when WooCommerce is active and `manage_options` otherwise, filter `webwakeupwdb_admin_capability`).
 
 - **Use HTTPS.** Application Passwords over plain HTTP leak the credential.
 - No nonce is required or accepted (Application-Password requests carry none).
@@ -52,7 +53,7 @@ Lean rows — **no email, no IP.**
 | `page` | int | 1-based. Default `1`. |
 | `per_page` | int | Default `25`, **max `100`** (clamped). |
 | `platform` | string | `woocommerce` \| `fluentcart` \| `edd`. Exact match. |
-| `status` | string | `open` \| `processed` \| `refunded`. |
+| `status` | string | `open` \| `processed` \| `partially_refunded` \| `refunded`. |
 | `after` | string | ISO date `YYYY-MM-DD` — lower bound on `created_at` (UTC). |
 | `before` | string | ISO date `YYYY-MM-DD` — upper bound on `created_at` (UTC). |
 
@@ -68,18 +69,24 @@ Pagination is also returned in headers: `X-WP-Total`, `X-WP-TotalPages`.
       "platform": "woocommerce",
       "order_ref": "1842",
       "order_number": "#1842",
-      "status": "open",            // open | processed | refunded (derived from the log)
+      "status": "open",            // open | processed | partially_refunded | refunded (derived from the log)
       "country": "IT",
-      "within_window": true,
+      "within_window": true,       // null once the statement is erased
+      "erased_at": null,           // ISO time of the erasure, null while the data is kept
       "created_at": "2026-06-16T09:41:12Z"
     }
   ]
 }
 ```
 
-`status` is derived from the immutable log: `refunded` if a refund was recorded
-against the order, else `processed` if the merchant marked the request processed,
+`status` is derived from the immutable log: `refunded` if the whole order was
+refunded, `partially_refunded` if only part of it was (a partial withdrawal, or a
+partial refund), else `processed` if the merchant marked the request processed,
 else `open`.
+
+`within_window` is `null` and `erased_at` carries the erasure time when the
+request's personal data was erased at the end of the retention period (see
+"Erased requests").
 
 ### `GET /requests/{request_uid}` — one request
 
@@ -98,6 +105,7 @@ Adds the email + the partial-withdrawal product selection + the evidence
     "status": "open",
     "country": "IT",
     "within_window": true,
+    "erased_at": null,
     "created_at": "2026-06-16T09:41:12Z",
     "consumer_email": "buyer@example.com",
     "products": ["Wool scarf"],     // empty = whole order
@@ -109,6 +117,15 @@ Adds the email + the partial-withdrawal product selection + the evidence
 ```
 
 `404` (`webwakeupwdb_not_found`) when no confirmed request has that id.
+
+#### Erased requests
+
+At the end of the retention period (setting "Evidence retention (years)", 10 by
+default) the plugin erases the personal data of a log entry and records the
+erasure in the log (event `retention_erased`). For such a request the detail
+returns `consumer_email` as an empty string, `products` and `product_quantities`
+as empty arrays, `within_window` as `null` and `erased_at` as the ISO time of the
+erasure. `row_hash` stays and still verifies. The list never had an email.
 
 ### `GET /orders/{platform}/{order_ref}/withdrawal` — per-order status
 
@@ -125,6 +142,52 @@ withdrawn?".
 
 `404` (`webwakeupwdb_order_unknown`) when the plugin has no record of that
 platform/order at all.
+
+---
+
+### Public endpoints (used by the withdrawal form)
+
+These are not part of the automation API: they serve the customer-facing form, are
+open to guests, and are protected by the order link, the order email, a rate limit
+and (for step two) a single-use token. All are `POST` under `webwakeupwdb/v1`.
+Errors are standard WordPress REST errors: `{ "code": …, "message": …, "data": { "status": … } }`.
+
+| Endpoint | Purpose | Parameters |
+|---|---|---|
+| `/withdrawal/lookup` | Guest order lookup. | `order_ref` (the order number the shop prints, or the internal id), `email`, optional `platform` (`woocommerce` \| `fluentcart` \| `edd`). |
+| `/withdrawal/statement` | Step one. | `order_ref`, `name`, optional `email` (may differ from the order email), `reason`, `products`, `product_qty`, and the proof of access: `key` (the order link), `access_token` (from the lookup) or the logged-in user; optional `platform`. |
+| `/withdrawal/confirm` | Step two. | The same fields plus `request_uid` and `confirm_token` from step one (the token alone also proves the caller). |
+
+The lookup answers with `order_ref`, `platform`, `order_number`, `name` (always empty)
+and `access_token`. The token is bound to the platform. Pass `platform` back on the
+next calls so a reference that exists on two platforms is not guessed.
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `webwakeupwdb_access_denied` | 403 | Unknown order, wrong email or no proof of access; the same generic answer for every case. |
+| `webwakeupwdb_ambiguous_order` | 409 | The reference or order number matches more than one order (for example on two platforms). The customer must use the link from the confirmation email of the order they mean. |
+| `webwakeupwdb_busy` | 409 | Another confirmation of the same statement is being recorded; retry after a few seconds. Only the first is recorded and receipted. |
+| `webwakeupwdb_no_pending` | 409 | Step two without a pending statement. |
+| `webwakeupwdb_token_expired` | 410 | The confirmation token expired. |
+| `webwakeupwdb_token_invalid` | 403 | The confirmation token does not match. |
+| `webwakeupwdb_missing_token` | 400 | Step two without `request_uid` or `confirm_token`. |
+| `webwakeupwdb_invalid_statement` | 422 | Name or email missing or invalid. |
+| `webwakeupwdb_invalid_selection` | 422 | Products or quantities do not match what the right covers and what is left; the request is not widened to the whole order. |
+| `webwakeupwdb_not_withdrawable` | 403 | The order is not eligible (unpaid, out of scope, exempt, or FluentCart handling switched off). |
+| `webwakeupwdb_rate_limited` | 429 | Too many attempts from this address. |
+
+A successful step two returns `request_uid`, `order_number`, `log_id`,
+`submitted_at`, `within_window`, `already` (true when it was already recorded),
+and `receipt_sent`.
+
+### `GET /verify/{request_uid}?t=<token>` — public verification
+
+Returns the readable verification page for browsers, or JSON with `?format=json`
+or without `Accept: text/html`: `request_uid`, `order_number`, `submitted_at`,
+`row_hash`, `record_intact` (the row's own hash, not the whole chain),
+`within_window` (`null` once erased), `erased` (bool) and `erased_at` (ISO time, or
+an empty string). An erased record shows "Personal data erased on [date], end of the
+retention period" and no statement data; the hash and the chain link still verify.
 
 ---
 

@@ -33,7 +33,7 @@
 | B3 | **Tamper-evidence** for litigation value | Global **hash chain** (`prev_hash`/`row_hash`); `LogChain::verify()` reports first break | `log.chain_integrity`, `log.tamper_detected` | 🟡 |
 | B4 | **Trusted timestamp** (data certa) | **OpenTimestamps** anchoring (free, Bitcoin) + WP-Cron upgrade; pluggable RFC 3161/eIDAS | `timestamp.stamp_shape`, `timestamp.pending_to_confirmed` | 🟡 / ⏳ (eIDAS) |
 | B5 | Evidence **export** for disputes | Signed PDF + log excerpt + chain proof export from dashboard | `durable_medium.export`, manual | 🟡 |
-| B6 | GDPR documentation of the log | Generated privacy clause + Art. 30 record + DPIA note; retention config | `compliance.privacy_clause`, manual | 🟡 |
+| B6 | GDPR documentation of the log | Generated privacy clause + Art. 30 record + DPIA note; retention config; since 1.5.0 the personal data of each log entry (statement, customer email, full IP), the consent-record IPs and the stored PDF receipts are erased at the end of the retention period and the erasure is recorded in the chain (`retention_erased`), so the log stays verifiable | `compliance.privacy_clause`, `log.erasure`, manual | 🟡 |
 
 ## C. No dark patterns (Art. 11a "as easy as purchase" + AGCM)
 

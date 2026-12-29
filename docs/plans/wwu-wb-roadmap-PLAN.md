@@ -57,6 +57,7 @@
 - Operational order meta (`_wwu_wb_*`) in parallel.
 - Smoke suite `log` (append-only, no updated_at, chain integrity, tamper detection).
 - **A2 audit:** concurrency/race on the chain, GDPR (raw IP basis + retention), injection on payload.
+- **Delivered later (1.5.0):** erasure of the personal data of expired rows through a chained `retention_erased` event (`Storage/LogErasure`), batched verification and the schema 6/7 columns and indexes; see the changelog.
 
 ### F3 — Durable medium
 - `vendor/dompdf` (Composer-built, committed or built in CI), `DurableMedium/PdfBuilder` (`isRemoteEnabled=false`, DejaVu Sans, A4), `ReceiptBuilder` (HTML, locale-switched), `Mail/WC_Email` subclass (manageable, theme-overridable), `ReceiptStore` (protected dir, random filename), verifiable-link REST `/receipt/{uid}` + `/verify/{uid}` (HMAC, rate-limited), admin notification.
