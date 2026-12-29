@@ -139,7 +139,7 @@ final class WooMyAccount {
 			return $actions;
 		}
 		$actions['wwu_wb'] = array(
-			'url'  => WithdrawalUrl::resolve( $order->order_ref, (string) $wc_order->get_order_key() ),
+			'url'  => OrderAccess::with_platform( WithdrawalUrl::resolve( $order->order_ref, (string) $wc_order->get_order_key() ), 'woocommerce' ),
 			'name' => Services::instance()->labels->withdraw_label( $order->country, $this->locale( $order ) ),
 		);
 		return $actions;
@@ -276,7 +276,7 @@ final class WooMyAccount {
 	 */
 	private function resolve_form_url( NormalizedOrder $order, $wc_order = null ): string {
 		$key = $wc_order instanceof \WC_Order ? (string) $wc_order->get_order_key() : null;
-		return WithdrawalUrl::resolve( $order->order_ref, $key );
+		return OrderAccess::with_platform( WithdrawalUrl::resolve( $order->order_ref, $key ), 'woocommerce' );
 	}
 
 	/**

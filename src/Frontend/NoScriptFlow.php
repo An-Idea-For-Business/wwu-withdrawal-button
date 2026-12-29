@@ -110,6 +110,7 @@ final class NoScriptFlow {
 		foreach ( $req->product_quantities as $product_name => $product_qty ) {
 			$body .= '<input type="hidden" name="product_qty[' . esc_attr( (string) $product_name ) . ']" value="' . esc_attr( (string) $product_qty ) . '" />';
 		}
+		$body .= '<input type="hidden" name="platform" value="' . esc_attr( $order->platform ) . '" />';
 		$body .= '<input type="hidden" name="key" value="' . esc_attr( $key ) . '" />';
 		$body .= '<input type="hidden" name="access_token" value="' . esc_attr( $token ) . '" />';
 		$body .= wp_nonce_field( self::NONCE, '_wpnonce', true, false );
@@ -194,36 +195,17 @@ final class NoScriptFlow {
 	 * @return array{0:OrderDataSource,1:NormalizedOrder}
 	 */
 	private function resolve(): array {
-		$order_ref = isset( $_POST['order_ref'] ) ? sanitize_text_field( wp_unslash( $_POST['order_ref'] ) ) : '';
-		$adapter   = Services::instance()->platforms->resolve_for_order( $order_ref );
-		$order     = $adapter ? $adapter->get_order( $order_ref ) : null;
-		if ( ! $adapter || ! $order || ! $this->has_access( $adapter, $order ) ) {
+		$found = OrderAccess::resolve(
+			isset( $_POST['order_ref'] ) ? sanitize_text_field( wp_unslash( $_POST['order_ref'] ) ) : '',
+			OrderAccess::credentials( wp_unslash( $_POST ) ) // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the nonce is verified by the caller; every value is sanitized inside credentials().
+		);
+		if ( 'ambiguous' === $found['state'] ) {
+			wp_die( esc_html( OrderAccess::ambiguous_message() ), 409 );
+		}
+		if ( 'ok' !== $found['state'] ) {
 			wp_die( esc_html__( 'Invalid request.', 'wwu-withdrawal-button' ), 403 );
 		}
-		return array( $adapter, $order );
-	}
-
-	/**
-	 * Whether the caller may act on the order (logged-in / key / access token).
-	 *
-	 * @param OrderDataSource $adapter Adapter.
-	 * @param NormalizedOrder $order   Order.
-	 * @return bool
-	 */
-	private function has_access( OrderDataSource $adapter, NormalizedOrder $order ): bool {
-		$user_id = get_current_user_id();
-		if ( $user_id > 0 && $adapter->verify_owner( $order->order_ref, $user_id ) ) {
-			return true;
-		}
-		$key = isset( $_POST['key'] ) ? sanitize_text_field( wp_unslash( $_POST['key'] ) ) : '';
-		if ( '' !== $key && $adapter->verify_guest_key( $order->order_ref, $key ) ) {
-			return true;
-		}
-		$token = isset( $_POST['access_token'] ) ? sanitize_text_field( wp_unslash( $_POST['access_token'] ) ) : '';
-		if ( '' !== $token && GuestAccess::verify( $order->order_ref, $order->email, $token ) ) {
-			return true;
-		}
-		return false;
+		return array( $found['adapter'], $found['order'] );
 	}
 
 	/**

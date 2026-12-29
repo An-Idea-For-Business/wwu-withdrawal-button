@@ -39,6 +39,7 @@ final class WWU_WB_Integration {
 		'service_checkout'     => 'suite_service_checkout',
 		'review_fixes'         => 'suite_review_fixes',
 		'platforms_retention'  => 'suite_platforms_retention',
+		'order_identity'       => 'suite_order_identity',
 	);
 
 	/**
@@ -1142,6 +1143,127 @@ final class WWU_WB_Integration {
 		false === $saved_main ? delete_option( 'webwakeupwdb_settings' ) : update_option( 'webwakeupwdb_settings', $saved_main );
 		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 
+		return $tests;
+	}
+
+	/**
+	 * Create a WooCommerce order and an Easy Digital Downloads and a FluentCart order with the SAME numeric ID.
+	 *
+	 * @param string $email Billing email of all three.
+	 * @return array{id:int,wc:\WC_Order,fc_customer:int,keys:array<string,string>}|null Null when a platform is missing.
+	 */
+	private function make_same_id_orders( string $email ): ?array {
+		if ( ! function_exists( 'wc_create_order' ) || ! function_exists( 'edd_add_order' ) || ! class_exists( '\\FluentCart\\App\\Models\\Order' ) ) {
+			return null;
+		}
+		$wc = wc_create_order();
+		$wc->set_billing_email( $email );
+		$wc->set_billing_country( 'IT' );
+		$wc->set_status( 'completed' );
+		$wc->save();
+		$id = (int) $wc->get_id();
+
+		$edd_key = 'edd-key-' . $id;
+		edd_add_order( array( 'id' => $id, 'status' => 'complete', 'email' => $email, 'type' => 'sale', 'currency' => 'EUR', 'total' => 10, 'payment_key' => $edd_key, 'user_id' => 0, 'date_created' => current_time( 'mysql', true ) ) );
+
+		$customer = \FluentCart\App\Models\Customer::query()->create( array( 'email' => $email, 'first_name' => 'S', 'last_name' => 'T' ) );
+		$fc_hash  = wp_generate_uuid4();
+		$fc       = new \FluentCart\App\Models\Order();
+		$fc->forceFill( array( 'id' => $id, 'customer_id' => $customer->id, 'status' => 'completed', 'payment_status' => 'paid', 'total_amount' => 1000, 'subtotal' => 1000, 'currency' => 'EUR', 'type' => 'payment', 'payment_method' => 'offline_payment', 'uuid' => $fc_hash, 'invoice_no' => 'INV-' . $id, 'created_at' => current_time( 'mysql', true ), 'updated_at' => current_time( 'mysql', true ) ) );
+		$fc->save();
+
+		return array(
+			'id'          => $id,
+			'wc'          => $wc,
+			'fc_customer' => (int) $customer->id,
+			'keys'        => array( 'woocommerce' => (string) $wc->get_order_key(), 'edd' => $edd_key, 'fluentcart' => $fc_hash ),
+		);
+	}
+
+	/**
+	 * Remove the orders made by make_same_id_orders().
+	 *
+	 * @param array $trio Return of make_same_id_orders().
+	 * @return void
+	 */
+	private function drop_same_id_orders( array $trio ): void {
+		$trio['wc']->delete( true );
+		if ( function_exists( 'edd_delete_order' ) ) {
+			edd_delete_order( $trio['id'] );
+		}
+		\FluentCart\App\Models\Order::query()->where( 'id', $trio['id'] )->delete();
+		\FluentCart\App\Models\Customer::query()->where( 'id', $trio['fc_customer'] )->delete();
+	}
+
+	/**
+	 * Clear the per-IP lookup rate limit so a test can call the routes repeatedly.
+	 *
+	 * @return void
+	 */
+	private function reset_rate_limit(): void {
+		delete_transient( 'webwakeupwdb_rl_' . md5( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) ) );
+	}
+
+	/**
+	 * Call the lookup route.
+	 *
+	 * @param array $params Request params.
+	 * @return \WP_REST_Response
+	 */
+	private function call_lookup( array $params ): \WP_REST_Response {
+		$this->reset_rate_limit();
+		$req = new \WP_REST_Request( 'POST', '/' . WEBWAKEUPWDB_REST_NAMESPACE . '/withdrawal/lookup' );
+		foreach ( $params as $k => $v ) {
+			$req->set_param( $k, $v );
+		}
+		return rest_do_request( $req );
+	}
+
+	/**
+	 * Suite: order identity and lookup (WWU-12, 25, 26).
+	 *
+	 * @return array
+	 */
+	private function suite_order_identity(): array {
+		$tests = array();
+		$ns    = '\\WebWakeUpWdb\\WithdrawalButton\\';
+		$oa    = $ns . 'Frontend\\OrderAccess';
+		$ga    = $ns . 'Frontend\\GuestAccess';
+		$email = 'same-id@example.com';
+		$trio  = $this->make_same_id_orders( $email );
+		if ( null === $trio ) {
+			return array( $this->skip( 'order_identity', 'Needs WooCommerce, Easy Digital Downloads and FluentCart active together.' ) );
+		}
+		$id = (string) $trio['id'];
+		try {
+			// WWU-12: the same ID exists on three platforms.
+			foreach ( array( 'woocommerce', 'edd', 'fluentcart' ) as $platform ) {
+				$r = $oa::resolve( $id, $oa::credentials( array( 'key' => $trio['keys'][ $platform ] ) ) );
+				$tests[] = $this->assert( 'identity.key_picks_' . $platform, 'ok' === $r['state'] && $platform === $r['adapter']->key(), 'A link without a platform resolves to the platform whose key matches (' . $platform . ').' );
+				$r = $oa::resolve( $id, $oa::credentials( array( 'key' => $trio['keys'][ $platform ], 'platform' => $platform ) ) );
+				$tests[] = $this->assert( 'identity.platform_param_' . $platform, 'ok' === $r['state'] && $platform === $r['adapter']->key(), 'The platform parameter selects the same order (' . $platform . ').' );
+			}
+			$r = $oa::resolve( $id, $oa::credentials( array( 'key' => $trio['keys']['edd'], 'platform' => 'woocommerce' ) ) );
+			$tests[] = $this->assert( 'identity.wrong_platform_denied', 'none' === $r['state'], 'A key of one platform never opens the order of another.' );
+			$r = $oa::resolve( $id, $oa::credentials( array() ) );
+			$tests[] = $this->assert( 'identity.no_proof_denied', 'none' === $r['state'], 'The same ID with no proof of access resolves to nothing.' );
+
+			$tok = $ga::mint( $id, $email, 'edd' );
+			$r   = $oa::resolve( $id, $oa::credentials( array( 'access_token' => $tok ) ) );
+			$tests[] = $this->assert( 'identity.token_bound_to_platform', 'ok' === $r['state'] && 'edd' === $r['adapter']->key(), 'A token minted for EDD opens only the EDD order, even without a platform.' );
+
+			$matches = $oa::lookup( $id, $email );
+			$tests[] = $this->assert( 'identity.lookup_ambiguous', 3 === count( $matches ), 'The same ID and email on three platforms yields three matches (got ' . count( $matches ) . ').' );
+			$resp = $this->call_lookup( array( 'order_ref' => $id, 'email' => $email ) );
+			$tests[] = $this->assert( 'identity.rest_ambiguous', 409 === $resp->get_status() && false !== strpos( wp_json_encode( $resp->get_data() ), 'ambiguous' ), 'The lookup route asks for the platform-specific link (HTTP 409, got ' . $resp->get_status() . ').' );
+			$resp = $this->call_lookup( array( 'order_ref' => $id, 'email' => $email, 'platform' => 'fluentcart' ) );
+			$data = $resp->get_data();
+			$data = isset( $data['data'] ) ? $data['data'] : $data;
+			$tests[] = $this->assert( 'identity.rest_lookup_platform', 200 === $resp->get_status() && 'fluentcart' === ( $data['platform'] ?? '' ) && ! empty( $data['access_token'] ), 'With the platform the lookup returns that platform and a token.' );
+		} finally {
+			$this->drop_same_id_orders( $trio );
+			$this->reset_rate_limit();
+		}
 		return $tests;
 	}
 

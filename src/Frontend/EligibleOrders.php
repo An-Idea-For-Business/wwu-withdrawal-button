@@ -341,10 +341,16 @@ final class EligibleOrders {
 		if ( $page_id > 0 ) {
 			$permalink = get_permalink( $page_id );
 			if ( is_string( $permalink ) && '' !== $permalink ) {
-				return add_query_arg( 'webwakeupwdb_order', rawurlencode( $order_ref ), $permalink );
+				return add_query_arg(
+					array(
+						'webwakeupwdb_order'    => rawurlencode( $order_ref ),
+						'webwakeupwdb_platform' => 'fluentcart',
+					),
+					$permalink
+				);
 			}
 		}
-		return self::form_url( $order_ref );
+		return self::form_url( $order_ref, 'fluentcart' );
 	}
 
 	/**
@@ -354,9 +360,10 @@ final class EligibleOrders {
 	 * public form page instead of the login-gated account endpoint.
 	 *
 	 * @param string $order_ref Order reference.
+	 * @param string $platform  Adapter key of the order.
 	 * @return string
 	 */
-	private static function form_url( string $order_ref ): string {
-		return WithdrawalUrl::resolve( $order_ref );
+	private static function form_url( string $order_ref, string $platform = 'woocommerce' ): string {
+		return OrderAccess::with_platform( WithdrawalUrl::resolve( $order_ref ), $platform );
 	}
 }

@@ -269,7 +269,10 @@ final class EddCustomerOrders {
 		if ( ! is_string( $permalink ) || '' === $permalink ) {
 			return '';
 		}
-		$args = array( 'webwakeupwdb_order' => rawurlencode( $order->order_ref ) );
+		$args = array(
+			'webwakeupwdb_order'    => rawurlencode( $order->order_ref ),
+			'webwakeupwdb_platform' => 'edd',
+		);
 		if ( '' !== $payment_key ) {
 			$args['key'] = rawurlencode( $payment_key );
 		}

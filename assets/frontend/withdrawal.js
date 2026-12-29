@@ -51,6 +51,7 @@
 	 */
 	function initForm( wrap ) {
 		var orderRef = wrap.getAttribute( 'data-order-ref' ) || '';
+		var platform = wrap.getAttribute( 'data-platform' ) || '';
 		var key = wrap.getAttribute( 'data-key' ) || '';
 		var accessToken = wrap.getAttribute( 'data-access-token' ) || '';
 		var form = wrap.querySelector( '.webwakeupwdb-form' );
@@ -76,6 +77,7 @@
 			} );
 			return {
 				order_ref: orderRef,
+				platform: platform,
 				key: key,
 				access_token: accessToken,
 				name: ( wrap.querySelector( '[name="name"]' ) || {} ).value || '',
@@ -159,6 +161,9 @@
 			post( 'withdrawal/lookup', { order_ref: orderRef, email: email } ).then( function ( res ) {
 				var url = new URL( window.location.href );
 				url.searchParams.set( 'webwakeupwdb_order', res.order_ref );
+				if ( res.platform ) {
+					url.searchParams.set( 'webwakeupwdb_platform', res.platform );
+				}
 				url.searchParams.set( 'access_token', res.access_token );
 				window.location.assign( url.toString() );
 			} ).catch( function () {
