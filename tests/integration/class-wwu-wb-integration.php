@@ -3186,6 +3186,17 @@ final class WWU_WB_Integration {
 			$this->raw_log_row( array( 'uid' => $missing, 'ref' => '999999999', 'event' => 'confirmed', 'payload' => $payload, 'created' => $old ) );
 			$job->run( $cutoff );
 			$tests[] = $this->assert( 'recovery.missing_order', $repo::is_erased( $repo->find( $missing, 'confirmed' ) ), 'A deleted order does not keep the statement for ever.' );
+
+			// FluentCart keeps the plugin's copies in an option, which a deleted order leaves behind.
+			$fluent = $registry->get( 'fluentcart' );
+			if ( $fluent ) {
+				$left = wp_generate_uuid4();
+				$fluent->set_meta( '999999998', 'pending', array( 'request_uid' => $left ) + $payload );
+				$this->raw_log_row( array( 'uid' => $left, 'platform' => 'fluentcart', 'ref' => '999999998', 'event' => 'statement_submitted', 'payload' => $payload, 'created' => $old ) );
+				$job->run( $cutoff );
+				$tests[] = $this->assert( 'recovery.deleted_fluentcart_copy', $repo::is_erased( $repo->find( $left, 'statement_submitted' ) ) && empty( $fluent->get_meta( '999999998', 'pending' ) ), 'The copy of a deleted FluentCart order goes with the row.' );
+				delete_option( 'webwakeupwdb_fc_999999998' );
+			}
 		} finally {
 			$services->platforms = $registry;
 			if ( $marker ) {

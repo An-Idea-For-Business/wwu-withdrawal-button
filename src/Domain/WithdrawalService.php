@@ -45,6 +45,13 @@ final class WithdrawalService {
 	private $window;
 
 	/**
+	 * Requests being confirmed by this process.
+	 *
+	 * @var array<string,bool>
+	 */
+	private static $confirming = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @param LogRepository|null    $log    Log repository.
@@ -146,18 +153,27 @@ final class WithdrawalService {
 	 */
 	public function confirm( OrderDataSource $adapter, NormalizedOrder $order, WithdrawalRequest $req, string $request_uid, string $token ) {
 		// One confirmation at a time per order: a double click sends two, and both would find the token unused.
+		// The database lock does not stop a listener that confirms again from within this very call.
+		if ( isset( self::$confirming[ $request_uid ] ) ) {
+			return $this->busy();
+		}
 		$lock = $this->lock( $order );
 		if ( null === $lock ) {
-			return new \WP_Error( 'webwakeupwdb_busy', __( 'Your withdrawal is already being registered. Please wait a few seconds and try again.', 'wwu-withdrawal-button' ), array( 'status' => 409 ) );
+			return $this->busy();
 		}
+		self::$confirming[ $request_uid ] = true;
 		try {
 			// The order may have changed while waiting: judge it as it is now.
 			if ( method_exists( $adapter, 'refresh' ) ) {
 				$adapter->refresh( $order->order_ref );
-				$order = $adapter->get_order( $order->order_ref ) ?? $order;
+				$order = $adapter->get_order( $order->order_ref );
+				if ( ! $order ) {
+					return $this->invalid_selection(); // Deleted in the meantime.
+				}
 			}
 			$recorded = $this->record_confirmation( $adapter, $order, $req, $request_uid, $token );
 		} finally {
+			unset( self::$confirming[ $request_uid ] );
 			$this->unlock( $lock );
 		}
 		if ( is_wp_error( $recorded ) || ! isset( $recorded['confirmed'] ) ) {
@@ -303,9 +319,17 @@ final class WithdrawalService {
 		);
 
 		if ( $log_id < 0 ) {
-			// Another call confirmed this request first and is storing its state right now.
-			$first = (array) json_decode( (string) ( $this->log->find( $request_uid, 'confirmed' )['payload_json'] ?? '' ), true );
-			return $this->result( $adapter, $order, $request_uid, -$log_id, true, (string) ( $first['submitted_at'] ?? $submitted_at ), ! empty( $first['within_window'] ) );
+			// The row is there but the order does not know yet. A recent one belongs to a call still at work; an
+			// older one to a call interrupted halfway, which nobody else will finish: receipt included.
+			$first = $this->log->find( $request_uid, 'confirmed' );
+			if ( ! $first || strtotime( $first['created_at'] . ' UTC' ) > time() - MINUTE_IN_SECONDS ) {
+				return $this->busy();
+			}
+			$log_id       = -$log_id;
+			$payload      = (array) json_decode( (string) $first['payload_json'], true );
+			$submitted_at = (string) ( $payload['submitted_at'] ?? $submitted_at );
+			$within       = ! empty( $payload['within_window'] );
+			$check_date   = ! empty( $payload['check_delivery'] );
 		}
 
 		// Persist the fallback and running totals together with the operational state.
@@ -334,6 +358,15 @@ final class WithdrawalService {
 		$adapter->batch_meta( $order->order_ref, $meta );
 
 		return array( 'confirmed' => array( $req, $log_id, $submitted_at, $within, $check_date ) );
+	}
+
+	/**
+	 * Another call is registering the same withdrawal.
+	 *
+	 * @return \WP_Error
+	 */
+	private function busy(): \WP_Error {
+		return new \WP_Error( 'webwakeupwdb_busy', __( 'Your withdrawal is already being registered. Please wait a few seconds and try again.', 'wwu-withdrawal-button' ), array( 'status' => 409 ) );
 	}
 
 	/**

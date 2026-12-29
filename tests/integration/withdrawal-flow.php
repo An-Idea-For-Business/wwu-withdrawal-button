@@ -332,18 +332,53 @@ final class WebWakeUpWdb_Test_Subscription {
 		$loop  = $create();
 		$pick  = $request( $loop );
 		$token = $flow->submit_statement( $adapter, $adapter->get_order( $loop ), $pick );
+		$go    = static fn() => $flow->confirm( $adapter, $adapter->get_order( $loop ), $pick, $token['request_uid'], $token['confirm_token'] );
+		$count = static fn( $ref ) => count( array_filter( $log->for_order( 'woocommerce', $ref ), static fn( $row ) => 'confirmed' === $row['event'] ) );
 		$inner = null;
-		$again = static function ( $id, $event ) use ( &$inner, $flow, $adapter, $loop, $pick, $token ) {
+		$again = static function ( $id, $event ) use ( &$inner, $go ) {
 			if ( 'confirmed' === $event && null === $inner ) {
-				$inner = false;
-				$inner = $flow->confirm( $adapter, $adapter->get_order( $loop ), $pick, $token['request_uid'], $token['confirm_token'] );
+				$inner = $go();
 			}
 		};
 		add_action( 'webwakeupwdb_log_written', $again, 10, 2 );
-		$outer = $flow->confirm( $adapter, $adapter->get_order( $loop ), $pick, $token['request_uid'], $token['confirm_token'] );
+		$outer = $go();
 		remove_action( 'webwakeupwdb_log_written', $again, 10 );
-		$rows = array_filter( $log->for_order( 'woocommerce', $loop ), static fn( $row ) => 'confirmed' === $row['event'] );
-		$check( is_array( $inner ) && $inner['already'] && $inner['log_id'] === $outer['log_id'] && $inner['submitted_at'] === $outer['submitted_at'] && ! $outer['already'] && 1 === count( $rows ) && 1 === array_count_values( $sent )[ $token['request_uid'] ], 'One request is confirmed once even if the order lock does not hold' );
+		$check( is_wp_error( $inner ) && 'webwakeupwdb_busy' === $inner->get_error_code() && ! $outer['already'] && 1 === $count( $loop ) && 1 === array_count_values( $sent )[ $token['request_uid'] ], 'A confirmation started from within another one is refused' );
+
+		// The server stops between the evidence row and the order state: a later attempt finishes the same withdrawal.
+		$loop  = $create();
+		$pick  = $request( $loop, array( 'Book' ), array( 'Book' => 1 ) );
+		$token = $flow->submit_statement( $adapter, $adapter->get_order( $loop ), $pick );
+		$stop  = static function ( $id, $event ) {
+			if ( 'confirmed' === $event ) {
+				throw new RuntimeException( 'stop' );
+			}
+		};
+		add_action( 'webwakeupwdb_log_written', $stop, 10, 2 );
+		$halted = false;
+		try {
+			$go = static fn() => $flow->confirm( $adapter, $adapter->get_order( $loop ), $pick, $token['request_uid'], $token['confirm_token'] );
+			$go();
+		} catch ( RuntimeException $error ) {
+			$halted = 'stop' === $error->getMessage();
+		}
+		remove_action( 'webwakeupwdb_log_written', $stop, 10 );
+		$early = $go();
+		$check( $halted && is_wp_error( $early ) && 'webwakeupwdb_busy' === $early->get_error_code() && ! in_array( $token['request_uid'], $sent, true ), 'Right after the interruption the customer is asked to wait' );
+		$row = $log->find( $token['request_uid'], 'confirmed' );
+		$GLOBALS['wpdb']->update( LogTable::name(), array( 'created_at' => gmdate( 'Y-m-d H:i:s', time() - 120 ) ), array( 'id' => $row['id'] ) );
+		$late = $go();
+		$GLOBALS['wpdb']->update( LogTable::name(), array( 'created_at' => $row['created_at'] ), array( 'id' => $row['id'] ) );
+		$left = new WithdrawalScope( $adapter, $adapter->get_order( $loop ) );
+		$check( ! is_wp_error( $late ) && ! $late['already'] && (int) $row['id'] === $late['log_id'] && 1 === $count( $loop ) && 1 === array_count_values( $sent )[ $token['request_uid'] ] && 2 === $left->choices()['Book']['qty'], 'An interrupted confirmation is finished once, receipt included' );
+
+		// The order is deleted while a caller still holds it.
+		$gone  = $create();
+		$pick  = $request( $gone );
+		$stale = $adapter->get_order( $gone );
+		$token = $flow->submit_statement( $adapter, $stale, $pick );
+		wc_get_order( $gone )->delete( true );
+		$check( is_wp_error( $flow->confirm( $adapter, $stale, $pick, $token['request_uid'], $token['confirm_token'] ) ) && ! $log->find( $token['request_uid'], 'confirmed' ), 'A deleted order cannot be confirmed' );
 
 		// After a switch the contract holds a product this order never sold: its period is unknown.
 		$moved    = $create();

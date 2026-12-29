@@ -264,8 +264,9 @@ final class LogErasure {
 		if ( ! $adapter ) {
 			return false;
 		}
-		if ( ! $adapter->get_order( $ref ) ) {
-			return '' === $GLOBALS['wpdb']->last_error; // The copies went with the order.
+		// A deleted order may leave its copies behind (FluentCart keeps them in an option): look anyway.
+		if ( ! $adapter->get_order( $ref ) && '' !== $GLOBALS['wpdb']->last_error ) {
+			return false;
 		}
 		$recovery = 'recovery_' . $uid;
 		$pending  = $adapter->get_meta( $ref, 'pending' );
