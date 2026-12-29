@@ -47,11 +47,11 @@ final class LogRepository {
 	 *     @type string $ip_address     Raw IP (legal evidence).
 	 *     @type int    $ots_proof_id   Optional timestamp proof id.
 	 * }
-	 * @return int Inserted row id, or 0 on failure.
+	 * @return int Inserted row id, 0 on failure, or the negative id of the row that already confirms this request.
 	 */
 	public function append( array $row ): int {
 		$id = $this->insert( $row );
-		if ( $id > 0 ) {
+		if ( 0 !== $id ) {
 			return $id;
 		}
 
@@ -109,7 +109,7 @@ final class LogRepository {
 		if ( ( $notice[0] ?? '' ) === $key ) {
 			delete_transient( 'webwakeupwdb_evidence_failed' );
 		}
-		if ( 'confirmed' === $row['event'] ) {
+		if ( $id > 0 && 'confirmed' === $row['event'] ) {
 			$adapter = Services::instance()->platforms->get( $row['platform'] );
 			if ( $adapter ) {
 				$adapter->set_meta( $row['order_ref'], 'recovery_' . $row['request_uid'], array() );
@@ -153,7 +153,7 @@ final class LogRepository {
 	 * Insert one event under the chain lock.
 	 *
 	 * @param array $row Evidence fields.
-	 * @return int Inserted ID, zero on failure.
+	 * @return int Inserted ID, zero on failure, or the negative ID of an earlier confirmation of the same request.
 	 */
 	private function insert( array $row ): int {
 		global $wpdb;
@@ -180,6 +180,14 @@ final class LogRepository {
 			}
 			if ( '' === $prev_hash ) {
 				$prev_hash = LogChain::genesis();
+			}
+			// A request is confirmed once. The order lock is not enough on its own: before MySQL 5.7.5 and
+			// MariaDB 10.0.2 taking this lock drops it, and a listener of the event below may confirm again.
+			if ( 'confirmed' === ( $row['event'] ?? '' ) && '' !== (string) ( $row['request_uid'] ?? '' ) ) {
+				$earlier = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE request_uid = %s AND event = 'confirmed' LIMIT 1", $row['request_uid'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+				if ( $earlier || '' !== $wpdb->last_error ) {
+					return -$earlier;
+				}
 			}
 
 			// IP handling (chain v2 / GDPR storage limitation): the hash commits to
