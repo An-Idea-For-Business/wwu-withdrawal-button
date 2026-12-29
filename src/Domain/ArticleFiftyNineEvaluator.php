@@ -122,11 +122,12 @@ final class ArticleFiftyNineEvaluator {
 		}
 
 		$item_product = (int) ( $item['product_id'] ?? 0 );
+		$item_parent  = (int) ( $item['parent_id'] ?? 0 );
 		foreach ( $consent as $entry ) {
 			$entry         = (array) $entry;
 			$entry_reason  = (string) ( $entry['reason_id'] ?? '' );
 			$entry_product = (int) ( $entry['product_id'] ?? 0 );
-			if ( $entry_reason === $reason && ( 0 === $entry_product || $entry_product === $item_product ) ) {
+			if ( $entry_reason === $reason && ( 0 === $entry_product || $entry_product === $item_product || ( $item_parent > 0 && $entry_product === $item_parent ) ) ) {
 				return true;
 			}
 		}

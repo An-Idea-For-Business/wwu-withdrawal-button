@@ -54,6 +54,7 @@ final class SmokeTests {
 		'automations'         => 'suite_automations',
 		'policy'              => 'suite_policy',
 		'complianz_docs'      => 'suite_complianz_docs',
+		'exemption_variations' => 'suite_exemption_variations',
 	);
 
 	/**
@@ -235,6 +236,144 @@ final class SmokeTests {
 			} else {
 				update_option( 'webwakeupwdb_settings', $saved );
 			}
+		}
+
+		return $tests;
+	}
+
+	/**
+	 * Suite: exemptions on variable products (variations resolve through their parent).
+	 *
+	 * Resolver-level checks run everywhere; the WooCommerce checks build a real variable
+	 * product + order and delete them in a finally. Skipped when WooCommerce is absent.
+	 *
+	 * @return array
+	 */
+	private function suite_exemption_variations(): array {
+		$tests    = array();
+		$resolver = '\WebWakeUpWdb\WithdrawalButton\Domain\ExemptionResolver';
+
+		$saved = get_option( 'webwakeupwdb_exclusions' );
+		try {
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_c' => array( 'products' => array( 500 ), 'categories' => array( 77 ) ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+
+			$tests[] = $this->assert( 'exemption_variations.parent_id_matches', '59_c' === $resolver::reason_for( 501, array(), 500 ), 'A variation (501) of a product tagged by id (500) resolves to its reason.' );
+			$tests[] = $this->assert( 'exemption_variations.no_parent_no_match', null === $resolver::reason_for( 501, array(), 0 ), 'Without the parent id the variation alone does not match (unchanged behaviour).' );
+			$tests[] = $this->assert( 'exemption_variations.own_id_still_matches', '59_c' === $resolver::reason_for( 500, array(), 0 ), 'A product tagged by its own id still matches.' );
+			$tests[] = $this->assert( 'exemption_variations.category_matches', '59_c' === $resolver::reason_for( 501, array( 77 ), 500 ), 'Category ids passed for the variation match a category tag.' );
+
+			$ev    = new \WebWakeUpWdb\WithdrawalButton\Domain\ArticleFiftyNineEvaluator();
+			$item  = array( 'product_id' => 501, 'parent_id' => 500, 'name' => 'V', 'qty' => 1, 'virtual' => false, 'downloadable' => false, 'type' => 'variation', 'category_ids' => array() );
+			$order = $this->fake_order( 'IT', 'completed', false, array( $item ) );
+			$tests[] = $this->assert( 'exemption_variations.unconditional_item_exempt', ! $ev->has_withdrawable_item( $order ), 'A variation of a parent tagged with an unconditional reason is exempt.' );
+
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_o' => array( 'products' => array( 500 ), 'categories' => array() ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			foreach ( array( 501, 500 ) as $stored_pid ) {
+				$cf = static function ( $consent ) use ( $stored_pid ) {
+					$consent[] = array( 'product_id' => $stored_pid, 'reason_id' => '59_o' );
+					return $consent;
+				};
+				add_filter( 'webwakeupwdb_exemption_consent', $cf );
+				$tests[] = $this->assert( 'exemption_variations.consent_entry_' . $stored_pid, ! $ev->has_withdrawable_item( $order ), 'A consent entry stored against product id ' . $stored_pid . ' matches the variation line.' );
+				remove_filter( 'webwakeupwdb_exemption_consent', $cf );
+			}
+			$tests[] = $this->assert( 'exemption_variations.no_consent_keeps_button', $ev->has_withdrawable_item( $order ), 'A conditional reason without consent keeps the button on a variation.' );
+		} finally {
+			if ( false === $saved ) {
+				delete_option( 'webwakeupwdb_exclusions' );
+			} else {
+				update_option( 'webwakeupwdb_exclusions', $saved );
+			}
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+		}
+
+		if ( ! class_exists( '\WC_Product_Variable' ) || ! function_exists( 'wc_create_order' ) ) {
+			$tests[] = array(
+				'name'   => 'exemption_variations.woocommerce',
+				'status' => 'skip',
+				'output' => 'WooCommerce not active — real variable-product checks skipped.',
+			);
+			return $tests;
+		}
+
+		$cleanup = array();
+		$saved   = get_option( 'webwakeupwdb_exclusions' );
+		try {
+			$term = wp_insert_term( 'WWU smoke category ' . wp_generate_password( 6, false ), 'product_cat' );
+			if ( is_wp_error( $term ) ) {
+				$tests[] = $this->assert( 'exemption_variations.setup', false, 'Could not create a product category: ' . $term->get_error_message() );
+				return $tests;
+			}
+			$cat_id = (int) $term['term_id'];
+
+			$attribute = new \WC_Product_Attribute();
+			$attribute->set_name( 'Size' );
+			$attribute->set_options( array( 'S', 'M' ) );
+			$attribute->set_visible( true );
+			$attribute->set_variation( true );
+			$parent = new \WC_Product_Variable();
+			$parent->set_name( 'WWU smoke variable product' );
+			$parent->set_attributes( array( $attribute ) );
+			$parent->set_category_ids( array( $cat_id ) );
+			$parent_id = $parent->save();
+			$cleanup[] = $parent;
+
+			$variation = new \WC_Product_Variation();
+			$variation->set_parent_id( $parent_id );
+			$variation->set_attributes( array( 'size' => 'S' ) );
+			$variation->set_regular_price( '10' );
+			$variation_id = $variation->save();
+
+			$tests[] = $this->assert( 'exemption_variations.wc_native_gap', array() === $variation->get_category_ids(), 'Precondition: WooCommerce itself returns no categories for the variation.' );
+			$tests[] = $this->assert( 'exemption_variations.wc_category_ids', array( $cat_id ) === \WebWakeUpWdb\WithdrawalButton\Platform\WooCommerceAdapter::product_category_ids( wc_get_product( $variation_id ) ), 'The adapter resolves a variation\'s categories through its parent.' );
+
+			$order = wc_create_order();
+			$order->add_product( wc_get_product( $variation_id ), 1 );
+			$order->set_billing_email( 'buyer@example.com' );
+			$order->save();
+			$cleanup[] = $order;
+
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_c' => array( 'products' => array(), 'categories' => array( $cat_id ) ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			$adapter = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'woocommerce' );
+			$norm    = null !== $adapter ? $adapter->get_order( (string) $order->get_id() ) : null;
+			$line    = ( null !== $norm && ! empty( $norm->items ) ) ? (array) $norm->items[0] : array();
+			$tests[] = $this->assert( 'exemption_variations.wc_item_shape', (int) ( $line['product_id'] ?? 0 ) === $variation_id && (int) ( $line['parent_id'] ?? 0 ) === $parent_id, 'The normalized line keeps the variation id as product_id and exposes parent_id.' );
+			$tests[] = $this->assert( 'exemption_variations.wc_category_tag_matches', null !== $norm && '59_c' === $resolver::reason_for_item( $line, $norm ), 'A category-tagged exemption matches the variation line of a real order.' );
+
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_c' => array( 'products' => array( $parent_id ), 'categories' => array() ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			$tests[] = $this->assert( 'exemption_variations.wc_parent_tag_matches', null !== $norm && '59_c' === $resolver::reason_for_item( $line, $norm ), 'A parent-id-tagged exemption matches the variation line of a real order.' );
+
+			// Block checkout: the Store API cart carries the VARIATION id, so the gating
+			// enumeration must include variation ids.
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_o' => array( 'products' => array(), 'categories' => array( $cat_id ) ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			\WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::flush_cache();
+			$block = new \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent();
+			$m     = new \ReflectionMethod( $block, 'conditional_reason_product_ids' );
+			$m->setAccessible( true );
+			$map     = (array) $m->invoke( $block );
+			$gated   = array_map( 'intval', (array) ( $map['59_o'] ?? array() ) );
+			$tests[] = $this->assert( 'exemption_variations.block_gating_has_variation', in_array( $variation_id, $gated, true ) && in_array( $parent_id, $gated, true ), 'Block-checkout field gating lists the parent and its variation id (got ' . wp_json_encode( $gated ) . ').' );
+		} catch ( \Throwable $e ) {
+			$tests[] = $this->assert( 'exemption_variations.wc_exception', false, get_class( $e ) . ': ' . $e->getMessage() );
+		} finally {
+			foreach ( array_reverse( $cleanup ) as $obj ) {
+				$obj->delete( true );
+			}
+			if ( isset( $cat_id ) ) {
+				wp_delete_term( $cat_id, 'product_cat' );
+			}
+			if ( false === $saved ) {
+				delete_option( 'webwakeupwdb_exclusions' );
+			} else {
+				update_option( 'webwakeupwdb_exclusions', $saved );
+			}
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			\WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::flush_cache();
 		}
 
 		return $tests;

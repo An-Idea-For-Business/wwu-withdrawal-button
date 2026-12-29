@@ -64,14 +64,14 @@ final class WooBlockCheckoutConsent {
 	 *
 	 * @var string
 	 */
-	private const CACHE = 'webwakeupwdb_conditional_product_ids';
+	private const CACHE = 'webwakeupwdb_conditional_product_ids_v2';
 
 	/**
 	 * Max product ids enumerated into a field's JSON Schema (DoS / payload guard).
 	 *
 	 * @var int
 	 */
-	private const MAX_IDS = 300;
+	private const MAX_IDS = 1000;
 
 	/**
 	 * Register hooks. No-op when the Additional Checkout Fields API (with the
@@ -165,7 +165,8 @@ final class WooBlockCheckoutConsent {
 			$item   = (array) $item;
 			$pid    = (int) ( $item['product_id'] ?? 0 );
 			$cats   = array_map( 'intval', (array) ( $item['category_ids'] ?? array() ) );
-			$reason = ExemptionResolver::reason_for( $pid, $cats );
+			$parent = (int) ( $item['parent_id'] ?? 0 );
+			$reason = ExemptionResolver::reason_for( $pid, $cats, $parent );
 			if ( null !== $reason && ExceptionTypes::is_conditional( $reason ) ) {
 				$map[ $reason ][] = $pid;
 			}
@@ -274,7 +275,9 @@ final class WooBlockCheckoutConsent {
 				}
 			}
 
-			$products = array_values( array_unique( array_filter( $products ) ) );
+			// The block checkout's `cart.items` carries the VARIATION id for a variable
+			// product, so enumerate the variations of every tagged parent as well.
+			$products = array_values( array_unique( array_filter( array_merge( $products, $this->variation_ids( $products ) ) ) ) );
 			if ( ! empty( $products ) ) {
 				$map[ (string) $reason ] = array_slice( $products, 0, self::MAX_IDS );
 			}
@@ -282,6 +285,31 @@ final class WooBlockCheckoutConsent {
 
 		set_transient( self::CACHE, $map, HOUR_IN_SECONDS );
 		return $map;
+	}
+
+	/**
+	 * Variation ids of the given parent products (bounded).
+	 *
+	 * @param int[] $parent_ids Product ids (non-variable ids simply have no children).
+	 * @return int[]
+	 */
+	private function variation_ids( array $parent_ids ): array {
+		if ( empty( $parent_ids ) ) {
+			return array();
+		}
+		$ids = get_posts(
+			array(
+				'post_type'        => 'product_variation',
+				'post_status'      => 'publish',
+				'post_parent__in'  => array_slice( $parent_ids, 0, self::MAX_IDS ),
+				'fields'           => 'ids',
+				'posts_per_page'   => self::MAX_IDS,
+				'orderby'          => 'ID',
+				'no_found_rows'    => true,
+				'suppress_filters' => true,
+			)
+		);
+		return array_map( 'intval', (array) $ids );
 	}
 
 	/**

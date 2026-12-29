@@ -40,17 +40,18 @@ final class ExemptionResolver {
 	 */
 	public static function reason_for_item( array $item, NormalizedOrder $order ): ?string {
 		$product_id   = (int) ( $item['product_id'] ?? 0 );
+		$parent_id    = (int) ( $item['parent_id'] ?? 0 );
 		$category_ids = array_map( 'intval', (array) ( $item['category_ids'] ?? array() ) );
 
 		// Back-compat filter (legacy integrators) → treated as a 'manual' exclusion.
 		// Only this order-aware path needs the order context; the rest of the lookup
 		// is order-independent and shared with the checkout path via reason_for().
 		$filtered = array_map( 'intval', (array) apply_filters( 'webwakeupwdb_excluded_product_ids', array(), $order ) );
-		if ( $product_id > 0 && in_array( $product_id, $filtered, true ) ) {
+		if ( ( $product_id > 0 && in_array( $product_id, $filtered, true ) ) || ( $parent_id > 0 && in_array( $parent_id, $filtered, true ) ) ) {
 			return 'manual';
 		}
 
-		return self::reason_for( $product_id, $category_ids );
+		return self::reason_for( $product_id, $category_ids, $parent_id );
 	}
 
 	/**
@@ -61,11 +62,17 @@ final class ExemptionResolver {
 	 * as well as for a placed order. It deliberately does NOT apply the legacy
 	 * `webwakeupwdb_excluded_product_ids` filter — that filter is scoped to a placed order.
 	 *
-	 * @param int   $product_id   Product id.
-	 * @param int[] $category_ids Product category ids.
+	 * A product tagged by id also matches its variations: pass the variation's
+	 * parent product id as `$parent_id` (0 when there is none). The caller keeps the
+	 * variation id as `$product_id`, so consent entries already stored against it
+	 * keep matching.
+	 *
+	 * @param int   $product_id   Product (or variation) id.
+	 * @param int[] $category_ids Product category ids (a variation's come from its parent).
+	 * @param int   $parent_id    Parent product id of a variation, else 0.
 	 * @return string|null Reason id (a key of ExceptionTypes::all()) or null.
 	 */
-	public static function reason_for( int $product_id, array $category_ids ): ?string {
+	public static function reason_for( int $product_id, array $category_ids, int $parent_id = 0 ): ?string {
 		$category_ids = array_map( 'intval', $category_ids );
 
 		foreach ( self::map() as $reason => $sets ) {
@@ -73,6 +80,9 @@ final class ExemptionResolver {
 			$categories = array_map( 'intval', (array) ( $sets['categories'] ?? array() ) );
 
 			if ( $product_id > 0 && in_array( $product_id, $products, true ) ) {
+				return (string) $reason;
+			}
+			if ( $parent_id > 0 && in_array( $parent_id, $products, true ) ) {
 				return (string) $reason;
 			}
 			if ( ! empty( $category_ids ) && ! empty( $categories ) && array_intersect( $category_ids, $categories ) ) {

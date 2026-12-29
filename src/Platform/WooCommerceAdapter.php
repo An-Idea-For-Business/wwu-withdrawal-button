@@ -291,10 +291,47 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
 				'virtual'      => $product ? $product->is_virtual() : false,
 				'downloadable' => $product ? $product->is_downloadable() : false,
 				'type'         => $product ? $product->get_type() : '',
-				'category_ids' => $product ? (array) $product->get_category_ids() : array(),
+				'category_ids' => $product ? self::product_category_ids( $product ) : array(),
+				'parent_id'    => $product ? self::variation_parent_id( $product ) : 0,
 			);
 		}
 		return $items;
+	}
+
+	/**
+	 * The parent product id of a variation, or 0 for any other product.
+	 *
+	 * Lets an exemption tagged on the parent product match its variations; the
+	 * variation id itself stays the line's `product_id` (it is what stored consent
+	 * entries reference).
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return int
+	 */
+	public static function variation_parent_id( \WC_Product $product ): int {
+		return $product->is_type( 'variation' ) ? (int) $product->get_parent_id() : 0;
+	}
+
+	/**
+	 * The category term ids of a product, resolved through the parent for a variation.
+	 *
+	 * A variation carries no `product_cat` terms of its own (WooCommerce stores them
+	 * on the parent), so `WC_Product::get_category_ids()` is empty for it and a
+	 * category-tagged exemption would never match a variable product. Shared by the
+	 * order-items path here and the two checkout-consent classes (cart path).
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return int[]
+	 */
+	public static function product_category_ids( \WC_Product $product ): array {
+		$parent_id = self::variation_parent_id( $product );
+		if ( $parent_id > 0 ) {
+			$parent = wc_get_product( $parent_id );
+			if ( $parent instanceof \WC_Product ) {
+				$product = $parent;
+			}
+		}
+		return array_map( 'intval', (array) $product->get_category_ids() );
 	}
 
 	/**

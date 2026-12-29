@@ -32,6 +32,7 @@ use WebWakeUpWdb\WithdrawalButton\Domain\ConsentText;
 use WebWakeUpWdb\WithdrawalButton\Domain\ExceptionTypes;
 use WebWakeUpWdb\WithdrawalButton\Domain\ExemptionResolver;
 use WebWakeUpWdb\WithdrawalButton\Mail\ExemptionConfirmation;
+use WebWakeUpWdb\WithdrawalButton\Platform\WooCommerceAdapter;
 use WebWakeUpWdb\WithdrawalButton\Security\ClientInfo;
 use WebWakeUpWdb\WithdrawalButton\Storage\LogRepository;
 
@@ -344,8 +345,9 @@ final class WooCheckoutConsent {
 			if ( $pid <= 0 ) {
 				continue;
 			}
-			$cats   = $product ? array_map( 'intval', (array) $product->get_category_ids() ) : array();
-			$reason = ExemptionResolver::reason_for( $pid, $cats );
+			$cats   = $product ? WooCommerceAdapter::product_category_ids( $product ) : array();
+			$parent = $product ? WooCommerceAdapter::variation_parent_id( $product ) : 0;
+			$reason = ExemptionResolver::reason_for( $pid, $cats, $parent );
 			if ( null === $reason || ! ExceptionTypes::is_conditional( $reason ) ) {
 				continue;
 			}
