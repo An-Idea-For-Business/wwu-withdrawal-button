@@ -94,7 +94,7 @@ statement = {
 - Server-side sanitisation in `from_input()` (never trust the form): `(int)` cast, clamp `>= 1`, upper cap, 50-key cap, drop keys not in `products`. Mirrors the existing `products` DoS guards.
 - The quantity is character/integer data on a `<textarea>`-free form; escaped on output (`esc_html`) in the receipt/dashboard. No new injection surface.
 - No new capability or endpoint; rides the existing public withdrawal endpoint (nonce + per-IP rate limit + order-ref/email verification unchanged).
-- The immutable log's hash chain commits to the full statement; adding a field is covered by the existing serialisation (no schema/migration change).
+- The immutable log's hash chain commits to the full statement; adding a field is covered by the existing serialisation (no schema/migration change). At the end of the retention period the statement (including the quantities) is erased from the row and the erasure is recorded in the chain (1.5.0).
 
 ## 10. Performance
 

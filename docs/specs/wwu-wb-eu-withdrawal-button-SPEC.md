@@ -172,7 +172,7 @@ The submission timestamp is authoritative for **timely exercise** (Art. 11a(5)):
 - **`LogChain::verify()`** walks the chain and reports the first broken link (tamper detection), surfaced in the admin dashboard + a smoke test.
 - **OpenTimestamps** — `OpenTimestampsProvider` POSTs `sha256(row_hash)+16-byte nonce` to all 4 public calendars (`a/b.pool.opentimestamps.org`, `a.pool.eternitywall.com`, `ots.btc.catallaxy.com`), stores the partial proof, and a **WP-Cron** poller upgrades it to the Bitcoin-anchored proof (HTTP 404 = still pending). Result = free *data certa*.
 - **`TimestampProvider`** interface (pluggable): `OpenTimestampsProvider` (default), `Rfc3161Provider` (freetsa.org free / Aruba PEC / Namirial paid eIDAS — post-MVP), `NoneProvider` (audit-only). Stored in `{prefix}wwu_wb_timestamps`.
-- **Retention** default **10 years** (contract limitation period), configurable; uninstall offers keep/erase choice (legal-hold awareness).
+- **Retention** default **10 years** (contract limitation period), configurable; uninstall offers keep/erase choice (legal-hold awareness). Since 1.5.0, at the horizon the personal data of each row (payload with the statement, `customer_email`, `ip_full`) is erased: a chained `retention_erased` event first records a keyed digest of what stays in each named row, then the row is blanked and marked (`erased_at`, `erased_by`, schema 7); `verify_chain()` accepts an erased row only when such an event names it with a matching digest.
 
 ### 4.5 Durable medium (G2)
 - **Email** (canonical durable medium) — WooCommerce: a custom `WC_Email` subclass (manageable under WooCommerce → Emails, theme-overridable, locale-switched). FluentCart/standalone: `GenericMailer` with the same templates. Contains full statement content + exact date/time + unique request ID + verification hash.
@@ -252,7 +252,7 @@ CREATE TABLE {prefix}wwu_wb_log (
   KEY idx_created (created_at)
 ) {charset};
 ```
-*Notes:* `DATETIME` (immutable), no `updated_at`, two spaces after `PRIMARY KEY` (dbDelta), raw IP stored because the statute requires it as evidence (GDPR Art. 6(1)(c) basis + Art. 30 record + retention).
+*Notes:* `DATETIME` (immutable), no `updated_at`, two spaces after `PRIMARY KEY` (dbDelta), raw IP stored because the statute requires it as evidence (GDPR Art. 6(1)(c) basis + Art. 30 record) and erased with the rest of the row's personal data at the end of the retention period (1.5.0; columns `erased_at`, `erased_by`).
 
 ### 5.4 Custom table — timestamps `{prefix}wwu_wb_timestamps`
 ```sql
@@ -347,7 +347,7 @@ Every order-scoped shortcode passes through `wwu_wb_assert_order_access()` (logg
 - **Sanitise all input / escape all output**; nonces on all admin forms/AJAX; REST capability checks; no secrets in logs/snapshots/exports (Collector secret-masking; raw IP in the **legal** log is intentional + documented, never in the debug Collector).
 - **PDF safety** — Dompdf `isRemoteEnabled=false`; receipts stored outside web root or under a protected dir with random filenames; served only via HMAC token.
 - **Template-include LFI guard** — `wwu_wb_template_path` results confined via `realpath()` to trusted dirs (trap #50/#49 family); custom query vars namespaced `wwu_wb_*` (trap #49).
-- **GDPR** — log = Art. 6(1)(c) (acknowledgement) + 6(1)(f) (audit); Art. 30 record + DPIA note generated; retention configurable; uninstall keep/erase choice with legal-hold warning.
+- **GDPR** — log = Art. 6(1)(c) (acknowledgement) + 6(1)(f) (audit); Art. 30 record + DPIA note generated; retention configurable, with erasure of the personal data at the end of the period and an auditable record of it (1.5.0); uninstall keep/erase choice with legal-hold warning.
 - **Complianz** — functional scripts never blocked (marker whitelist); no marketing-consent gating of the withdrawal flow (it is contract performance / legal obligation).
 
 ## 10. Performance

@@ -113,7 +113,7 @@ The obligation follows the **consumer**, not the trader's establishment:
 ---
 
 ## 6. GDPR posture for the immutable log
-The log processes personal data (IP, contract data, timestamps). Basis: **Art. 6(1)(c)** (acknowledgement obligation) + **Art. 6(1)(f)** (audit/evidence). Requires an **Art. 30 record of processing** and a **DPIA** note. The plugin generates the privacy-policy clause + a records-of-processing snippet, and stores the **raw IP** (statutorily required as evidence — "data, ora, IP e dati contratto") with configurable retention (default 10 years).
+The log processes personal data (IP, contract data, timestamps). Basis: **Art. 6(1)(c)** (acknowledgement obligation) + **Art. 6(1)(f)** (audit/evidence). Requires an **Art. 30 record of processing** and a **DPIA** note. The plugin generates the privacy-policy clause + a records-of-processing snippet, and stores the **raw IP** (statutorily required as evidence — "data, ora, IP e dati contratto") with configurable retention (default 10 years). At the end of the retention period the plugin erases the personal data of each log entry (the statement with name, email and reason, the customer email, the full IP), the IP kept with the exemption consents and the stored PDF receipts, and records the erasure in the log (event `retention_erased`) so the hash chain still verifies; the generated privacy clause says the data is retained for the period necessary to protect the rights of the parties (10 years by default), which stays true.
 
 ---
 

@@ -80,7 +80,7 @@ exemption defence; for services it is an independent duty + strong best practice
   period — a documented, risk-assessed shorter term (e.g. 24–36 months) is more proportionate
   for pure exemption-defence but leaves a gap against late contractual claims. A genuine
   balancing call.
-- **Design requirements:** (a) make retention **configurable** (default 10y, allow shorter
+- **Design requirements** (all met since 1.5.0, see Gap B below): (a) make retention **configurable** (default 10y, allow shorter
   with a forced justification); (b) an append-only / hash-chained / OpenTimestamps log **still
   needs a deletion-or-anonymisation routine** at horizon end — *"immutable forever"* is itself
   a storage-limitation defect; (c) **never describe the log as "permanent/forever"** in the
@@ -123,8 +123,13 @@ it as legally required.
 - ⬜ **Gap A — durable-medium confirmation (digital = constitutive):** emit + **log the
   dispatch** of a durable-medium confirmation e-mail *before performance begins*, reproducing
   the verbatim consent + acknowledgement. (Tracked: exemptions **P3** / task #43.)
-- ⬜ **Gap B — retention + purge:** configurable retention (default 10y) + a deletion/
-  anonymisation routine at horizon end; stop describing the log as permanent.
+- ✅ **Gap B — retention + purge (done, 1.5.0):** configurable retention (default 10y) and a
+  routine at horizon end. `ConsentRetention` erases the consent-record IP and the stored PDF
+  receipts; `LogErasure` erases the personal data of each log entry (the statement with name,
+  email and reason, the customer email column, the full IP) and appends a chained
+  `retention_erased` event naming each row with a keyed digest of what stays, so the log
+  still verifies. The consent wording and its hash (`exemption_consent`) stay: they carry no
+  personal data. The log is no longer described as permanent.
 - ⬜ **Gap C — GDPR clause:** the `ClauseLibrary` privacy clause must cover this processing
   (purpose, Art. 6(1)(f) interest, retention, Art. 21/17 limits); make IP capture configurable.
 - ⬜ **Optional — admin "consent records" view:** a filterable/exportable list (order, reason,

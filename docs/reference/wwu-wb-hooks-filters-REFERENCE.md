@@ -222,20 +222,20 @@ apply_filters( 'webwakeupwdb_compute_deadline', \DateTimeImmutable $deadline, No
 
 | Param | Type | Description |
 |---|---|---|
-| `$deadline` | `\DateTimeImmutable` | The computed deadline (UTC). |
+| `$deadline` | `\DateTimeImmutable` | The computed deadline: 23:59:59 on the last day in the site's time zone, already moved past Saturdays, Sundays and days for which `webwakeupwdb_is_public_holiday` returned true. |
 | `$order` | `NormalizedOrder` | The normalized order. |
 | `$days` | `int` | The window length already filtered by `webwakeupwdb_withdrawal_window_days`. |
 
-**Purpose.** Allows full control over the deadline DateTimeImmutable object — for example to snap it to end-of-business day, apply holiday extensions, or implement complex calendar rules.
+**Purpose.** Allows full control over the deadline `DateTimeImmutable` — for example to use a calendar the plugin does not know. A returned value that differs from the computed one is taken as known: the deadline is then not treated as an estimate, so an order past it is flagged late.
 
 **Example**
 
 ```php
-// Move the deadline to end of day (23:59:59 UTC) instead of exact time.
+// Give customers of one country two extra days.
 add_filter(
     'webwakeupwdb_compute_deadline',
     function ( \DateTimeImmutable $deadline, $order, int $days ) {
-        return $deadline->setTime( 23, 59, 59 );
+        return 'XX' === $order->country ? $deadline->modify( '+2 days' ) : $deadline;
     },
     10,
     3
@@ -255,7 +255,12 @@ add_filter(
 apply_filters( 'webwakeupwdb_delivery_date', null, NormalizedOrder $order )
 ```
 
-Return the real delivery date of a goods order (`\DateTimeImmutable`, Unix timestamp or date string) when your store knows it, for example from a carrier plugin. Without it the withdrawal period for goods is estimated from the order date and the plugin never flags the order as late on that estimate alone.
+| Param | Type | Description |
+|---|---|---|
+| `$delivered` | `null` | `null` by default. Return `\DateTimeImmutable`, a Unix timestamp or a date string, or `null` when unknown. |
+| `$order` | `NormalizedOrder` | The normalized order. |
+
+Return the date on which the consumer (or a person they named) took physical possession of the goods, for example from a carrier plugin. For an order delivered in several shipments return the LAST delivery; for regular deliveries of goods over a period, the FIRST. Without it the withdrawal period for goods is estimated and the plugin never flags the order as late on that estimate alone: the dashboard and the merchant email show "Check the delivery date" instead. Digital content and services do not use this filter (their period runs from the payment).
 
 ---
 
@@ -267,10 +272,16 @@ Return the real delivery date of a goods order (`\DateTimeImmutable`, Unix times
 | **Fire site** | `src/Domain/WindowCalculator.php` (`WindowCalculator::deadline()`) |
 
 ```php
-apply_filters( 'webwakeupwdb_is_public_holiday', false, \DateTimeImmutable $day )
+apply_filters( 'webwakeupwdb_is_public_holiday', false, \DateTimeImmutable $day, NormalizedOrder $order )
 ```
 
-Return `true` when `$day` (in the site time zone) is a public holiday. A period that would end on a Saturday, a Sunday or such a day ends at the end of the next working day (Regulation (EEC) 1182/71 art. 3(4)). No calendar is bundled.
+| Param | Type | Description |
+|---|---|---|
+| `$holiday` | `bool` | `false` by default. |
+| `$day` | `\DateTimeImmutable` | The day, in the site's time zone. |
+| `$order` | `NormalizedOrder` | The order (use `$order->country` for the consumer's country). |
+
+Return `true` when `$day` is a public holiday. A period that would end on a Saturday, a Sunday or such a day ends at the end of the next working day (Regulation (EEC) 1182/71 art. 3(4); at most 14 steps). No calendar is bundled.
 
 ---
 
@@ -584,11 +595,11 @@ apply_filters( 'webwakeupwdb_service_performed', bool $performed, NormalizedOrde
 
 | Param | Type | Description |
 |---|---|---|
-| `$performed` | `bool` | `true` when the merchant marked this line (or the whole order) as fully performed (order meta), else `false`. |
+| `$performed` | `bool` | `true` when the merchant marked this line as fully performed (order meta `_webwakeupwdb_service_performed_<line id>`), else `false`. |
 | `$order` | `NormalizedOrder` | The normalized order. |
-| `$item` | `array` | The line item being evaluated (tagged `59_a`, with captured consent). |
+| `$item` | `array` | The normalized line being evaluated (tagged `59_a`, with captured consent); `$item['line_id']` is the native order-item id. |
 
-**Purpose.** Art. 16(1)(a) CRD / Art. 59(1)(a) CdC: the right of withdrawal is lost for a service only when it has been **fully performed** (and the consumer consented and acknowledged). Consent alone keeps the button. Order status is no proof (WooCommerce completes virtual orders on payment), so performance is an explicit signal: the WooCommerce order action *Withdrawal: mark services as fully performed*, `ServicePerformance::mark( $platform, $order_ref, $performed, $line )` for any platform, or this filter for an integration that knows (a booking or subscription plugin). The mark is **per line**: `$line` is the line's product id (the variation id for a variation), or `*` for every line; the WooCommerce order actions offer one mark/clear per service line when an order has several, so marking one service never removes the right on another. Stored in order meta `_webwakeupwdb_service_performed` as a JSON object `{"<line>":"<ISO date>"}`; a plain date is read as `*`.
+**Purpose.** Art. 16(1)(a) CRD / Art. 59(1)(a) CdC: the right of withdrawal is lost for a service only when it has been **fully performed** (and the consumer consented and acknowledged). Consent alone keeps the button. Order status is no proof (WooCommerce completes virtual orders on payment), so performance is an explicit signal: the WooCommerce order action *Withdrawal: mark services as fully performed*, `ServicePerformance::mark( $platform, $order_ref, $performed, $line )` for any platform, or this filter for an integration that knows (a booking or subscription plugin). The mark is **per order line**: `$line` is the native order-item id (WooCommerce order item, EDD cart item, FluentCart order item), or `null` for every consented service line of the order; the WooCommerce order actions offer one mark/clear per service line when an order has several, so marking one service never removes the right on another. Each line has its own order meta `_webwakeupwdb_service_performed_<line id>` holding an ISO date; clearing deletes it. `mark()` returns `false` for an unknown order or line and when the write did not stick.
 
 **Example**
 
@@ -607,7 +618,7 @@ add_filter(
 add_filter( 'webwakeupwdb_service_performed', '__return_true' );
 ```
 
-The action `webwakeupwdb_service_performed_marked( string $platform, string $order_ref, bool $performed, string $line )` fires after a mark changes.
+The action `webwakeupwdb_service_performed_marked( string $platform, string $order_ref, bool $performed, string $line )` fires after a mark changes (`$line` is the order-item id as a string); it fires once per line.
 
 ---
 
@@ -778,6 +789,29 @@ add_filter(
     3
 );
 ```
+
+---
+
+### Complianz filters
+
+| Filter | Signature | Purpose |
+|---|---|---|
+| `webwakeupwdb_complianz_regions` | `( string[] $regions )` | Complianz regions whose documents receive the clauses. Default `array( 'eu' )`; the region-less Terms & Conditions document is always eligible, US/CA/AU documents never are unless you add them. An explicitly empty list switches the Terms injection off. |
+| `webwakeupwdb_complianz_elements` | `( array $elements, string $type, string $lang )` | Last edit of the elements added to a Complianz document (`$type` is `privacy-statement` or `terms-conditions`; `privacy-policy` is kept as an alias). |
+| `webwakeupwdb_complianz_terms_native_withdrawal` | `( bool $article, array $opts )` | Whether the Complianz Terms & Conditions already contain a withdrawal article (read from `complianz_tc_options_terms-conditions`, `if_returns = yes`). When true, ours is not added a second time. `$opts` is the add-on's saved options. |
+| `webwakeupwdb_complianz_terms_have_withdrawal_article` | `( bool $article, array $opts )` | Same decision, applied after the filter above, so it has the final say. |
+| `webwakeupwdb_complianz_terms_companion_active` | `( bool $active )` | Override the detection of the Terms & Conditions add-on (settings UI). |
+
+Since 1.5.0 the privacy clause reaches the document `privacy-statement` (EU) and the terms article reaches `terms-conditions`, which Complianz 7.x passes with the region `all`; on sites where the switches were already on, the clauses start appearing after the update. Complianz's own options are never written.
+
+---
+
+### Other filters
+
+| Filter | Signature | Purpose |
+|---|---|---|
+| `webwakeupwdb_policy_sections` | `( array $sections, string $lang )` | Add, remove or reorder the sections of the public "Right of withdrawal" notice; each section is `[ id, heading, body_html, source ]`. |
+| `webwakeupwdb_rfc3161_allow_insecure_http` | `( bool $allow )` | Default `false`; return `true` only on a development site to let the RFC 3161 provider use an `http://` authority. |
 
 ---
 
@@ -1027,6 +1061,40 @@ add_filter( 'webwakeupwdb_rate_limit_window_seconds', function () {
 
 ---
 
+### `webwakeupwdb_lookup_order_refs`
+
+| | |
+|---|---|
+| **Type** | `filter` |
+| **Fire site** | `src/Frontend/OrderAccess.php` (`OrderAccess::lookup()`) |
+
+**Signature**
+
+```php
+apply_filters( 'webwakeupwdb_lookup_order_refs', array $refs, string $email, string $typed, string $platform )
+```
+
+| Param | Type | Description |
+|---|---|---|
+| `$refs` | `string[]` | Internal order references of the email address on this platform, newest first. Filled by the adapter when it implements `Platform\OrderEmailLookup::find_order_refs_by_email( string $email, int $limit ): array`; empty otherwise. |
+| `$email` | `string` | Email typed by the guest. |
+| `$typed` | `string` | Order number typed by the guest (the number the shop prints). |
+| `$platform` | `string` | Adapter key (`woocommerce`, `fluentcart`, `edd`, or a custom one). |
+
+**Purpose.** A guest can look an order up by the number the shop prints. When an order-number plugin keeps that number outside the order, return the internal references the guest could mean; the plugin loads each order and still requires its own email to equal the typed email and its displayed number to equal the typed number, so the filter cannot widen access. At most `OrderAccess::LOOKUP_LIMIT` (50) references per platform are examined; past that the lookup says it is truncated instead of guessing. A number that matches orders on more than one platform ends in the REST error `webwakeupwdb_ambiguous_order` (409).
+
+```php
+add_filter( 'webwakeupwdb_lookup_order_refs', function ( array $refs, string $email, string $typed, string $platform ) {
+    if ( 'woocommerce' !== $platform ) {
+        return $refs;
+    }
+    $ids = wc_get_orders( array( 'billing_email' => $email, 'limit' => 50, 'return' => 'ids' ) );
+    return array_map( 'strval', $ids );
+}, 10, 4 );
+```
+
+---
+
 ## 8. Durable medium / evidence
 
 ### `webwakeupwdb_exemption_confirmation_html`
@@ -1216,8 +1284,8 @@ do_action(
 |---|---|---|
 | `$request_uid` | `string` | UUID that uniquely identifies this withdrawal request (use as idempotency key). |
 | `$order` | `NormalizedOrder` | The platform-agnostic order at the time of confirmation. |
-| `$req` | `WithdrawalRequest` | The full withdrawal request value object (reason, items, timestamps, etc.). |
-| `$log_id` | `int` | ID of the immutable audit log row written for this confirmation. |
+| `$req` | `WithdrawalRequest` | The withdrawal request value object. In an order with products the right does not cover, `$req->products` lists only the covered ones, even when the customer asked for the whole order. |
+| `$log_id` | `int` | ID of the immutable audit log row written for this confirmation (`0` while the write is queued for a retry). |
 | `$adapter` | `OrderDataSource` | The platform adapter that owns the order. |
 
 **Purpose.** The main integration hook — fires once per successful withdrawal confirmation, after the log row is written and the platform order status is updated. Use this to trigger refunds, notify third-party systems, send custom emails, or start a fulfilment-reversal workflow.
@@ -1270,12 +1338,12 @@ do_action(
 
 | Param | Type | Description |
 |---|---|---|
-| `$cancelled` | `bool` | Whether the platform adapter successfully cancelled the subscription. |
+| `$cancelled` | `bool` | `true` when the subscription was cancelled or, for a request made after the period, set to stop renewals at the end of the paid term (`pending-cancel`); `false` when the cancellation failed or was left to the merchant. |
 | `$sub_ref` | `string` | The subscription reference ID on the platform. |
 | `$order` | `NormalizedOrder` | The parent order that triggered the withdrawal. |
 | `$adapter` | `OrderDataSource` | The platform adapter (WooCommerce, FluentCart, etc.). |
 
-**Purpose.** Fires after the service attempts to cancel a subscription linked to a withdrawn order. Hook here to handle success or failure — for example, flag a subscription for manual review when `$cancelled` is `false`.
+**Purpose.** Fires after the service attempts to cancel a subscription linked to a withdrawn order, once per subscription: only the subscriptions created by the withdrawn order and covered by the withdrawn products are touched, each judged on its own period, and a renewal order never triggers it. A late request ends the subscription at the paid term. Each attempt is also recorded as a `subscription_cancelled` log event with the result `cancelled`, `pending-cancel`, `failed` or `manual`. Hook here to handle success or failure — for example, flag a subscription for manual review when `$cancelled` is `false`.
 
 **Example**
 
@@ -1379,6 +1447,27 @@ add_action(
 
 ---
 
+### `webwakeupwdb_confirmation_recovered` _(action)_
+
+| | |
+|---|---|
+| **Type** | `action` |
+| **Fire site** | `src/Storage/LogRepository.php` (`LogRepository::retry()`) |
+
+```php
+do_action( 'webwakeupwdb_confirmation_recovered', string $request_uid )
+```
+
+Fires when a `confirmed` evidence row that could not be written at the time (database unavailable) was written by the scheduled retry (`webwakeupwdb_retry_evidence`). The outbound webhook listens to it so the receiver still gets `withdrawal.confirmed`. `webwakeupwdb_log_written` also fires for that row.
+
+---
+
+### Log rows after the retention period
+
+`webwakeupwdb_log_written` fires once per appended row, including the chained `retention_erased` event written by `Storage\LogErasure` (payload `{ "rows": [ { "id", "digest" } ], "cutoff" }`, ids and keyed digests only, no personal data). Rows named in that event keep their hash link and their `row_hash`, but their payload, `customer_email` and `ip_full` are blank and `erased_at` / `erased_by` are set. A consumer that replicates rows to an external system should replicate that event too and treat a blank payload with `erased_by` set as erased, not corrupt. Helpers: `LogRepository::EVENT_ERASED`, `LogRepository::is_erased( array $row ): bool`, `LogRepository::erased_label( array $row ): string`, `LogRepository::row_digest( array $row ): string`, and `LogRepository::COULD_NOT_VERIFY` (`-1`), the value `verify_chain()` and `chain_status_cached()` return when the database could not be read (never "intact").
+
+---
+
 ## 11. At a glance
 
 | Hook | Type | One-line purpose |
@@ -1387,8 +1476,15 @@ add_action(
 | `webwakeupwdb_applicability_decision` | filter | Replace the computed applicability decision for an order. |
 | `webwakeupwdb_client_ip` | filter | Override the detected client IP used for guest rate-limiting. |
 | `webwakeupwdb_clause_text` | filter | Override a generated legal clause body (pre-contractual / terms / privacy / consent_privacy). |
+| `webwakeupwdb_complianz_elements` | filter | Last edit of the elements added to a Complianz document. |
+| `webwakeupwdb_complianz_regions` | filter | Complianz regions that receive the clauses (default `eu`). |
+| `webwakeupwdb_complianz_terms_companion_active` | filter | Override detection of the Complianz Terms & Conditions add-on. |
+| `webwakeupwdb_complianz_terms_have_withdrawal_article` | filter | Final say on whether Complianz Terms already hold a withdrawal article. |
+| `webwakeupwdb_complianz_terms_native_withdrawal` | filter | Whether Complianz Terms already hold a withdrawal article. |
 | `webwakeupwdb_compute_deadline` | filter | Replace the computed withdrawal deadline `DateTimeImmutable`. |
 | `webwakeupwdb_consent_text` | filter | Replace the statutory consent wording shown at checkout. |
+| `webwakeupwdb_delivery_date` | filter | Supply the real delivery date of a goods order. |
+| `webwakeupwdb_digital_performance_begun` | filter | Say whether performance of digital content has begun. |
 | `webwakeupwdb_edd_order_has_vat_number` | filter | Override B2B/VAT detection for EDD orders. |
 | `webwakeupwdb_eligible_statuses` | filter | Add or remove order statuses that make the button available. |
 | `webwakeupwdb_exception_types` | filter | Register custom Art. 59 exception types or modify existing ones. |
@@ -1400,21 +1496,28 @@ add_action(
 | `webwakeupwdb_fluentcart_product_category_ids` | filter | Override category term IDs for a FluentCart product. |
 | `webwakeupwdb_force_enqueue_frontend` | filter | Force-enqueue frontend assets on pages not auto-detected. |
 | `webwakeupwdb_in_scope_countries` | filter | Add or remove countries from the mandatory in-scope set. |
+| `webwakeupwdb_is_public_holiday` | filter | Mark a day as a public holiday (the period moves to the next working day). |
+| `webwakeupwdb_lookup_order_refs` | filter | Candidate internal order references for a guest's email and typed order number. |
 | `webwakeupwdb_order_admin_url` | filter | Override the admin order-edit URL shown in the Requests Dashboard. |
 | `webwakeupwdb_order_has_vat_number` | filter | Override B2B/VAT detection for WooCommerce orders. |
 | `webwakeupwdb_order_is_renewal` | filter | Override subscription-renewal detection (WooCommerce, FluentCart, EDD). |
 | `webwakeupwdb_ots_calendars` | filter | Customize OpenTimestamps calendar server URLs. |
 | `webwakeupwdb_platform_adapters` | filter | Register a custom platform adapter. |
+| `webwakeupwdb_policy_sections` | filter | Edit the sections of the public withdrawal notice. |
 | `webwakeupwdb_rate_limit_max_attempts` | filter | Change the guest rate-limit attempt cap. |
 | `webwakeupwdb_rate_limit_window_seconds` | filter | Change the guest rate-limit sliding window duration. |
+| `webwakeupwdb_rfc3161_allow_insecure_http` | filter | Development only: allow an `http://` timestamp authority. |
 | `webwakeupwdb_template_path` | filter | Override a frontend template file path. |
 | `webwakeupwdb_service_performed` | filter | Say whether a consented "service fully performed" (Art. 59(1)(a)) line has been performed in full. |
+| `webwakeupwdb_store_regime` | filter | Say whether the store sells goods, services or both. |
 | `webwakeupwdb_store_sells_goods` | filter | Say whether the store sells shippable goods (drops goods-only wording when false). |
 | `webwakeupwdb_timestamp_provider` | filter | Swap in a custom timestamping provider implementation. |
 | `webwakeupwdb_webhook_payload` | filter | Filter the outbound automations webhook payload before signing/sending. |
 | `webwakeupwdb_withdrawal_window_days` | filter | Change the statutory withdrawal period (default: 14 days). |
 | `webwakeupwdb_log_written` | action | Fires after every audit log write — replicate events to external sinks. |
+| `webwakeupwdb_confirmation_recovered` | action | Fires when a withdrawal evidence row that failed to write is written by the retry. |
 | `webwakeupwdb_receipt_sent` | action | Fires after the durable-medium receipt is dispatched to the consumer. |
+| `webwakeupwdb_service_performed_marked` | action | Fires after a service line is marked or cleared as performed. |
 | `webwakeupwdb_subscription_cancel_result` | action | Fires after subscription cancellation is attempted. |
 | `webwakeupwdb_timestamp_anchored` | action | Fires after a log row is successfully anchored by the timestamp provider. |
 | `webwakeupwdb_webhook_delivered` | action | Fires after each outbound webhook delivery attempt (success or failure). |
@@ -1503,3 +1606,44 @@ add_action(
     4
 );
 ```
+
+---
+
+## 13. Template variables, form fields and list rows (changes since 1.4.2)
+
+Theme overrides (`webwakeupwdb_template_path`, or a copy under the theme) receive these variables. Unknown variables must be ignored by an override.
+
+| Template | Variable | Type | Meaning |
+|---|---|---|---|
+| `templates/form/withdrawal-form.php` | `$platform` | `string` | Adapter key of the order (`woocommerce`, `fluentcart`, `edd`). Rendered as `data-platform` and sent as `platform` with every call. |
+| `templates/form/withdrawal-form.php` | `$exempt_items` | `string[]` | Names of the products of the order the right of withdrawal does not cover. Shown as "Not included, because the right of withdrawal does not apply: …". The form lists only the covered products. |
+| `templates/myaccount/withdrawal-list.php` | `$truncated` | `bool` | `true` when older orders were left out of the list (it shows "Only your most recent orders are listed…"). |
+| `templates/myaccount/withdrawal-list.php` | `$rows[n]['status_label']` | `string` | Set for an eligible row: the request status ("Withdrawal requested", "Partially refunded", …), kept separate because an eligible row now shows both the status and the action link. `$rows[n]['status']` is emptied for such a row. A 1.4.2 override that renders either `status` or the link therefore shows the link for the remaining products; a newer override can print `status_label` too. |
+| `templates/public/verify-receipt.php` | `$within_window` | `bool\|null` | `null` once the statement is erased. |
+| `templates/public/verify-receipt.php` | `$erased_label` | `string` | Optional. "Personal data erased on [date], end of the retention period" when the entry was erased; the template then hides the statement-dependent rows and shows a "Personal data" row. |
+| `templates/partials/consumer-guidance.php` | `$guidance_order` | `NormalizedOrder\|null` | Optional. When set, the goods / services wording follows that order's own lines (`StoreProfile::regime_for_order()`). |
+| `templates/button/withdrawal-button.php` | (none) | | The "days left" note reads "About %d day(s) left to withdraw" while the period is an estimate (goods without a delivery date). |
+| `templates/pdf/policy-pdf.php`, `templates/legal/*` | `$disclaimer_html` | `string` | Always `''` since 1.5.0 (the merchant disclaimer is admin-only); kept so an override that reads it does not break. |
+
+**Form fields without JavaScript.** The no-script flow posts `product_qty_hex[<hex>]`, where `<hex>` is `bin2hex()` of the product name, so names that contain brackets (for example "Cap [blue]") survive PHP's form parsing; when no `product_qty_hex` is posted the older `product_qty[<name>]` is read, and a request carrying both is refused. Quantities are capped to what is left of each line.
+
+**REST status values.** `GET /requests` and the per-order status can return `partially_refunded` in addition to `open`, `processed` and `refunded`. See `wwu-wb-rest-api-REFERENCE.md`.
+
+---
+
+## 14. Stored options, transients and schema (visible with WP-CLI)
+
+Useful when you inspect a site with `wp option get` / `wp transient get`. Do not write them by hand.
+
+| Name | Kind | Meaning |
+|---|---|---|
+| `webwakeupwdb_db_version` | option | Installed schema version. Schema **6** adds `KEY idx_event (event,id)` to the log table; schema **7** adds `erased_at`, `erased_by` and `KEY idx_erase (erased_by, created_at)`. |
+| `webwakeupwdb_migration_failed` | option | `{ version, at }` of a schema step that did not take effect (for example the database user may not `ALTER`). The stored version is kept, an admin notice is shown. Deleted when the step succeeds. |
+| `webwakeupwdb_migration_retry` | transient | One hour: keeps a failed step from being retried on every page load. |
+| `webwakeupwdb_evidence_<key>` | option | An evidence row that could not be written, waiting for its retry (`webwakeupwdb_retry_evidence` cron event). Re-queued by `LogRepository::requeue()` on activation and by the daily sweep. |
+| `webwakeupwdb_evidence_failed` | transient | One week: the admin notice "Evidence could not be saved…". |
+| `webwakeupwdb_receipt_wait_<uid>` | option | Marker of a durable-medium acknowledgement that failed and is retried; `ConfirmationDispatcher::requeue()` schedules it again on activation, so it survives a deactivation. |
+| `webwakeupwdb_retention_cursor_<platform>` | option | Where the daily retention sweep of the consent records resumed on `edd` / `fluentcart` (up to 2000 / 5000 orders per run). |
+| `_webwakeupwdb_service_performed_<line id>` | order meta | ISO date the merchant (or `ServicePerformance::mark()`) marked one service line as fully performed. |
+
+Log table columns added in 1.5.0: `erased_at` (`datetime`, null until the personal data is erased) and `erased_by` (id of the chained `retention_erased` event that names the row). REST: `within_window` is nullable and `erased_at` is returned on the list, the detail and the public verification.
