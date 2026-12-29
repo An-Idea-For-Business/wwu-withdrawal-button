@@ -271,11 +271,25 @@ final class WithdrawalService {
 			return new \WP_Error( 'webwakeupwdb_token_invalid', __( 'Invalid confirmation. Please start the withdrawal again.', 'wwu-withdrawal-button' ), array( 'status' => 403 ) );
 		}
 
+		$scope = new WithdrawalScope( $adapter, $order );
+
+		// The evidence is there but the order does not know yet. A recent row belongs to a call still at work, an
+		// older one to a call interrupted halfway, which nobody else will finish: receipt included. What counts is
+		// what was recorded, not what this attempt sends. Looking before appending keeps the order locked: before
+		// MySQL 5.7.5 and MariaDB 10.0.2 the lock of the log would drop it, and two attempts could both finish.
+		$first = $this->log->find( $request_uid, 'confirmed' );
+		if ( $first ) {
+			$payload = json_decode( (string) $first['payload_json'], true );
+			if ( strtotime( $first['created_at'] . ' UTC' ) > time() - MINUTE_IN_SECONDS || ! is_array( $payload['statement'] ?? null ) ) {
+				return $this->busy();
+			}
+			return $this->store_confirmation( $adapter, $order, WithdrawalRequest::from_stored( $payload['statement'] ), $scope, $request_uid, (int) $first['id'], $payload );
+		}
+
 		// Old pending tokens have no snapshot. Validate their submitted fields as in step one.
 		if ( isset( $pending['statement'] ) ) {
 			$req = WithdrawalRequest::from_stored( $pending['statement'] );
 		}
-		$scope = new WithdrawalScope( $adapter, $order );
 		if ( $adapter->is_refunded( $order->order_ref ) || $req->order_ref !== $order->order_ref || ! $scope->normalize( $req )
 			|| ( isset( $pending['statement'] ) && $pending['statement'] !== $req->to_array() )
 			// The statement is about the lines the consumer saw: one added or replaced since then needs a new statement.
@@ -319,18 +333,28 @@ final class WithdrawalService {
 		);
 
 		if ( $log_id < 0 ) {
-			// The row is there but the order does not know yet. A recent one belongs to a call still at work; an
-			// older one to a call interrupted halfway, which nobody else will finish: receipt included.
-			$first = $this->log->find( $request_uid, 'confirmed' );
-			if ( ! $first || strtotime( $first['created_at'] . ' UTC' ) > time() - MINUTE_IN_SECONDS ) {
-				return $this->busy();
-			}
-			$log_id       = -$log_id;
-			$payload      = (array) json_decode( (string) $first['payload_json'], true );
-			$submitted_at = (string) ( $payload['submitted_at'] ?? $submitted_at );
-			$within       = ! empty( $payload['within_window'] );
-			$check_date   = ! empty( $payload['check_delivery'] );
+			return $this->busy(); // Another call recorded it while this one was waiting for the log.
 		}
+
+		return $this->store_confirmation( $adapter, $order, $req, $scope, $request_uid, $log_id, $payload );
+	}
+
+	/**
+	 * Store the order state of a recorded confirmation, while the order is locked.
+	 *
+	 * @param OrderDataSource   $adapter     Platform adapter.
+	 * @param NormalizedOrder   $order       Order.
+	 * @param WithdrawalRequest $req         Recorded statement.
+	 * @param WithdrawalScope   $scope       What was withdrawn before.
+	 * @param string            $request_uid Request UID.
+	 * @param int               $log_id      Log row id, 0 when the evidence could not be written.
+	 * @param array             $payload     Recorded evidence.
+	 * @return array The new confirmation under the key "confirmed".
+	 */
+	private function store_confirmation( OrderDataSource $adapter, NormalizedOrder $order, WithdrawalRequest $req, WithdrawalScope $scope, string $request_uid, int $log_id, array $payload ): array {
+		$submitted_at = (string) ( $payload['submitted_at'] ?? '' );
+		$within       = ! empty( $payload['within_window'] );
+		$check_date   = ! empty( $payload['check_delivery'] );
 
 		// Persist the fallback and running totals together with the operational state.
 		$meta = array(

@@ -367,10 +367,49 @@ final class WebWakeUpWdb_Test_Subscription {
 		$check( $halted && is_wp_error( $early ) && 'webwakeupwdb_busy' === $early->get_error_code() && ! in_array( $token['request_uid'], $sent, true ), 'Right after the interruption the customer is asked to wait' );
 		$row = $log->find( $token['request_uid'], 'confirmed' );
 		$GLOBALS['wpdb']->update( LogTable::name(), array( 'created_at' => gmdate( 'Y-m-d H:i:s', time() - 120 ) ), array( 'id' => $row['id'] ) );
+		// Until the state is stored; the receipt writes its own evidence afterwards.
+		$locks  = array();
+		$stored = false;
+		$watch  = static function ( $sql ) use ( &$locks, &$stored ) {
+			$stored = $stored || false !== strpos( $sql, 'confirmed_uid' ) && 0 !== stripos( ltrim( $sql ), 'SELECT' );
+			if ( ! $stored && false !== strpos( $sql, 'GET_LOCK' ) ) {
+				$locks[] = $sql;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $watch );
 		$late = $go();
+		remove_filter( 'query', $watch );
 		$GLOBALS['wpdb']->update( LogTable::name(), array( 'created_at' => $row['created_at'] ), array( 'id' => $row['id'] ) );
 		$left = new WithdrawalScope( $adapter, $adapter->get_order( $loop ) );
 		$check( ! is_wp_error( $late ) && ! $late['already'] && (int) $row['id'] === $late['log_id'] && 1 === $count( $loop ) && 1 === array_count_values( $sent )[ $token['request_uid'] ] && 2 === $left->choices()['Book']['qty'], 'An interrupted confirmation is finished once, receipt included' );
+		$check( $stored && 1 === count( $locks ), 'Finishing it takes the lock of the order only, which a second lock would drop on old databases' );
+
+		// The same with a statement of 1.4.2, whose pending record holds no snapshot, and another quantity at the second attempt.
+		$loop    = $create();
+		$pick    = $request( $loop, array( 'Book' ), array( 'Book' => 1 ) );
+		$token   = $flow->submit_statement( $adapter, $adapter->get_order( $loop ), $pick );
+		$pending = $adapter->get_meta( $loop, 'pending' );
+		unset( $pending['statement'], $pending['lines'] );
+		$adapter->set_meta( $loop, 'pending', $pending );
+		add_action( 'webwakeupwdb_log_written', $stop, 10, 2 );
+		try {
+			$flow->confirm( $adapter, $adapter->get_order( $loop ), $pick, $token['request_uid'], $token['confirm_token'] );
+		} catch ( RuntimeException $error ) {
+			unset( $error );
+		}
+		remove_action( 'webwakeupwdb_log_written', $stop, 10 );
+		$row = $log->find( $token['request_uid'], 'confirmed' );
+		$GLOBALS['wpdb']->update( LogTable::name(), array( 'created_at' => gmdate( 'Y-m-d H:i:s', time() - 120 ) ), array( 'id' => $row['id'] ) );
+		$seen = null;
+		$note = static function ( $uid, $order, $statement ) use ( &$seen ) {
+			$seen = $statement->product_quantities;
+		};
+		add_action( 'webwakeupwdb_withdrawal_confirmed', $note, 1, 3 );
+		$late = $flow->confirm( $adapter, $adapter->get_order( $loop ), $request( $loop, array( 'Book' ), array( 'Book' => 2 ) ), $token['request_uid'], $token['confirm_token'] );
+		remove_action( 'webwakeupwdb_withdrawal_confirmed', $note, 1 );
+		$GLOBALS['wpdb']->update( LogTable::name(), array( 'created_at' => $row['created_at'] ), array( 'id' => $row['id'] ) );
+		$check( ! is_wp_error( $late ) && array( 'Book' => 1 ) === $adapter->get_meta( $loop, 'withdrawn' ) && array( 'Book' => 1 ) === $seen, 'The recorded quantity counts, not the one of the second attempt' );
 
 		// The order is deleted while a caller still holds it.
 		$gone  = $create();
