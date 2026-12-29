@@ -127,7 +127,7 @@ final class ExceptionTypes {
 	private static function examples(): array {
 		return array(
 			'manual' => __( 'e.g. a product you have assessed individually → tag it here and the button is hidden for it.', 'wwu-withdrawal-button' ),
-			'59_a'   => __( 'e.g. a one-off consulting call performed during the order → button hidden after the buyer consents AND the service is fully performed.', 'wwu-withdrawal-button' ),
+			'59_a'   => __( 'e.g. a one-off consulting call → after the buyer\'s consent the button stays until you mark the order as fully performed; then it is hidden.', 'wwu-withdrawal-button' ),
 			'59_o'   => __( 'e.g. an ebook or video the buyer downloads immediately → button hidden only after the buyer ticks the consent box at checkout.', 'wwu-withdrawal-button' ),
 			'59_c'   => __( 'e.g. a necklace engraved with the buyer\'s text → no withdrawal, button hidden.', 'wwu-withdrawal-button' ),
 			'59_d'   => __( 'e.g. a fresh-food box → no withdrawal, button hidden.', 'wwu-withdrawal-button' ),

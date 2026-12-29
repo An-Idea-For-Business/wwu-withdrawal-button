@@ -55,6 +55,7 @@ final class SmokeTests {
 		'policy'              => 'suite_policy',
 		'complianz_docs'      => 'suite_complianz_docs',
 		'exemption_variations' => 'suite_exemption_variations',
+		'service_performed'   => 'suite_service_performed',
 	);
 
 	/**
@@ -447,6 +448,142 @@ final class SmokeTests {
 			}
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
 			\WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::flush_cache();
+		}
+
+		return $tests;
+	}
+
+	/**
+	 * Suite: Art. 59(1)(a) "service fully performed" needs consent AND performance.
+	 *
+	 * @return array
+	 */
+	private function suite_service_performed(): array {
+		$tests = array();
+		$ev    = new \WebWakeUpWdb\WithdrawalButton\Domain\ArticleFiftyNineEvaluator();
+		$item  = static function ( int $pid ): array {
+			return array( 'product_id' => $pid, 'name' => 'S' . $pid, 'qty' => 1, 'virtual' => true, 'downloadable' => false, 'type' => 'simple', 'category_ids' => array() );
+		};
+
+		$saved = get_option( 'webwakeupwdb_exclusions' );
+		$cf    = static function ( $consent ) {
+			$consent[] = array( 'product_id' => 7001, 'reason_id' => '59_a' );
+			$consent[] = array( 'product_id' => 7002, 'reason_id' => '59_o' );
+			return $consent;
+		};
+		try {
+			update_option(
+				'webwakeupwdb_exclusions',
+				array(
+					'by_reason'           => array(
+						'59_a' => array( 'products' => array( 7001 ), 'categories' => array() ),
+						'59_o' => array( 'products' => array( 7002 ), 'categories' => array() ),
+					),
+					'auto_detect_virtual' => false,
+				)
+			);
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			$svc     = $this->fake_order( 'IT', 'completed', false, array( $item( 7001 ) ) );
+			$digital = $this->fake_order( 'IT', 'completed', false, array( $item( 7002 ) ) );
+
+			$tests[] = $this->assert( 'service_performed.no_consent_keeps_button', $ev->has_withdrawable_item( $svc ), 'No consent: the button stays.' );
+
+			add_filter( 'webwakeupwdb_exemption_consent', $cf );
+			$tests[] = $this->assert( 'service_performed.consent_only_keeps_button', $ev->has_withdrawable_item( $svc ), 'Consent captured but service not performed (even on a "completed" order): the button stays.' );
+			$tests[] = $this->assert( 'service_performed.digital_unchanged', ! $ev->has_withdrawable_item( $digital ), 'Digital content (59_o): consent alone still exempts (unchanged).' );
+
+			$perf = static function () {
+				return true;
+			};
+			add_filter( 'webwakeupwdb_service_performed', $perf );
+			$tests[] = $this->assert( 'service_performed.filter_true_exempts', ! $ev->has_withdrawable_item( $svc ), 'Consent + the performed filter returning true: exempt (pre-1.5.0 behaviour is restorable).' );
+			remove_filter( 'webwakeupwdb_service_performed', $perf );
+
+			remove_filter( 'webwakeupwdb_exemption_consent', $cf );
+			add_filter( 'webwakeupwdb_service_performed', $perf );
+			$tests[] = $this->assert( 'service_performed.performed_without_consent_keeps_button', $ev->has_withdrawable_item( $svc ), 'Performed but no consent: the button stays (consent is still required).' );
+			remove_filter( 'webwakeupwdb_service_performed', $perf );
+		} finally {
+			remove_filter( 'webwakeupwdb_exemption_consent', $cf );
+			if ( false === $saved ) {
+				delete_option( 'webwakeupwdb_exclusions' );
+			} else {
+				update_option( 'webwakeupwdb_exclusions', $saved );
+			}
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+		}
+
+		if ( ! class_exists( '\WC_Product_Simple' ) || ! function_exists( 'wc_create_order' ) ) {
+			$tests[] = array(
+				'name'   => 'service_performed.woocommerce',
+				'status' => 'skip',
+				'output' => 'WooCommerce not active - stored-mark and order-action checks skipped.',
+			);
+			return $tests;
+		}
+
+		$cleanup = array();
+		$saved   = get_option( 'webwakeupwdb_exclusions' );
+		try {
+			$product = new \WC_Product_Simple();
+			$product->set_name( 'WWU smoke service' );
+			$product->set_virtual( true );
+			$product->set_regular_price( '20' );
+			$pid       = $product->save();
+			$cleanup[] = $product;
+
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_a' => array( 'products' => array( $pid ), 'categories' => array() ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+
+			$order = wc_create_order();
+			$order->add_product( wc_get_product( $pid ), 1 );
+			$order->set_billing_email( 'buyer@example.com' );
+			$order->set_billing_country( 'IT' );
+			$order->set_status( 'completed' );
+			$order->update_meta_data( WEBWAKEUPWDB_META_PREFIX . 'consent', array( array( 'product_id' => $pid, 'reason_id' => '59_a', 'consent_kind' => 'service_performed' ) ) );
+			$order->save();
+			$cleanup[] = $order;
+
+			$adapter = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'woocommerce' );
+			$ref     = (string) $order->get_id();
+			$state   = static function () use ( $adapter, $ref ) {
+				return $adapter->get_order( $ref );
+			};
+			$perf = '\WebWakeUpWdb\WithdrawalButton\Domain\ServicePerformance';
+
+			$tests[] = $this->assert( 'service_performed.wc_completed_with_consent_keeps_button', $ev->has_withdrawable_item( $state() ), 'Real "completed" virtual order with stored consent but no performance mark: the button stays.' );
+
+			$actions = (array) apply_filters( 'woocommerce_order_actions', array(), wc_get_order( $order->get_id() ) );
+			$tests[]  = $this->assert( 'service_performed.wc_action_offered', isset( $actions['webwakeupwdb_mark_service_performed'] ) && ! isset( $actions['webwakeupwdb_clear_service_performed'] ), 'The "mark services as fully performed" order action is offered.' );
+
+			$perf::mark( 'woocommerce', $ref, true );
+			$tests[] = $this->assert( 'service_performed.wc_mark_exempts', ! $ev->has_withdrawable_item( $state() ), 'After the merchant marks the order as performed, the consented 59_a line is exempt.' );
+			$actions = (array) apply_filters( 'woocommerce_order_actions', array(), wc_get_order( $order->get_id() ) );
+			$tests[]  = $this->assert( 'service_performed.wc_action_switches', isset( $actions['webwakeupwdb_clear_service_performed'] ) && ! isset( $actions['webwakeupwdb_mark_service_performed'] ), 'Once marked, the order action offers to clear the mark.' );
+
+			$perf::mark( 'woocommerce', $ref, false );
+			$tests[] = $this->assert( 'service_performed.wc_clear_restores', $ev->has_withdrawable_item( $state() ), 'Clearing the mark brings the button back.' );
+
+			$resolver = new \WebWakeUpWdb\WithdrawalButton\Domain\ApplicabilityResolver();
+			$tests[]  = $this->assert( 'service_performed.wc_applicability_shows', $resolver->decide( $state() )->show, 'ApplicabilityResolver shows the function for the consented-but-not-performed order.' );
+
+			$plain = new \WC_Order();
+			$plain->save();
+			$cleanup[] = $plain;
+			$none      = (array) apply_filters( 'woocommerce_order_actions', array(), wc_get_order( $plain->get_id() ) );
+			$tests[]   = $this->assert( 'service_performed.wc_action_hidden_elsewhere', ! isset( $none['webwakeupwdb_mark_service_performed'] ), 'The order action is not offered on orders without a 59_a line.' );
+		} catch ( \Throwable $e ) {
+			$tests[] = $this->assert( 'service_performed.wc_exception', false, get_class( $e ) . ': ' . $e->getMessage() );
+		} finally {
+			foreach ( array_reverse( $cleanup ) as $obj ) {
+				$obj->delete( true );
+			}
+			if ( false === $saved ) {
+				delete_option( 'webwakeupwdb_exclusions' );
+			} else {
+				update_option( 'webwakeupwdb_exclusions', $saved );
+			}
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
 		}
 
 		return $tests;

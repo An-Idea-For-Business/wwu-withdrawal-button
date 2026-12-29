@@ -123,6 +123,7 @@ final class Plugin {
 		// WooCommerce-specific surfaces (status + My Account) when WooCommerce is active.
 		if ( null !== $services->platforms->get( 'woocommerce' ) ) {
 			( new OrderStatus() )->register();
+			( new \WebWakeUpWdb\WithdrawalButton\Platform\WooCommerce\ServicePerformedAction() )->register();
 			( new WooMyAccount() )->register();
 			( new \WebWakeUpWdb\WithdrawalButton\Mail\OrderEmailLink() )->register();
 

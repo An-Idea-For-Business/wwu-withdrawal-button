@@ -55,9 +55,10 @@ final class ArticleFiftyNineEvaluator {
 	 * An item loses the withdrawal right only when it is tagged with a statutory
 	 * exception reason that ACTUALLY applies:
 	 *  - unconditional, non-seal reason → exempt;
-	 *  - conditional reason (service performed / digital immediate) → exempt only
-	 *    when the consumer's consent + acknowledgement was captured (P2 — until then
-	 *    the item stays withdrawable, fail-safe toward the consumer's right);
+	 *  - conditional reason → exempt only when the consumer's consent + acknowledgement
+	 *    was captured (until then the item stays withdrawable, fail-safe toward the
+	 *    consumer's right); for "service fully performed" (59_a) the service must in
+	 *    addition be fully performed, see {@see ServicePerformance};
 	 *  - seal-based reason → never auto-hides at order time (depends on unsealing).
 	 *
 	 * @param array           $item  Normalized item.
@@ -73,7 +74,15 @@ final class ArticleFiftyNineEvaluator {
 					return true;
 				}
 				if ( ! empty( $def['conditional'] ) ) {
-					return ! $this->consent_captured( $order, $item, (string) $reason );
+					if ( ! $this->consent_captured( $order, $item, (string) $reason ) ) {
+						return true;
+					}
+					// "Service fully performed": consent alone does not remove the right —
+					// the service must also be performed in full (Art. 16(1)(a) CRD).
+					if ( ExceptionTypes::CONSENT_SERVICE_PERFORMED === ( $def['consent_kind'] ?? '' ) ) {
+						return ! ServicePerformance::is_performed( $order, $item );
+					}
+					return false;
 				}
 				return false;
 			}
