@@ -214,6 +214,12 @@
 	display: block;
 	margin: 0.35em 0 0.1em;
 }
+/* The full-width field rule above would centre the checkbox on its own line. */
+.webwakeupwdb-products-item input[type="checkbox"] {
+	width: auto;
+	margin: 0 0.4em 0 0;
+	vertical-align: middle;
+}
 .webwakeupwdb-products-qty {
 	display: block;
 	margin: 0 0 0.6em 1.7em;
