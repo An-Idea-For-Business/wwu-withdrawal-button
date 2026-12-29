@@ -271,7 +271,7 @@ final class WithdrawalService {
 			return new \WP_Error( 'webwakeupwdb_token_invalid', __( 'Invalid confirmation. Please start the withdrawal again.', 'wwu-withdrawal-button' ), array( 'status' => 403 ) );
 		}
 
-		$scope = new WithdrawalScope( $adapter, $order );
+		$scope = new WithdrawalScope( $adapter, $order, $request_uid );
 
 		// The evidence is there but the order does not know yet. A recent row belongs to a call still at work, an
 		// older one to a call interrupted halfway, which nobody else will finish: receipt included. What counts is

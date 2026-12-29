@@ -60,8 +60,9 @@ final class WithdrawalScope {
 	 *
 	 * @param OrderDataSource $adapter Order storage.
 	 * @param NormalizedOrder $order   Original order.
+	 * @param string          $except  Request UID to leave out of a reconstruction: a confirmation recorded but not stored yet.
 	 */
-	public function __construct( OrderDataSource $adapter, NormalizedOrder $order ) {
+	public function __construct( OrderDataSource $adapter, NormalizedOrder $order, string $except = '' ) {
 		$ref    = $order->order_ref;
 		$totals = $adapter->get_meta( $ref, 'withdrawn' );
 		if ( is_array( $totals ) ) {
@@ -70,7 +71,7 @@ final class WithdrawalScope {
 		} elseif ( 'wb-requested' === $order->status || $adapter->get_meta( $ref, 'status' ) || $adapter->get_meta( $ref, 'confirmed_uid' ) ) {
 			$this->exhausted = true;
 			foreach ( ( new LogRepository() )->for_order( $order->platform, $ref ) as $row ) {
-				if ( 'confirmed' !== $row['event'] ) {
+				if ( 'confirmed' !== $row['event'] || ( '' !== $except && $except === $row['request_uid'] ) ) {
 					continue;
 				}
 				$payload         = (array) json_decode( (string) $row['payload_json'], true );
