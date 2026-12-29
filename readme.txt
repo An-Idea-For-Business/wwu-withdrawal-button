@@ -2,7 +2,7 @@
 Contributors: mredodos, anideaforbusiness, webwakeup
 Tags: woocommerce, fluentcart, right of withdrawal, recesso, gdpr
 Requires at least: 5.8
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 8.1
 Stable tag: 1.5.0
 License: GPL-3.0-or-later

@@ -13,7 +13,7 @@
  * Text Domain:          wwu-withdrawal-button
  * Domain Path:          /languages
  * WC requires at least: 5.0
- * WC tested up to:      9.9
+ * WC tested up to:      11.4
  *
  * WWU Withdrawal Button is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by the Free
