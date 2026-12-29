@@ -271,6 +271,36 @@ final class SmokeTests {
 			$tests[] = $this->assert( 'complianz.inject.privacy_on', isset( $on['webwakeupwdb_withdrawal_privacy'] ), 'Privacy toggle on: clauses injected for EU privacy-policy.' );
 			$tests[] = $this->assert( 'complianz.inject.terms_off', array() === $docs->inject( array(), 'eu', 'terms-conditions', array() ), 'Terms toggle off: nothing injected for EU terms-conditions.' );
 
+			// Real Complianz 7.x slugs: privacy = 'privacy-statement' (region eu), terms = region 'all'.
+			update_option( 'webwakeupwdb_settings', array_merge( $base, array( 'complianz_inject_privacy' => true, 'complianz_inject_terms' => true ) ) );
+			$ps = $docs->inject( array(), 'eu', 'privacy-statement', array() );
+			$tests[] = $this->assert( 'complianz.inject.privacy_statement_slug', isset( $ps['webwakeupwdb_withdrawal_privacy'] ), 'EU privacy-statement (the Complianz 7.x slug) receives the clauses.' );
+			$tests[] = $this->assert( 'complianz.inject.privacy_statement_us_excluded', array() === $docs->inject( array(), 'us', 'privacy-statement', array() ) && array() === $docs->inject( array(), 'ca', 'privacy-statement', array() ) && array() === $docs->inject( array(), 'au', 'privacy-statement', array() ), 'US/CA/AU privacy statements stay untouched.' );
+			$tests[] = $this->assert( 'complianz.inject.privacy_all_region_excluded', array() === $docs->inject( array(), 'all', 'privacy-statement', array() ), 'The privacy statement is regional: region "all" is not injected.' );
+			$tt = $docs->inject( array(), 'all', 'terms-conditions', array() );
+			$tests[] = $this->assert( 'complianz.inject.terms_all_region', isset( $tt['webwakeupwdb_withdrawal_terms'] ), 'Region-less terms-conditions (region "all") receives the withdrawal article.' );
+			$tests[] = $this->assert( 'complianz.inject.terms_eu_still_works', isset( $docs->inject( array(), 'eu', 'terms-conditions', array() )['webwakeupwdb_withdrawal_terms'] ), 'Terms with region "eu" (old behaviour) still receive the article.' );
+			$tests[] = $this->assert( 'complianz.inject.terms_us_excluded', array() === $docs->inject( array(), 'us', 'terms-conditions', array() ), 'Terms with a US region stay untouched.' );
+			$tests[] = $this->assert( 'complianz.inject.unrelated_untouched', '' === $docs->inject( '', 'eu', 'cookie-statement', array() ), 'An unrelated document keeps its original (even empty-string) elements.' );
+			$tests[] = $this->assert( 'complianz.inject.empty_string_kept_when_off', '' === $docs->inject( '', 'us', 'privacy-statement', array() ), 'A skipped document keeps its original empty-string elements.' );
+
+			// Complianz Terms already link to the merchant's own withdrawal function → no duplicate article.
+			$saved_tc = get_option( 'complianz_tc_options_terms-conditions' );
+			try {
+				update_option( 'complianz_tc_options_terms-conditions', array( 'if_returns_custom' => 'yes', 'if_returns_custom_link' => 'https://example.com/withdraw/' ) );
+				$tests[] = $this->assert( 'complianz.terms.native_link_skips', array() === $docs->inject( array(), 'all', 'terms-conditions', array() ), 'Terms with a native "own withdrawal function" link: our article is not added.' );
+				$tests[] = $this->assert( 'complianz.terms.native_link_privacy_unaffected', isset( $docs->inject( array(), 'eu', 'privacy-statement', array() )['webwakeupwdb_withdrawal_privacy'] ), 'The native terms link does not affect the privacy clauses.' );
+				update_option( 'complianz_tc_options_terms-conditions', array( 'if_returns_custom' => 'yes', 'if_returns_custom_link' => '' ) );
+				$tests[] = $this->assert( 'complianz.terms.native_flag_without_link', isset( $docs->inject( array(), 'all', 'terms-conditions', array() )['webwakeupwdb_withdrawal_terms'] ), 'Native option ticked but no link: our article is still added.' );
+			} finally {
+				if ( false === $saved_tc ) {
+					delete_option( 'complianz_tc_options_terms-conditions' );
+				} else {
+					update_option( 'complianz_tc_options_terms-conditions', $saved_tc );
+				}
+			}
+			$tests[] = $this->assert( 'complianz.flush.safe_without_function', null === \WebWakeUpWdb\WithdrawalButton\Compat\ComplianzDocuments::flush(), 'flush() is a safe no-op when Complianz has no cmplz_flush_documents().' );
+
 			update_option( 'webwakeupwdb_settings', array_merge( $base, array( 'complianz_inject_privacy' => false ) ) );
 			$tests[] = $this->assert( 'complianz.inject.privacy_off', array() === $docs->inject( array(), 'eu', 'privacy-policy', array() ), 'Privacy toggle off: nothing injected.' );
 		} finally {

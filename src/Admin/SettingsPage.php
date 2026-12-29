@@ -185,6 +185,9 @@ final class SettingsPage {
 			echo '<label><input type="checkbox" name="complianz_inject_terms" value="1" ' . checked( $inject_terms, true, false ) . ' /> ';
 			echo esc_html__( 'Add the withdrawal article (and the online / Annex I-B modality) to my Complianz Terms & Conditions.', 'wwu-withdrawal-button' ) . '</label>';
 			echo $this->complianz_preview( $docs->preview_elements( 'terms-conditions', $lang ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside complianz_preview().
+			if ( \WebWakeUpWdb\WithdrawalButton\Compat\ComplianzDocuments::terms_have_native_withdrawal_link() ) {
+				echo '<p class="description">' . esc_html__( 'Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again.', 'wwu-withdrawal-button' ) . '</p>';
+			}
 		} else {
 			echo '<label><input type="checkbox" disabled /> ';
 			echo esc_html__( 'Add the withdrawal article to my Complianz Terms & Conditions.', 'wwu-withdrawal-button' ) . '</label>';

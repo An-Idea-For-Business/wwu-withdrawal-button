@@ -4,7 +4,8 @@
  * merchant's Complianz Privacy Policy and (when the companion add-on is active)
  * Terms & Conditions documents, via the `cmplz_document_elements` filter.
  *
- * Opt-in only (two Settings toggles, default off), **EU region only**, and clearly
+ * Opt-in only (two Settings toggles, default off), **EU regional documents only**
+ * (the region-less Terms & Conditions document is the one exception), and clearly
  * labelled. The text is the merchant's clause override when present, else the
  * built-in default WITHOUT the per-clause sample disclaimer (the admin UI carries
  * the lawyer-review disclaimer; the published document stays clean). This never
@@ -13,8 +14,15 @@
  *
  * Verified contract (docs/analysis/…-complianz-i18n-law-recon-2026-06-19):
  *  - filter `cmplz_document_elements( array $elements, string $region, string $type, array $fields )`, priority 20.
- *  - `$type` slugs: `privacy-policy` | `cookie-policy` | `terms-conditions` (the
- *    last only exists when the `complianz-terms-conditions` companion is active).
+ *  - `$type` slugs: the privacy document is `privacy-statement` in Complianz 7.x
+ *    (verified in config/documents/documents.php of the free plugin; `privacy-policy`
+ *    is kept as an alias for older builds), `terms-conditions` only exists when the
+ *    `complianz-terms-conditions` companion is active.
+ *  - `$region`: the privacy document is regional (`eu`, `uk`, `us`, …); the Terms &
+ *    Conditions document is region-less and arrives as `all` (observed with the
+ *    companion 1.4.1; `eu` is still accepted).
+ *  - the elements are rebuilt on every Complianz load (the filter runs inside
+ *    `load_documents()`), so there is no stored document to regenerate.
  *  - element keys must be plugin-prefixed; `content` is filtered through Complianz KSES.
  *
  * @package WebWakeUpWdb\WithdrawalButton
@@ -60,11 +68,18 @@ final class ComplianzDocuments {
 	 * @param string $region   Complianz region ('eu'|'uk'|'us'|…).
 	 * @param string $type     Document slug ('privacy-policy'|'terms-conditions'|…).
 	 * @param mixed  $fields   Wizard field values (unused).
-	 * @return array
+	 * @return mixed The input untouched when nothing is added (Complianz uses '' as
+	 *               "no elements" for some documents), else the element array.
 	 */
-	public function inject( $elements, $region, $type, $fields ): array {
+	public function inject( $elements, $region, $type, $fields ) {
 		unset( $fields );
+		$original = $elements;
 		$elements = is_array( $elements ) ? $elements : array();
+
+		$kind = self::document_kind( (string) $type );
+		if ( '' === $kind ) {
+			return $original;
+		}
 
 		/**
 		 * Regions where the EU withdrawal clauses are appropriate. Default: EU only —
@@ -74,18 +89,28 @@ final class ComplianzDocuments {
 		 * @param string[] $regions Complianz region slugs.
 		 */
 		$regions = (array) apply_filters( 'webwakeupwdb_complianz_regions', array( 'eu' ) );
-		if ( ! in_array( (string) $region, $regions, true ) ) {
-			return $elements;
+
+		// The Terms & Conditions document has no region of its own: Complianz passes
+		// 'all'. Regional documents (privacy) stay limited to the allowed regions.
+		$region_ok = in_array( (string) $region, $regions, true ) || ( 'terms' === $kind && 'all' === (string) $region );
+		if ( ! $region_ok ) {
+			return $original;
 		}
 
 		$settings = (array) get_option( self::OPTION, array() );
 		$lang     = strtolower( substr( determine_locale(), 0, 2 ) );
 
-		if ( 'privacy-policy' === $type && ! empty( $settings['complianz_inject_privacy'] ) ) {
+		$added = false;
+		if ( 'privacy' === $kind && ! empty( $settings['complianz_inject_privacy'] ) ) {
 			$elements = $this->append_privacy( $elements, $lang );
+			$added    = true;
 		}
-		if ( 'terms-conditions' === $type && ! empty( $settings['complianz_inject_terms'] ) ) {
+		if ( 'terms' === $kind && ! empty( $settings['complianz_inject_terms'] ) && ! self::terms_have_native_withdrawal_link() ) {
 			$elements = $this->append_terms( $elements, $lang );
+			$added    = true;
+		}
+		if ( ! $added ) {
+			return $original;
 		}
 
 		/**
@@ -96,6 +121,50 @@ final class ComplianzDocuments {
 		 * @param string $lang     Two-letter language.
 		 */
 		return (array) apply_filters( 'webwakeupwdb_complianz_elements', $elements, $type, $lang );
+	}
+
+	/**
+	 * Map a Complianz document slug to our two kinds.
+	 *
+	 * @param string $type Complianz document slug.
+	 * @return string 'privacy' | 'terms' | '' (any other document).
+	 */
+	private static function document_kind( string $type ): string {
+		if ( 'privacy-statement' === $type || 'privacy-policy' === $type ) {
+			return 'privacy';
+		}
+		return 'terms-conditions' === $type ? 'terms' : '';
+	}
+
+	/**
+	 * Whether the merchant's Complianz Terms & Conditions already link to their own
+	 * withdrawal function (the companion's "If returns: custom" option + link).
+	 *
+	 * In that case the generated terms already carry a withdrawal article pointing at
+	 * the function, so adding ours would print the article twice: we skip it.
+	 *
+	 * The option shape (`if_returns_custom`, `if_returns_custom_link` inside
+	 * `complianz_tc_options_terms-conditions`) comes from a site report on the
+	 * companion 1.4.1; its source is not public, so it is read defensively and the
+	 * result stays overridable.
+	 *
+	 * @return bool
+	 */
+	public static function terms_have_native_withdrawal_link(): bool {
+		$opts   = (array) get_option( 'complianz_tc_options_terms-conditions', array() );
+		$flag   = $opts['if_returns_custom'] ?? '';
+		$link   = trim( (string) ( $opts['if_returns_custom_link'] ?? '' ) );
+		$active = ! in_array( strtolower( (string) $flag ), array( '', '0', 'no', 'false', 'off' ), true );
+		$native = $active && '' !== $link;
+
+		/**
+		 * Whether the Complianz Terms & Conditions already contain a link to the
+		 * merchant's own withdrawal function (then our terms article is not added).
+		 *
+		 * @param bool                $native Detected state.
+		 * @param array<string,mixed> $opts   The companion's saved terms options.
+		 */
+		return (bool) apply_filters( 'webwakeupwdb_complianz_terms_native_withdrawal', $native, $opts );
 	}
 
 	/**
@@ -159,7 +228,7 @@ final class ComplianzDocuments {
 	 * Build the elements we would inject for a given type — used by the admin
 	 * preview so the merchant sees exactly what will be added before enabling.
 	 *
-	 * @param string $type 'privacy-policy'|'terms-conditions'.
+	 * @param string $type 'privacy-statement'|'privacy-policy'|'terms-conditions'.
 	 * @param string $lang Two-letter language.
 	 * @return array
 	 */
@@ -199,8 +268,11 @@ final class ComplianzDocuments {
 	}
 
 	/**
-	 * Force Complianz to regenerate its documents (call after a settings save so a
-	 * toggle change is reflected without waiting for the next wizard save).
+	 * Ask Complianz to regenerate its documents, where it offers a way to.
+	 *
+	 * Complianz 7.x has no such function: it rebuilds the document elements (and so
+	 * re-runs our filter) on every load, so a toggle change shows at once and this is
+	 * a guarded no-op. Kept for builds that do expose `cmplz_flush_documents()`.
 	 *
 	 * @return void
 	 */
