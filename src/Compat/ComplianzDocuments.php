@@ -105,7 +105,7 @@ final class ComplianzDocuments {
 			$elements = $this->append_privacy( $elements, $lang );
 			$added    = true;
 		}
-		if ( 'terms' === $kind && ! empty( $settings['complianz_inject_terms'] ) && ! self::terms_have_native_withdrawal_link() ) {
+		if ( 'terms' === $kind && ! empty( $settings['complianz_inject_terms'] ) && ! self::terms_withdrawal_state()['article'] ) {
 			$elements = $this->append_terms( $elements, $lang );
 			$added    = true;
 		}
@@ -137,34 +137,47 @@ final class ComplianzDocuments {
 	}
 
 	/**
-	 * Whether the merchant's Complianz Terms & Conditions already link to their own
-	 * withdrawal function (the companion's "If returns: custom" option + link).
+	 * What the merchant's Complianz Terms & Conditions already say about withdrawal.
 	 *
-	 * In that case the generated terms already carry a withdrawal article pointing at
-	 * the function, so adding ours would print the article twice: we skip it.
+	 * Read from the companion's saved options (`complianz_tc_options_terms-conditions`),
+	 * whose meaning was checked in the companion's source (1.4.1):
+	 * - `if_returns = yes`: the generated terms carry a COMPLETE withdrawal article,
+	 *   whichever way the withdrawal is offered, so our article would print twice.
+	 * - `if_returns_custom = yes` (with `if_returns_custom_link`): that article links to
+	 *   the merchant's own withdrawal function; `no`: it uses the Complianz withdrawal form.
+	 * - `if_returns = no`: no withdrawal article at all, only there is ours needed.
 	 *
-	 * The option shape (`if_returns_custom`, `if_returns_custom_link` inside
-	 * `complianz_tc_options_terms-conditions`) comes from a site report on the
-	 * companion 1.4.1; its source is not public, so it is read defensively and the
-	 * result stays overridable.
-	 *
-	 * @return bool
+	 * @return array{article:bool,mode:string,link:string} `mode` is 'own' (link to the
+	 *         merchant's function), 'complianz' (Complianz form) or '' (no article).
 	 */
-	public static function terms_have_native_withdrawal_link(): bool {
-		$opts   = (array) get_option( 'complianz_tc_options_terms-conditions', array() );
-		$flag   = $opts['if_returns_custom'] ?? '';
-		$link   = trim( (string) ( $opts['if_returns_custom_link'] ?? '' ) );
-		$active = ! in_array( strtolower( (string) $flag ), array( '', '0', 'no', 'false', 'off' ), true );
-		$native = $active && '' !== $link;
+	public static function terms_withdrawal_state(): array {
+		$opts    = (array) get_option( 'complianz_tc_options_terms-conditions', array() );
+		$yes     = static function ( $value ): bool {
+			return in_array( strtolower( trim( (string) $value ) ), array( 'yes', '1', 'true', 'on' ), true );
+		};
+		$article = $yes( $opts['if_returns'] ?? '' );
+		$mode    = '';
+		$link    = '';
+		if ( $article ) {
+			$own  = $yes( $opts['if_returns_custom'] ?? '' );
+			$mode = $own ? 'own' : 'complianz';
+			$link = $own ? trim( (string) ( $opts['if_returns_custom_link'] ?? '' ) ) : '';
+		}
 
 		/**
-		 * Whether the Complianz Terms & Conditions already contain a link to the
-		 * merchant's own withdrawal function (then our terms article is not added).
+		 * Whether the Complianz Terms & Conditions already contain a withdrawal article
+		 * (then ours is not added, to avoid printing it twice).
 		 *
-		 * @param bool                $native Detected state.
-		 * @param array<string,mixed> $opts   The companion's saved terms options.
+		 * @param bool                $article Detected state.
+		 * @param array<string,mixed> $opts    The companion's saved terms options.
 		 */
-		return (bool) apply_filters( 'webwakeupwdb_complianz_terms_native_withdrawal', $native, $opts );
+		$article = (bool) apply_filters( 'webwakeupwdb_complianz_terms_have_withdrawal_article', $article, $opts );
+
+		return array(
+			'article' => $article,
+			'mode'    => $article ? $mode : '',
+			'link'    => $link,
+		);
 	}
 
 	/**

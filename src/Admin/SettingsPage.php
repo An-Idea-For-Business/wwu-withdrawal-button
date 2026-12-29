@@ -185,8 +185,21 @@ final class SettingsPage {
 			echo '<label><input type="checkbox" name="complianz_inject_terms" value="1" ' . checked( $inject_terms, true, false ) . ' /> ';
 			echo esc_html__( 'Add the withdrawal article (and the online / Annex I-B modality) to my Complianz Terms & Conditions.', 'wwu-withdrawal-button' ) . '</label>';
 			echo $this->complianz_preview( $docs->preview_elements( 'terms-conditions', $lang ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside complianz_preview().
-			if ( \WebWakeUpWdb\WithdrawalButton\Compat\ComplianzDocuments::terms_have_native_withdrawal_link() ) {
-				echo '<p class="description">' . esc_html__( 'Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again.', 'wwu-withdrawal-button' ) . '</p>';
+			$tc = \WebWakeUpWdb\WithdrawalButton\Compat\ComplianzDocuments::terms_withdrawal_state();
+			if ( $tc['article'] ) {
+				$public_url = \WebWakeUpWdb\WithdrawalButton\Frontend\WithdrawalUrl::public_page_url();
+				echo '<div class="wwu-ui-notice warning" style="margin:8px 0;max-width:860px;"><p style="margin:0 0 6px;">'
+					. esc_html__( 'Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice).', 'wwu-withdrawal-button' ) . '</p>';
+				if ( 'own' === $tc['mode'] ) {
+					echo '<p style="margin:0;">' . esc_html__( 'It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:', 'wwu-withdrawal-button' ) . ' ';
+				} else {
+					echo '<p style="margin:0;">' . esc_html__( 'It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose "Link to my own withdrawal function" and paste this URL:', 'wwu-withdrawal-button' ) . ' ';
+				}
+				echo '' !== $public_url ? '<code>' . esc_html( $public_url ) . '</code>' : esc_html__( '(no public withdrawal page is set yet: create one first)', 'wwu-withdrawal-button' );
+				if ( 'own' === $tc['mode'] && '' !== $tc['link'] ) {
+					echo '<br>' . esc_html__( 'Link currently set in Complianz:', 'wwu-withdrawal-button' ) . ' <code>' . esc_html( $tc['link'] ) . '</code>';
+				}
+				echo '</p></div>';
 			}
 		} else {
 			echo '<label><input type="checkbox" disabled /> ';

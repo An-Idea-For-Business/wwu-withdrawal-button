@@ -2278,13 +2278,6 @@ msgstr ""
 msgid "Marked as withdrawal requested (bulk)."
 msgstr ""
 
-#: src/Platform/WooCommerce/OrderStatus.php:76
-#: src/Platform/WooCommerce/OrderStatus.php:94
-#: src/Platform/WooCommerce/OrderStatus.php:106
-msgctxt "Order status"
-msgid "Withdrawal requested"
-msgstr ""
-
 #: src/Platform/WooCommerce/OrderStatus.php:82
 msgid "Withdrawal requested <span class=\"count\">(%s)</span>"
 msgid_plural "Withdrawal requested <span class=\"count\">(%s)</span>"
@@ -2641,8 +2634,24 @@ msgstr ""
 msgid "Other products excluded by the seller"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:189
-msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
+#: src/Admin/SettingsPage.php:192
+msgid "Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice)."
+msgstr ""
+
+#: src/Admin/SettingsPage.php:194
+msgid "It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:"
+msgstr ""
+
+#: src/Admin/SettingsPage.php:196
+msgid "It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose \"Link to my own withdrawal function\" and paste this URL:"
+msgstr ""
+
+#: src/Admin/SettingsPage.php:200
+msgid "Link currently set in Complianz:"
+msgstr ""
+
+#: src/Admin/SettingsPage.php:198
+msgid "(no public withdrawal page is set yet: create one first)"
 msgstr ""
 
 #: src/Domain/ServicePerformance.php

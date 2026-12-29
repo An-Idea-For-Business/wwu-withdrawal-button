@@ -2646,10 +2646,6 @@ msgstr "WWU Withdrawal Button kräver PHP %1$s eller högre. Du kör PHP %2$s."
 msgid "Other products excluded by the seller"
 msgstr "Övriga produkter som säljaren undantagit"
 
-#: src/Admin/SettingsPage.php:189
-msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
-msgstr "Dina Complianz-villkor länkar redan till din egen ångerfunktion, så den här artikeln läggs inte till igen."
-
 #: src/Domain/ServicePerformance.php
 msgid "Withdrawal Button: services marked as fully performed (Art. 59(1)(a))."
 msgstr "Withdrawal Button: tjänsterna markerade som fullständigt utförda (Art. 59(1)(a))."
@@ -2705,3 +2701,23 @@ msgstr "Du har %d dagar på dig att frånträda avtalet utan att ange något sk�
 #: templates/partials/consumer-guidance.php:60
 msgid "You have %d days to withdraw — counted from the day the contract was concluded."
 msgstr "Du har %d dagar på dig att ångra dig, räknat från den dag avtalet ingicks."
+
+#: src/Admin/SettingsPage.php:192
+msgid "Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice)."
+msgstr "Dina Complianz-villkor innehåller redan en artikel om ångerrätt, så vår läggs inte till (den skulle visas två gånger)."
+
+#: src/Admin/SettingsPage.php:194
+msgid "It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:"
+msgstr "Den länkar till din egen ångerfunktion. Kontrollera att länken är den här pluginens publika ångersida:"
+
+#: src/Admin/SettingsPage.php:196
+msgid "It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose \"Link to my own withdrawal function\" and paste this URL:"
+msgstr "Den använder just nu Complianz ångerformulär, så dina kunder erbjuds två ångerfunktioner. Välj \"Länk till min egen ångerfunktion\" i Complianz villkor och klistra in den här webbadressen:"
+
+#: src/Admin/SettingsPage.php:200
+msgid "Link currently set in Complianz:"
+msgstr "Länk som just nu är inställd i Complianz:"
+
+#: src/Admin/SettingsPage.php:198
+msgid "(no public withdrawal page is set yet: create one first)"
+msgstr "(ingen publik ångersida är inställd ännu: skapa en först)"

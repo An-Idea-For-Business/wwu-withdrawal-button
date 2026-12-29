@@ -66,6 +66,20 @@ final class WithdrawalUrl {
 	}
 
 	/**
+	 * URL of the public withdrawal page (the "public form page" setting), or ''.
+	 *
+	 * @return string
+	 */
+	public static function public_page_url(): string {
+		$page_id = (int) ( Settings::main()['public_form_page_id'] ?? 0 );
+		if ( $page_id <= 0 ) {
+			return '';
+		}
+		$url = get_permalink( $page_id );
+		return is_string( $url ) ? $url : '';
+	}
+
+	/**
 	 * The owner-verified My Account endpoint URL for an order.
 	 *
 	 * @param string $order_ref Order reference.

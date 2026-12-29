@@ -2646,10 +2646,6 @@ msgstr "WWU Withdrawal Button nécessite PHP %1$s ou supérieur. Vous utilisez P
 msgid "Other products excluded by the seller"
 msgstr "Autres produits exclus par le vendeur"
 
-#: src/Admin/SettingsPage.php:189
-msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
-msgstr "Vos Conditions générales Complianz renvoient déjà vers votre propre fonction de rétractation ; cet article n'est donc pas ajouté une seconde fois."
-
 #: src/Domain/ServicePerformance.php
 msgid "Withdrawal Button: services marked as fully performed (Art. 59(1)(a))."
 msgstr "Withdrawal Button : services marqués comme entièrement exécutés (Art. 59(1)(a))."
@@ -2705,3 +2701,23 @@ msgstr "Vous disposez de %d jours pour vous rétracter de ce contrat sans donner
 #: templates/partials/consumer-guidance.php:60
 msgid "You have %d days to withdraw — counted from the day the contract was concluded."
 msgstr "Vous avez %d jours pour vous rétracter, à compter du jour de la conclusion du contrat."
+
+#: src/Admin/SettingsPage.php:192
+msgid "Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice)."
+msgstr "Vos Conditions générales Complianz contiennent déjà un article sur la rétractation, le nôtre n'est donc pas ajouté (il apparaîtrait deux fois)."
+
+#: src/Admin/SettingsPage.php:194
+msgid "It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:"
+msgstr "Il renvoie vers votre propre fonction de rétractation. Vérifiez que le lien est la page publique de rétractation de ce plugin :"
+
+#: src/Admin/SettingsPage.php:196
+msgid "It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose \"Link to my own withdrawal function\" and paste this URL:"
+msgstr "Il utilise actuellement le formulaire de rétractation de Complianz : vos clients se voient donc proposer deux fonctions de rétractation. Dans les Conditions générales Complianz, choisissez \"Lien vers ma propre fonction de rétractation\" et collez cette URL :"
+
+#: src/Admin/SettingsPage.php:200
+msgid "Link currently set in Complianz:"
+msgstr "Lien actuellement défini dans Complianz :"
+
+#: src/Admin/SettingsPage.php:198
+msgid "(no public withdrawal page is set yet: create one first)"
+msgstr "(aucune page publique de rétractation n'est encore définie : créez-en une d'abord)"

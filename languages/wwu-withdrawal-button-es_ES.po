@@ -2646,10 +2646,6 @@ msgstr "WWU Withdrawal Button requiere PHP %1$s o superior. Está ejecutando PHP
 msgid "Other products excluded by the seller"
 msgstr "Otros productos excluidos por el vendedor"
 
-#: src/Admin/SettingsPage.php:189
-msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
-msgstr "Tus Términos y Condiciones de Complianz ya enlazan con tu propia función de desistimiento, por lo que este artículo no se añade de nuevo."
-
 #: src/Domain/ServicePerformance.php
 msgid "Withdrawal Button: services marked as fully performed (Art. 59(1)(a))."
 msgstr "Withdrawal Button: servicios marcados como totalmente prestados (Art. 59(1)(a))."
@@ -2705,3 +2701,23 @@ msgstr "Tienes %d días para desistir de este contrato sin necesidad de indicar 
 #: templates/partials/consumer-guidance.php:60
 msgid "You have %d days to withdraw — counted from the day the contract was concluded."
 msgstr "Tienes %d días para desistir, contados desde el día de la celebración del contrato."
+
+#: src/Admin/SettingsPage.php:192
+msgid "Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice)."
+msgstr "Tus Términos y Condiciones de Complianz ya contienen un artículo sobre el desistimiento, así que no añadimos el nuestro (aparecería dos veces)."
+
+#: src/Admin/SettingsPage.php:194
+msgid "It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:"
+msgstr "Enlaza a tu propia función de desistimiento. Comprueba que el enlace sea la página pública de desistimiento de este plugin:"
+
+#: src/Admin/SettingsPage.php:196
+msgid "It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose \"Link to my own withdrawal function\" and paste this URL:"
+msgstr "Actualmente usa el formulario de desistimiento de Complianz, por lo que tus clientes tienen dos funciones de desistimiento. En Complianz Términos y Condiciones elige \"Enlace a mi propia función de desistimiento\" y pega esta URL:"
+
+#: src/Admin/SettingsPage.php:200
+msgid "Link currently set in Complianz:"
+msgstr "Enlace configurado actualmente en Complianz:"
+
+#: src/Admin/SettingsPage.php:198
+msgid "(no public withdrawal page is set yet: create one first)"
+msgstr "(aún no hay una página pública de desistimiento: crea una primero)"
