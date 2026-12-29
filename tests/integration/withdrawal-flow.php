@@ -207,6 +207,15 @@ final class WebWakeUpWdb_Test_Subscription {
 		return $result;
 	};
 
+	// Make the adapter reload order edits made outside it, as a new page load would.
+	$reload = static function () use ( $adapter ) {
+		$cache = new ReflectionProperty( $adapter, 'cache' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$cache->setAccessible( true );
+		}
+		$cache->setValue( $adapter, array() );
+	};
+
 	try {
 		$ref   = $create();
 		$items = array_values( wc_get_order( $ref )->get_items() );
@@ -280,6 +289,7 @@ final class WebWakeUpWdb_Test_Subscription {
 
 		$old = $create();
 		wc_get_order( $old )->update_status( 'wb-requested' );
+		$reload();
 		$check( ! $services->applicability->decide( $adapter->get_order( $old ) )->show, 'Legacy requested order with no lines is closed' );
 		$old       = $create();
 		$statement = $request( $old, array( 'Book' ) );
@@ -311,12 +321,7 @@ final class WebWakeUpWdb_Test_Subscription {
 		$check( '' !== $path && $store->exists( $uid ), 'Store PDF fixture' );
 		$items[0]->set_name( 'Renamed' );
 		$items[0]->save();
-		// Make the adapter reload order edits made by a different process.
-		$cache = new ReflectionProperty( $adapter, 'cache' );
-		if ( PHP_VERSION_ID < 80100 ) {
-			$cache->setAccessible( true );
-		}
-		$cache->setValue( $adapter, array() );
+		$reload();
 		$plain  = static fn() => 'https://example.org/?rest_route=/receipt';
 		add_filter( 'rest_url', $plain );
 		$resent = ( new ConfirmationDispatcher() )->resend( $uid );
