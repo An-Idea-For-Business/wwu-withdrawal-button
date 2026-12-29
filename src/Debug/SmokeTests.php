@@ -352,6 +352,27 @@ final class SmokeTests {
 			$tests[] = $this->assert( 'exemption_variations.own_id_still_matches', '59_c' === $resolver::reason_for( 500, array(), 0 ), 'A product tagged by its own id still matches.' );
 			$tests[] = $this->assert( 'exemption_variations.category_matches', '59_c' === $resolver::reason_for( 501, array( 77 ), 500 ), 'Category ids passed for the variation match a category tag.' );
 
+			// Precedence (WWU-14): variation itself, then parent, then category - whatever order the reasons were saved in.
+			foreach ( array( 'parent first', 'variation first' ) as $order_name ) {
+				$by = array(
+					'59_a' => array( 'products' => array( 500 ), 'categories' => array( 88 ) ),
+					'59_o' => array( 'products' => array( 501 ), 'categories' => array() ),
+					'59_c' => array( 'products' => array(), 'categories' => array( 77 ) ),
+				);
+				if ( 'variation first' === $order_name ) {
+					$by = array_reverse( $by, true );
+				}
+				update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => $by ) );
+				\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+				$slug = str_replace( ' ', '_', $order_name );
+				$tests[] = $this->assert( 'exemption_variations.precedence_variation_beats_parent.' . $slug, '59_o' === $resolver::reason_for( 501, array(), 500 ), 'An explicit reason on the variation beats the parent\'s (' . $order_name . ').' );
+				$tests[] = $this->assert( 'exemption_variations.precedence_sibling_inherits_parent.' . $slug, '59_a' === $resolver::reason_for( 502, array(), 500 ), 'A sibling variation inherits the parent\'s reason (' . $order_name . ').' );
+				$tests[] = $this->assert( 'exemption_variations.precedence_parent_beats_category.' . $slug, '59_a' === $resolver::reason_for( 502, array( 77 ), 500 ), 'The parent\'s reason beats a category (' . $order_name . ').' );
+				$tests[] = $this->assert( 'exemption_variations.precedence_category_last.' . $slug, '59_c' === $resolver::reason_for( 503, array( 77 ), 999 ), 'A category applies when neither the item nor its parent is tagged (' . $order_name . ').' );
+			}
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_c' => array( 'products' => array( 500 ), 'categories' => array( 77 ) ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+
 			$ev    = new \WebWakeUpWdb\WithdrawalButton\Domain\ArticleFiftyNineEvaluator();
 			$item  = array( 'product_id' => 501, 'parent_id' => 500, 'name' => 'V', 'qty' => 1, 'virtual' => false, 'downloadable' => false, 'type' => 'variation', 'category_ids' => array() );
 			$order = $this->fake_order( 'IT', 'completed', false, array( $item ) );
