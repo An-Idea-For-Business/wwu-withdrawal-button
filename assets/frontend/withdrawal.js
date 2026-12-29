@@ -72,7 +72,8 @@
 			var quantities = Object.create( null );
 			Array.prototype.forEach.call( productCheckboxes, function ( cb ) {
 				products.push( cb.value );
-				var field = form.elements.namedItem( 'product_qty[' + cb.value + ']' );
+				var qtyKey = cb.getAttribute( 'data-qty-key' );
+				var field = form.elements.namedItem( qtyKey ? 'product_qty_hex[' + qtyKey + ']' : 'product_qty[' + cb.value + ']' );
 				if ( field && field.value !== '' ) {
 					quantities[ cb.value ] = field.value;
 				}

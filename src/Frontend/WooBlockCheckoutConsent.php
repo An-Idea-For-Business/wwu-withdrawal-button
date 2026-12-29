@@ -70,21 +70,31 @@ final class WooBlockCheckoutConsent {
 	private const EXT_NS = 'webwakeupwdb';
 
 	/**
-	 * Always validate Store API submissions. Conditional field display requires WC 9.9+.
+	 * Only require and capture acknowledgements where the cart can display them.
 	 *
 	 * @return void
 	 */
 	public function register(): void {
-		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( $this, 'validate' ), 10, 2 );
-		add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'capture' ), 20, 1 );
 		if ( ! function_exists( 'woocommerce_register_additional_checkout_field' ) ) {
 			return;
 		}
-		if ( defined( 'WC_VERSION' ) && version_compare( WC_VERSION, '9.9.0', '<' ) ) {
+		if ( ! defined( 'WC_VERSION' ) || version_compare( WC_VERSION, '9.9.0', '<' ) ) {
 			return; // Conditional (hidden/required) JSON Schema needs WC 9.9.0+.
 		}
+		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( $this, 'validate' ), 10, 2 );
+		add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'capture' ), 20, 1 );
 		add_action( 'woocommerce_init', array( $this, 'register_cart_extension' ), 5 );
 		add_action( 'woocommerce_init', array( $this, 'register_fields' ) );
+	}
+
+	/**
+	 * Clear the old product list for integrations that still invalidate it.
+	 *
+	 * @deprecated 1.5.0 Checkout rules now use the live cart.
+	 * @return void
+	 */
+	public static function flush_cache(): void {
+		delete_transient( 'webwakeupwdb_conditional_product_ids' );
 	}
 
 	/**
@@ -98,7 +108,9 @@ final class WooBlockCheckoutConsent {
 	 * @return void
 	 */
 	public function register_cart_extension(): void {
+		// The Store API may load after plugins_loaded, so check it at woocommerce_init.
 		if ( ! function_exists( 'woocommerce_store_api_register_endpoint_data' ) ) {
+			$this->disable_fields();
 			return;
 		}
 		try {
@@ -121,12 +133,27 @@ final class WooBlockCheckoutConsent {
 					'schema_type'     => ARRAY_A,
 				)
 			);
+			if ( ! is_wp_error( $result ) && false !== $result ) {
+				return;
+			}
 			if ( is_wp_error( $result ) ) {
 				Debug::warn( 'checkout', 'cart_extension_failed', array( 'code' => $result->get_error_code() ) );
 			}
 		} catch ( \Throwable $e ) {
 			Debug::warn( 'checkout', 'cart_extension_failed', array( 'exception' => get_class( $e ) ) );
 		}
+		$this->disable_fields();
+	}
+
+	/**
+	 * Without the cart schema the fields would stay hidden on every order.
+	 *
+	 * @return void
+	 */
+	private function disable_fields(): void {
+		remove_action( 'woocommerce_init', array( $this, 'register_fields' ) );
+		remove_action( 'woocommerce_store_api_checkout_update_order_from_request', array( $this, 'validate' ) );
+		remove_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'capture' ), 20 );
 	}
 
 	/**

@@ -64,7 +64,7 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware, OrderEmail
 	 */
 	public static function eligible_status( string $status ): string {
 		$status = strtolower( $status );
-		if ( 'complete' === $status || 'completed' === $status ) {
+		if ( in_array( $status, array( 'complete', 'completed', 'edd_subscription' ), true ) ) {
 			return 'completed';
 		}
 		return $status;
@@ -97,6 +97,10 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware, OrderEmail
 	 * @return object|null
 	 */
 	private function load( string $order_ref ) {
+		if ( ! ctype_digit( $order_ref ) || (int) $order_ref <= 0 || ltrim( $order_ref, '0' ) !== (string) (int) $order_ref ) {
+			return null;
+		}
+		$order_ref = (string) (int) $order_ref;
 		if ( array_key_exists( $order_ref, $this->cache ) ) {
 			return $this->cache[ $order_ref ];
 		}
@@ -139,6 +143,11 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware, OrderEmail
 	public function get_order( string $order_ref ): ?NormalizedOrder {
 		$order = $this->load( $order_ref );
 		if ( ! $order ) {
+			return null;
+		}
+		// Evidence, tokens and operational metadata must all address the native ID.
+		$order_ref = (string) (int) ( $this->attr( $order, 'id' ) ?? $this->attr( $order, 'ID' ) );
+		if ( '0' === $order_ref ) {
 			return null;
 		}
 

@@ -60,6 +60,10 @@ final class WWU_WB_Integration {
 		'receipt_retry'        => 'suite_receipt_retry',
 		'retention_sweep'      => 'suite_retention_sweep',
 		'timestamp_legacy'     => 'suite_timestamp_legacy',
+		'checkout_compat'      => 'suite_checkout_compat',
+		'fluentcart_lines'     => 'suite_fluentcart_lines',
+		'platform_compat'      => 'suite_platform_compat',
+		'capped_lookup'        => 'suite_capped_lookup',
 	);
 
 	/**
@@ -2711,5 +2715,308 @@ final class WWU_WB_Integration {
 	 */
 	private function skip( string $name, string $reason ): array {
 		return array( 'name' => $name, 'status' => 'skip', 'output' => $reason );
+	}
+
+	/**
+	 * Conditional checkout support and compatibility with pre-upgrade forms.
+	 *
+	 * @return array
+	 */
+	private function suite_checkout_compat(): array {
+		$tests     = array();
+		$block     = new \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent();
+		$supported = defined( 'WC_VERSION' ) && version_compare( WC_VERSION, '9.9.0', '>=' )
+			&& function_exists( 'woocommerce_register_additional_checkout_field' );
+		$hooks     = array(
+			array( 'woocommerce_init', 'register_cart_extension', 5 ),
+			array( 'woocommerce_init', 'register_fields', 10 ),
+			array( 'woocommerce_store_api_checkout_update_order_from_request', 'validate', 10 ),
+			array( 'woocommerce_store_api_checkout_order_processed', 'capture', 20 ),
+		);
+		$block->register();
+		if ( $supported && ! function_exists( 'woocommerce_store_api_register_endpoint_data' ) ) {
+			$block->register_cart_extension();
+		}
+		foreach ( $hooks as list( $hook, $method, $priority ) ) {
+			$registered = has_action( $hook, array( $block, $method ) );
+			remove_action( $hook, array( $block, $method ), $priority );
+			$expected = $supported && ( 'register_cart_extension' === $method || function_exists( 'woocommerce_store_api_register_endpoint_data' ) );
+			$tests[] = $this->assert( 'block_compat.' . $method, ( $expected ? $priority : false ) === $registered, 'Unsupported checkouts neither require nor capture hidden acknowledgements.' );
+		}
+		$callable = is_callable( array( $block, 'flush_cache' ) );
+		if ( $callable ) {
+			$before = $block::cart_extension_data();
+			$block::flush_cache();
+			$callable = $before === $block::cart_extension_data();
+		}
+		$tests[] = $this->assert( 'block_compat.flush_cache', $callable, 'The public 1.4.2 cache invalidator leaves live cart rules intact.' );
+
+		$rows = array(
+			array( 'number' => '1', 'date' => '', 'status' => 'Partial', 'eligible' => true, 'label' => 'Resume', 'url' => home_url( '/resume/' ) ),
+			array( 'number' => '2', 'date' => '', 'status' => 'Closed', 'eligible' => false, 'label' => 'Closed', 'url' => home_url( '/closed/' ) ),
+		);
+		$compat = new ReflectionMethod( Template::class, 'override_rows' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$compat->setAccessible( true );
+		}
+		$legacy = $compat->invoke( null, $rows );
+		// The 1.4.2 template prints an action only for an empty status.
+		$tests[] = $this->assert( 'list_compat.action', '' === $legacy[0]['status'] && 'Partial' === $legacy[0]['status_label'] && 'Closed' === $legacy[1]['status'], 'An old list still offers remaining units without reopening a closed order.' );
+		$html = Template::render( 'myaccount/withdrawal-list.php', array( 'rows' => $rows, 'logged_in' => true ) );
+		$tests[] = $this->assert( 'list_compat.bundled', false !== strpos( $html, 'Partial' ) && false !== strpos( $html, '/resume/' ) && false === strpos( $html, '/closed/' ), 'The bundled list retains the status alongside the remaining action.' );
+
+		$adapter = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'woocommerce' );
+		if ( ! $adapter ) {
+			$tests[] = $this->skip( 'form_compat', 'Needs WooCommerce.' );
+			return $tests;
+		}
+		$wc = wc_create_order();
+		try {
+			$order = $adapter->get_order( (string) $wc->get_id() );
+			$order->email = 'form@example.org';
+			$name = 'Plan [EU]';
+			$order->items = array( array( 'name' => $name, 'qty' => 3, 'product_id' => 0, 'line_id' => 1 ) );
+			$scope = new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order );
+			$flow = new \WebWakeUpWdb\WithdrawalButton\Frontend\NoScriptFlow();
+			$read = new ReflectionMethod( $flow, 'statement' );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$read->setAccessible( true );
+			}
+			$html = ( new \WebWakeUpWdb\WithdrawalButton\Frontend\WooMyAccount() )->render_form( $order, $adapter );
+			$hex = bin2hex( $name );
+			$tests[] = $this->assert( 'form_compat.fields', false !== strpos( $html, 'name="product_qty_hex[' . $hex . ']"' ) && false !== strpos( $html, 'data-qty-key="' . $hex . '"' ), 'The JS and no-script forms identify the same field.' );
+			$cases = array(
+				'legacy'    => array( 'product_qty', $name, '1', 1 ),
+				'blank_old' => array( 'product_qty', $name, '', 3 ),
+				'current'   => array( 'product_qty_hex', $hex, '1', 1 ),
+				'blank'     => array( 'product_qty_hex', $hex, '', 3 ),
+				'wrong'     => array( 'product_qty_hex', 'ff', '1', false ),
+				'invalid'   => array( 'product_qty', $name, '0', false ),
+			);
+			foreach ( $cases as $label => list( $field, $key, $value, $expected ) ) {
+				parse_str( http_build_query( array( 'name' => 'Test', 'products' => array( $name ), $field => array( $key => $value ) ) ), $post );
+				$req = $read->invoke( $flow, $adapter, $order, $post );
+				$actual = $scope->normalize( $req ) ? $req->product_quantities[ $name ] : false;
+				$tests[] = $this->assert( 'form_compat.' . $label, $expected === $actual, 'A parsed form preserves explicit quantities and refuses malformed mappings.' );
+			}
+			$order->items[] = array( 'name' => 'Plan [EU] Plus', 'qty' => 3, 'product_id' => 0, 'line_id' => 2 );
+			parse_str( http_build_query( array( 'products' => array( $name ), 'product_qty' => array( $name => 1, 'Plan [EU] Plus' => '' ) ) ), $post );
+			$tests[] = $this->assert( 'form_compat.collision', ! $read->invoke( $flow, $adapter, $order, $post )->valid_selection, 'A legacy key shared by two lines cannot silently select all units.' );
+		} finally {
+			$wc->delete( true );
+		}
+		return $tests;
+	}
+
+	/**
+	 * Compare guidance and start dates for services, goods and mixed FluentCart lines.
+	 *
+	 * @return array
+	 */
+	private function suite_fluentcart_lines(): array {
+		$tests   = array();
+		$adapter = new \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter();
+		$map     = new ReflectionMethod( $adapter, 'map_items' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$map->setAccessible( true );
+		}
+		$paid = new DateTimeImmutable( '-45 days' );
+		$done = new DateTimeImmutable();
+		$order = new \WebWakeUpWdb\WithdrawalButton\Platform\NormalizedOrder( 'fluentcart', '1', '1', 'lines@example.org', 0, 'IT', 'completed', 'en_US', $paid, $paid, $done, array(), false );
+		$service = (object) array( 'title' => 'Service', 'fulfillment_type' => 'service' );
+		$goods = (object) array( 'title' => 'Goods', 'fulfillment_type' => 'physical' );
+		$window = new \WebWakeUpWdb\WithdrawalButton\Domain\WindowCalculator();
+		foreach ( array( 'services' => array( $service ), 'goods' => array( $goods ), 'mixed' => array( $service, $goods ) ) as $regime => $items ) {
+			$order->items = $map->invoke( $adapter, (object) array( 'order_items' => new ArrayObject( $items ) ) );
+			list( $start, $estimate ) = $window->start( $order );
+			$ships = 'services' !== $regime;
+			$tests[] = $this->assert( 'fc_lines.' . $regime, $regime === StoreProfile::regime_for_order( $order ) && ! $order->items[0]['downloadable'] && $estimate === $ships && ( $ships ? $done : $paid ) === $start, 'A service is virtual without being a download. Goods still use estimated delivery.' );
+		}
+		return $tests;
+	}
+
+	/**
+	 * Same native ID on three platforms, with account and guest access.
+	 *
+	 * @return array
+	 */
+	private function suite_platform_compat(): array {
+		$tests    = array();
+		$services = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance();
+		$registry = $services->platforms;
+		$fc       = $registry->get( 'fluentcart' );
+		$edd      = $registry->get( 'edd' );
+		$woo      = $registry->get( 'woocommerce' );
+		if ( ! $fc || ! $edd || ! $woo ) {
+			return array( $this->skip( 'platform_compat', 'Needs WooCommerce, Easy Digital Downloads and FluentCart together.' ) );
+		}
+		$oa       = \WebWakeUpWdb\WithdrawalButton\Frontend\OrderAccess::class;
+		$ga       = \WebWakeUpWdb\WithdrawalButton\Frontend\GuestAccess::class;
+		$codes    = new \WebWakeUpWdb\WithdrawalButton\Shortcodes\Shortcodes();
+		$account  = new \WebWakeUpWdb\WithdrawalButton\Frontend\WooMyAccount();
+		$previous = get_current_user_id();
+		$query    = $_GET;
+		$email    = 'compat-' . wp_generate_password( 8, false ) . '@example.org';
+		$user     = (int) wp_create_user( $email, wp_generate_password(), $email );
+		$page     = wp_insert_post( array( 'post_type' => 'page', 'post_title' => 'Withdrawal form', 'post_status' => 'publish' ) );
+		$main     = array( 'enabled' => true, 'public_form_page_id' => $page, 'fluentcart_mode' => 'always' );
+		$settings = static function () use ( &$main ) {
+			return $main;
+		};
+		$always = static fn() => array( 'mode' => 'always' );
+		add_filter( 'pre_option_webwakeupwdb_settings', $settings );
+		add_filter( 'pre_option_webwakeupwdb_applicability', $always );
+		add_filter( 'pre_wp_mail', '__return_true' );
+		Settings::flush();
+		$trio = null;
+		try {
+			$trio = $this->make_same_id_orders( $email, $user );
+			$ref  = (string) $trio['id'];
+			\FluentCart\App\Models\Customer::query()->where( 'id', $trio['fc_customer'] )->update( array( 'user_id' => 0 ) );
+			$registry->flush();
+			wp_set_current_user( $user );
+			$_GET = array();
+			$list = \WebWakeUpWdb\WithdrawalButton\Frontend\EligibleOrders::render_for_user( $user );
+			$tests[] = $this->assert( 'chooser_compat.unlinked', ! $fc->verify_owner( $ref, $user ) && false === strpos( $list, 'webwakeupwdb_platform=fluentcart' ), 'Matching email alone does not offer an inaccessible account action.' );
+			preg_match( '/href="([^"]*webwakeupwdb_platform=edd[^"]*)"/', $list, $match );
+			$url = html_entity_decode( $match[1] ?? '', ENT_QUOTES, 'UTF-8' );
+			parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $_GET );
+			$tests[] = $this->assert( 'chooser_compat.edd', 0 === strpos( $url, get_permalink( $page ) ) && false !== strpos( $codes->form( array() ), 'data-platform="edd"' ), 'Following the chooser link opens EDD even for a WooCommerce owner with the same ID.' );
+			ob_start();
+			$account->render_endpoint();
+			$tests[] = $this->assert( 'chooser_compat.old_url', false !== strpos( ob_get_clean(), 'data-platform="edd"' ), 'An older account URL also honours the EDD platform.' );
+			$_GET = array();
+			$html = $account->render_form( $woo->get_order( $ref ), $woo );
+			foreach ( array( 'js' => '/data-platform="([^"]+)"/', 'post' => '/name="platform" value="([^"]+)"/' ) as $transport => $pattern ) {
+				preg_match( $pattern, $html, $match );
+				$result = $oa::resolve( $ref, array( 'platform' => $match[1] ?? '' ) );
+				$tests[] = $this->assert( 'chooser_compat.woo_' . $transport, 'ok' === $result['state'] && 'woocommerce' === $result['adapter']->key(), 'The rendered form identifies WooCommerce on both transports.' );
+			}
+
+			wp_set_current_user( 0 );
+			foreach ( $trio['keys'] as $platform => $key ) {
+				foreach ( array( 'key' => $key, 'access_token' => $ga::mint( $ref, $email, $platform ) ) as $field => $proof ) {
+					$_GET = array( 'webwakeupwdb_platform' => $platform, $field => $proof );
+					if ( 'access_token' === $field && 'woocommerce' !== $platform ) {
+						$_GET['key'] = $trio['keys']['woocommerce'];
+					}
+					$html = $codes->button( array( 'order_id' => $ref ) );
+					preg_match( '/href="([^"]+)"/', $html, $match );
+					$url = html_entity_decode( $match[1] ?? '', ENT_QUOTES, 'UTF-8' );
+					parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $_GET );
+					$other = 'key' === $field ? 'access_token' : 'key';
+					$tests[] = $this->assert( 'guest_compat.' . $platform . '.' . $field, $proof === ( $_GET[ $field ] ?? '' ) && ! isset( $_GET[ $other ] ) && $platform === ( $_GET['webwakeupwdb_platform'] ?? '' ) && false !== strpos( $codes->form( array() ), 'data-platform="' . $platform . '"' ), 'The guest link carries only its own verified proof and opens its own form.' );
+				}
+			}
+
+			$legacy = static function ( string $address, int $bucket ) use ( $ref ): string {
+				$data = implode( '|', array( 'guest', $ref, strtolower( $address ), (string) $bucket ) );
+				return substr( hash_hmac( 'sha256', $data, \WebWakeUpWdb\WithdrawalButton\Security\Secret::get() ), 0, 40 );
+			};
+			$now = (int) floor( time() / 3600 );
+			foreach ( array( 'tag' => $legacy( $email, $now ), 'api' => $ga::mint( $ref, $email ) ) as $source => $token ) {
+				foreach ( array( '', 'edd' ) as $hint ) {
+					$found = $oa::resolve( $ref, array( 'platform' => $hint, 'access_token' => $token ) );
+					$tests[] = $this->assert( 'guest_compat.collision_' . $source . '_' . $hint, 'ok' !== $found['state'], 'A caller-supplied platform cannot remove an unscoped token collision.' );
+				}
+			}
+			$unique = 'other-' . $email;
+			$trio['wc']->set_billing_email( $unique );
+			$trio['wc']->save();
+			$registry->flush();
+			foreach ( array( 'current' => $legacy( $unique, $now ), 'previous' => $legacy( $unique, $now - 1 ), 'expired' => $legacy( $unique, $now - 2 ), 'api' => $ga::mint( $ref, $unique ) ) as $age => $token ) {
+				$found = $oa::resolve( $ref, array( 'access_token' => $token ) );
+				$valid = 'ok' === $found['state'] && 'woocommerce' === $found['adapter']->key();
+				$tests[] = $this->assert( 'guest_compat.' . $age, 'expired' === $age ? 'none' === $found['state'] : $valid, 'Unique unscoped tokens work only in their original time buckets.' );
+			}
+
+			$matrix = array(
+				array( 'on-hold', 'pending', false ),
+				array( 'processing', 'pending', false ),
+				array( 'completed', 'authorized', false ),
+				array( 'completed', 'payment_scheduled', false ),
+				array( 'on-hold', 'paid', true ),
+				array( 'completed', 'paid', true ),
+			);
+			foreach ( $matrix as list( $status, $payment, $eligible ) ) {
+				\FluentCart\App\Models\Order::query()->where( 'id', $trio['id'] )->update( array( 'status' => $status, 'payment_status' => $payment ) );
+				$fc->flush();
+				$order = $fc->get_order( $ref );
+				$tests[] = $this->assert( 'fc_gate.' . $status . '.' . $payment, $eligible === $services->applicability->decide( $order )->show && ( $eligible || null === $order->paid ), 'Fulfilment and creation date cannot substitute for payment.' );
+			}
+			edd_update_order( $trio['id'], array( 'status' => 'edd_subscription' ) );
+			$edd->flush();
+			$renewal = $edd->get_order( '00' . $ref );
+			$tests[] = $this->assert( 'identity_compat.edd', $renewal && $ref === $renewal->order_ref, 'A padded EDD reference resolves to its native ID.' );
+			foreach ( array( false, true ) as $enabled ) {
+				$main['treat_renewals_as_withdrawable'] = $enabled;
+				Settings::flush();
+				$tests[] = $this->assert( 'edd_gate.renewal_' . (int) $enabled, $renewal && $renewal->is_renewal && $enabled === $services->applicability->decide( $renewal )->show, 'A paid EDD renewal follows the merchant opt-in.' );
+			}
+			$fc->set_meta( $ref, 'withdrawn', array() );
+			$fc->batch_meta( '00' . $ref, array( 'locale' => 'it_IT' ) );
+			$found = $oa::resolve( '00' . $ref, array( 'key' => $trio['keys']['fluentcart'] ) );
+			$tests[] = $this->assert( 'identity_compat.fluentcart', 'ok' === $found['state'] && $ref === $found['order']->order_ref && 'it_IT' === $fc->get_meta( $ref, 'locale' ) && array() === $fc->get_meta( '00' . $ref, 'withdrawn' ) && ! $services->applicability->decide( $found['order'] )->show, 'A padded ID shares canonical metadata and cannot reopen an exhausted order.' );
+		} finally {
+			$_GET = $query;
+			wp_set_current_user( $previous );
+			if ( $trio ) {
+				delete_option( 'webwakeupwdb_fc_' . $trio['id'] );
+				delete_option( 'webwakeupwdb_fc_00' . $trio['id'] );
+				$this->drop_same_id_orders( $trio );
+			}
+			wp_delete_post( $page, true );
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+			wp_delete_user( $user );
+			remove_filter( 'pre_wp_mail', '__return_true' );
+			remove_filter( 'pre_option_webwakeupwdb_settings', $settings );
+			remove_filter( 'pre_option_webwakeupwdb_applicability', $always );
+			Settings::flush();
+			$registry->flush();
+		}
+		return $tests;
+	}
+
+	/**
+	 * A numeric order number after the lookup cap may shadow a different internal ID.
+	 *
+	 * @return array
+	 */
+	private function suite_capped_lookup(): array {
+		$adapter = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'woocommerce' );
+		if ( ! $adapter ) {
+			return array( $this->skip( 'capped_lookup', 'Needs WooCommerce.' ) );
+		}
+		$oa = \WebWakeUpWdb\WithdrawalButton\Frontend\OrderAccess::class;
+		$email = 'cap-' . wp_generate_password( 6, false ) . '@example.org';
+		$old = wc_create_order();
+		$new = wc_create_order();
+		$typed = (string) $new->get_id();
+		$printed = static function ( $number, $order ) use ( $old, $typed ) {
+			return $order->get_id() === $old->get_id() ? $typed : 'INV-' . $number;
+		};
+		$refs = array_merge( array( $typed ), range( 900001, 900000 + $oa::LOOKUP_LIMIT - 1 ), array( $old->get_id() ) );
+		$filter = static function () use ( &$refs ) {
+			return $refs;
+		};
+		try {
+			foreach ( array( $old, $new ) as $wc ) {
+				$wc->set_billing_email( $email );
+				$wc->save();
+			}
+			add_filter( 'woocommerce_order_number', $printed, 10, 2 );
+			add_filter( 'webwakeupwdb_lookup_order_refs', $filter );
+			$tests[] = $this->assert( 'number_compat.capped', array() === $oa::lookup( $typed, $email, 'woocommerce' ), 'A truncated scan cannot fall back to the wrong internal ID.' );
+			$refs = array( $typed, $old->get_id() );
+			$found = $oa::lookup( $typed, $email, 'woocommerce' );
+			$tests[] = $this->assert( 'number_compat.complete', 1 === count( $found ) && (string) $old->get_id() === $found[0][1]->order_ref, 'A visible printed number takes precedence over the internal ID.' );
+		} finally {
+			remove_filter( 'webwakeupwdb_lookup_order_refs', $filter );
+			remove_filter( 'woocommerce_order_number', $printed, 10 );
+			$old->delete( true );
+			$new->delete( true );
+			$adapter->flush();
+		}
+		return $tests;
 	}
 }

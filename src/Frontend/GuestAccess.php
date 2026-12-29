@@ -61,6 +61,10 @@ final class GuestAccess {
 			if ( hash_equals( self::token( $order_ref, $email, $bucket, $platform ), $token ) ) {
 				return true;
 			}
+			// 1.4.2 omitted the platform component entirely. Keep its original two buckets.
+			if ( '' === $platform && hash_equals( self::token( $order_ref, $email, $bucket, null ), $token ) ) {
+				return true;
+			}
 		}
 		return false;
 	}
@@ -86,15 +90,16 @@ final class GuestAccess {
 	/**
 	 * Compute the HMAC token for a bucket.
 	 *
-	 * @param string $order_ref Order reference.
-	 * @param string $email     Email.
-	 * @param int    $bucket    Time bucket.
-	 * @param string $platform  Adapter key.
+	 * @param string      $order_ref Order reference.
+	 * @param string      $email     Email.
+	 * @param int         $bucket    Time bucket.
+	 * @param string|null $platform  Adapter key, null for the 1.4.2 format.
 	 * @return string
 	 */
-	private static function token( string $order_ref, string $email, int $bucket, string $platform = '' ): string {
+	private static function token( string $order_ref, string $email, int $bucket, ?string $platform ): string {
 		$secret = \WebWakeUpWdb\WithdrawalButton\Security\Secret::get();
-		$data   = implode( '|', array( 'guest', $platform, $order_ref, strtolower( $email ), (string) $bucket ) );
+		$prefix = null === $platform ? 'guest' : 'guest|' . $platform;
+		$data   = implode( '|', array( $prefix, $order_ref, strtolower( $email ), (string) $bucket ) );
 		return substr( hash_hmac( 'sha256', $data, $secret ), 0, 40 );
 	}
 

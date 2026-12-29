@@ -90,7 +90,7 @@ final class Shortcodes {
 		if ( ! $ctx ) {
 			return '';
 		}
-		list( $adapter, $order ) = $ctx;
+		list( $adapter, $order, $cred ) = $ctx;
 		if ( ! Services::instance()->applicability->decide( $order )->show ) {
 			return '';
 		}
@@ -99,7 +99,7 @@ final class Shortcodes {
 		return Template::render(
 			'button/withdrawal-button.php',
 			array(
-				'url'            => $this->form_url( $order ),
+				'url'            => $this->form_url( $adapter, $order, $cred ),
 				'label'          => $services->labels->withdraw_label( $order->country, $locale ),
 				'days_remaining' => $services->window->days_remaining( $order ),
 			)
@@ -271,32 +271,45 @@ final class Shortcodes {
 	 * Resolve an order + verify the caller may access it.
 	 *
 	 * @param string $order_ref Order reference.
-	 * @return array{0:OrderDataSource,1:NormalizedOrder}|null
+	 * @return array{0:OrderDataSource,1:NormalizedOrder,2:array}|null
 	 */
 	private function resolve_order_access( string $order_ref ): ?array {
-		$found = OrderAccess::resolve( $order_ref, OrderAccess::credentials( array(
-			'platform'     => isset( $_GET['webwakeupwdb_platform'] ) ? wp_unslash( $_GET['webwakeupwdb_platform'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			'key'          => isset( $_GET['key'] ) ? wp_unslash( $_GET['key'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			'access_token' => isset( $_GET['access_token'] ) ? wp_unslash( $_GET['access_token'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		) ) );
+		$cred  = OrderAccess::credentials(
+			array(
+				'platform'     => isset( $_GET['webwakeupwdb_platform'] ) ? wp_unslash( $_GET['webwakeupwdb_platform'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				'key'          => isset( $_GET['key'] ) ? wp_unslash( $_GET['key'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				'access_token' => isset( $_GET['access_token'] ) ? wp_unslash( $_GET['access_token'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			)
+		);
+		$found = OrderAccess::resolve( $order_ref, $cred );
 		if ( 'ambiguous' === $found['state'] ) {
 			$this->ambiguous = true;
 		}
-		return 'ok' === $found['state'] ? array( $found['adapter'], $found['order'] ) : null;
+		return 'ok' === $found['state'] ? array( $found['adapter'], $found['order'], $cred ) : null;
 	}
 
 	/**
 	 * Build the withdrawal-form URL for an order, viewer-aware.
 	 *
-	 * Delegates to the shared WithdrawalUrl helper: logged-in customers get the
-	 * My Account endpoint, guests get the public form page (no login) carrying the
-	 * order key. See WithdrawalUrl::resolve().
+	 * Owners need no credential. Otherwise resolution established that either
+	 * the key or the token belongs to this order. Never forward both.
 	 *
-	 * @param NormalizedOrder $order Order.
+	 * @param OrderDataSource $adapter Adapter that proved access.
+	 * @param NormalizedOrder $order   Order.
+	 * @param array           $cred    Sanitized credentials.
 	 * @return string
 	 */
-	private function form_url( NormalizedOrder $order ): string {
-		return OrderAccess::with_platform( WithdrawalUrl::resolve( $order->order_ref ), $order->platform );
+	private function form_url( OrderDataSource $adapter, NormalizedOrder $order, array $cred ): string {
+		$key   = '';
+		$token = '';
+		if ( ! OrderAccess::has_access( $adapter, $order, array() ) ) {
+			if ( '' !== $cred['key'] && $adapter->verify_guest_key( $order->order_ref, $cred['key'] ) ) {
+				$key = $cred['key'];
+			} else {
+				$token = $cred['access_token'];
+			}
+		}
+		return OrderAccess::with_platform( WithdrawalUrl::resolve( $order->order_ref, $key, $order->platform, $token ), $order->platform );
 	}
 
 	/**

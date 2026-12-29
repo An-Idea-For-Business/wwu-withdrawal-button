@@ -16,6 +16,7 @@ namespace WebWakeUpWdb\WithdrawalButton\Frontend;
 
 use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest;
+use WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope;
 use WebWakeUpWdb\WithdrawalButton\Platform\NormalizedOrder;
 use WebWakeUpWdb\WithdrawalButton\Platform\OrderDataSource;
 
@@ -55,23 +56,9 @@ final class NoScriptFlow {
 	public function handle_statement(): void {
 		$this->enforce_rate_limit();
 		$this->verify_nonce();
-		$ctx = $this->resolve();
-		list( $adapter, $order ) = $ctx;
+		list( $adapter, $order ) = $this->resolve();
 
-		/* phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized inside from_input(). */
-		$raw_products = isset( $_POST['products'] ) && is_array( $_POST['products'] ) ? wp_unslash( $_POST['products'] ) : array();
-		$raw_qty      = isset( $_POST['product_qty'] ) && is_array( $_POST['product_qty'] ) ? wp_unslash( $_POST['product_qty'] ) : array();
-		/* phpcs:enable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized */
-		$req = WithdrawalRequest::from_input(
-			array(
-				'name'      => isset( $_POST['name'] ) ? wp_unslash( $_POST['name'] ) : '',
-				'order_ref' => $order->order_ref,
-				'email'     => isset( $_POST['email'] ) ? wp_unslash( $_POST['email'] ) : $order->email,
-				'reason'    => isset( $_POST['reason'] ) ? wp_unslash( $_POST['reason'] ) : '',
-				'products'  => $raw_products,
-				'product_qty' => $raw_qty,
-			)
-		);
+		$req = $this->statement( $adapter, $order, wp_unslash( $_POST ) );
 		if ( ! $req->is_valid() ) {
 			$this->render_page(
 				__( 'Withdrawal', 'wwu-withdrawal-button' ),
@@ -108,7 +95,7 @@ final class NoScriptFlow {
 			$body .= '<input type="hidden" name="products[]" value="' . esc_attr( $product_name ) . '" />';
 		}
 		foreach ( $req->product_quantities as $product_name => $product_qty ) {
-			$body .= '<input type="hidden" name="product_qty[' . esc_attr( (string) $product_name ) . ']" value="' . esc_attr( (string) $product_qty ) . '" />';
+			$body .= '<input type="hidden" name="product_qty_hex[' . esc_attr( bin2hex( (string) $product_name ) ) . ']" value="' . esc_attr( (string) $product_qty ) . '" />';
 		}
 		$body .= '<input type="hidden" name="platform" value="' . esc_attr( $order->platform ) . '" />';
 		$body .= '<input type="hidden" name="key" value="' . esc_attr( $key ) . '" />';
@@ -128,23 +115,9 @@ final class NoScriptFlow {
 	public function handle_confirm(): void {
 		$this->enforce_rate_limit();
 		$this->verify_nonce();
-		$ctx = $this->resolve( true );
-		list( $adapter, $order ) = $ctx;
+		list( $adapter, $order ) = $this->resolve( true );
 
-		/* phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized inside from_input(). */
-		$raw_products_confirm = isset( $_POST['products'] ) && is_array( $_POST['products'] ) ? wp_unslash( $_POST['products'] ) : array();
-		$raw_qty_confirm      = isset( $_POST['product_qty'] ) && is_array( $_POST['product_qty'] ) ? wp_unslash( $_POST['product_qty'] ) : array();
-		/* phpcs:enable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized */
-		$req = WithdrawalRequest::from_input(
-			array(
-				'name'      => isset( $_POST['name'] ) ? wp_unslash( $_POST['name'] ) : '',
-				'order_ref' => $order->order_ref,
-				'email'     => isset( $_POST['email'] ) ? wp_unslash( $_POST['email'] ) : $order->email,
-				'reason'    => isset( $_POST['reason'] ) ? wp_unslash( $_POST['reason'] ) : '',
-				'products'  => $raw_products_confirm,
-				'product_qty' => $raw_qty_confirm,
-			)
-		);
+		$req         = $this->statement( $adapter, $order, wp_unslash( $_POST ) );
 		$request_uid = isset( $_POST['request_uid'] ) ? sanitize_text_field( wp_unslash( $_POST['request_uid'] ) ) : '';
 		$token       = isset( $_POST['confirm_token'] ) ? sanitize_text_field( wp_unslash( $_POST['confirm_token'] ) ) : '';
 
@@ -161,6 +134,70 @@ final class NoScriptFlow {
 				? esc_html__( 'Your withdrawal has been registered. We have emailed you a confirmation on a durable medium.', 'wwu-withdrawal-button' )
 				: esc_html__( 'Your withdrawal has been registered. Your confirmation email will follow.', 'wwu-withdrawal-button' ) ) . '</p>'
 		);
+	}
+
+	/**
+	 * Map form fields back to the server's choices before normalizing either step.
+	 *
+	 * PHP stops an array key at the first closing bracket. For 1.4.2 theme
+	 * overrides recover a shortened key only when it identifies one line.
+	 *
+	 * @param OrderDataSource $adapter Order storage.
+	 * @param NormalizedOrder $order   Verified order.
+	 * @param array           $post    Unslashed form fields.
+	 * @return WithdrawalRequest
+	 */
+	private function statement( OrderDataSource $adapter, NormalizedOrder $order, array $post ): WithdrawalRequest {
+		$hex     = isset( $post['product_qty_hex'] );
+		$fields  = $hex ? $post['product_qty_hex'] : ( $post['product_qty'] ?? array() );
+		$valid   = is_array( $fields ) && ! ( $hex && isset( $post['product_qty'] ) );
+		$choices = ( new WithdrawalScope( $adapter, $order ) )->choices();
+		$keys    = array();
+		foreach ( $choices as $name => $item ) {
+			$raw            = (string) $item['name'];
+			$key            = $hex ? bin2hex( $raw ) : explode( ']', $raw, 2 )[0];
+			$keys[ $key ][] = (string) $name;
+			// Confirmation carries the normalized name, including single units.
+			if ( $hex && (string) $name !== $raw ) {
+				$keys[ bin2hex( (string) $name ) ][] = (string) $name;
+			}
+		}
+
+		$quantities = array();
+		foreach ( (array) $fields as $key => $value ) {
+			if ( ! isset( $keys[ $key ] ) || 1 !== count( $keys[ $key ] ) || ! is_string( $value ) ) {
+				$valid = false;
+				continue;
+			}
+			$name = $keys[ $key ][0];
+			if ( isset( $quantities[ $name ] ) ) {
+				$valid = false;
+			}
+			$quantities[ $name ] = $value;
+		}
+		$request = WithdrawalRequest::from_input(
+			array(
+				'name'        => $post['name'] ?? '',
+				'order_ref'   => $order->order_ref,
+				'email'       => $post['email'] ?? $order->email,
+				'reason'      => $post['reason'] ?? '',
+				'products'    => $post['products'] ?? array(),
+				'product_qty' => $quantities,
+			)
+		);
+		foreach ( $request->products as $name ) {
+			if ( ( $choices[ $name ]['qty'] ?? 0 ) > 1 && ! isset( $quantities[ $name ] ) ) {
+				$valid = false;
+			}
+		}
+		// A non-empty quantity without its checkbox must not become a whole order.
+		foreach ( $quantities as $name => $qty ) {
+			if ( '' !== $qty && ! in_array( (string) $name, $request->products, true ) ) {
+				$valid = false;
+			}
+		}
+		$request->valid_selection = $request->valid_selection && $valid;
+		return $request;
 	}
 
 	/**

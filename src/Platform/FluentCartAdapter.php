@@ -156,6 +156,11 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 			return 'failed';
 		}
 
+		// Fulfilment can advance while payment is still awaiting capture.
+		if ( in_array( $payment, array( 'pending', 'unpaid', 'authorized', 'payment_scheduled' ), true ) ) {
+			return 'on-hold' === $fulfillment ? 'on-hold' : 'pending';
+		}
+
 		$status = $fulfillment;
 		if ( in_array( $payment, array( 'paid', 'partially_paid', 'partially_refunded' ), true )
 			&& ! in_array( $fulfillment, array( 'completed', 'processing' ), true ) ) {
@@ -222,6 +227,10 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 	 * @return object|null
 	 */
 	private function load( string $order_ref ) {
+		if ( ! ctype_digit( $order_ref ) || (int) $order_ref <= 0 || ltrim( $order_ref, '0' ) !== (string) (int) $order_ref ) {
+			return null;
+		}
+		$order_ref = (string) (int) $order_ref;
 		if ( array_key_exists( $order_ref, $this->cache ) ) {
 			return $this->cache[ $order_ref ];
 		}
@@ -341,6 +350,11 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 		if ( ! $order ) {
 			return null;
 		}
+		// Evidence, tokens and operational metadata must all address the native ID.
+		$order_ref = (string) (int) $this->attr( $order, 'id' );
+		if ( '0' === $order_ref ) {
+			return null;
+		}
 
 		$customer = $this->rel( $order, 'customer' );
 
@@ -365,10 +379,11 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 		// FluentCart signals via payment_status — not necessarily the fulfillment
 		// status (which may still be 'pending'). The green "Paid" badge in the portal
 		// is the payment_status. {@see self::eligible_status()}.
-		$status = self::eligible_status(
-			(string) ( $this->attr( $order, 'status' ) ?? '' ),
-			(string) ( $this->attr( $order, 'payment_status' ) ?? '' )
-		);
+		$payment = strtolower( str_replace( '-', '_', (string) $this->attr( $order, 'payment_status' ) ) );
+		$status  = self::eligible_status( (string) $this->attr( $order, 'status' ), $payment );
+		$paid    = '' === $payment || in_array( $payment, array( 'paid', 'partially_paid', 'partially_refunded' ), true )
+			? $this->to_immutable( $this->attr( $order, 'paid_at' ) )
+			: null;
 
 		$number = (string) ( $this->attr( $order, 'invoice_no' ) ?? $this->attr( $order, 'order_number' ) ?? $order_ref );
 
@@ -382,7 +397,7 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 			$status,
 			(string) $this->meta_get( $order_ref, 'locale' ),
 			$this->to_immutable( $this->attr( $order, 'created_at' ) ),
-			$this->to_immutable( $this->attr( $order, 'paid_at' ) ?? $this->attr( $order, 'created_at' ) ),
+			$paid,
 			$this->to_immutable( $this->attr( $order, 'completed_at' ) ),
 			$this->map_items( $order ),
 			$this->has_vat_number( $order ),
@@ -697,6 +712,9 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 	 * @return string
 	 */
 	private function meta_option( string $order_ref ): string {
+		if ( ctype_digit( $order_ref ) ) {
+			$order_ref = (string) (int) $order_ref;
+		}
 		return 'webwakeupwdb_fc_' . preg_replace( '/[^a-z0-9]/i', '', $order_ref );
 	}
 
@@ -729,7 +747,7 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, Ord
 					'product_id'   => $pid,
 					'name'         => (string) ( $this->attr( $it, 'title' ) ?? $this->attr( $it, 'post_title' ) ?? $this->attr( $it, 'name' ) ?? '' ),
 					'qty'          => (int) ( $this->attr( $it, 'quantity' ) ?? 1 ),
-					'virtual'      => $digital,
+					'virtual'      => $digital || 'service' === strtolower( $type ),
 					'downloadable' => $digital,
 					'type'         => $type,
 					'category_ids' => $this->product_category_ids( $pid ),

@@ -93,7 +93,26 @@ final class OrderAccess {
 			return true;
 		}
 		$token = (string) ( $cred['access_token'] ?? '' );
-		return '' !== $token && GuestAccess::verify( $order->order_ref, $order->email, $token, $adapter->key() );
+		if ( '' === $token ) {
+			return false;
+		}
+		if ( GuestAccess::verify( $order->order_ref, $order->email, $token, $adapter->key() ) ) {
+			return true;
+		}
+		if ( ! GuestAccess::verify( $order->order_ref, $order->email, $token ) ) {
+			return false;
+		}
+		// A platform supplied by the caller cannot disambiguate an unscoped proof.
+		foreach ( Services::instance()->platforms->active() as $other ) {
+			if ( $other->key() === $adapter->key() ) {
+				continue;
+			}
+			$candidate = $other->get_order( $order->order_ref );
+			if ( $candidate && GuestAccess::verify( $candidate->order_ref, $candidate->email, $token ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -123,11 +142,10 @@ final class OrderAccess {
 				continue;
 			}
 			$order = $adapter->get_order( $order_ref );
-			if ( $order && self::has_access( $adapter, $order, $cred ) ) {
+			if ( $order && self::has_order_proof( $adapter, $order, $cred ) ) {
+				$proven[] = array( $adapter, $order );
+			} elseif ( $order && self::has_access( $adapter, $order, array() ) ) {
 				$hits[] = array( $adapter, $order );
-				if ( self::has_order_proof( $adapter, $order, $cred ) ) {
-					$proven[] = array( $adapter, $order );
-				}
 			}
 		}
 		$hits = $proven ? $proven : $hits;
@@ -221,13 +239,16 @@ final class OrderAccess {
 
 		$by_number = array();
 		$by_id     = array();
+		$truncated = false;
 		foreach ( Services::instance()->platforms->active() as $adapter ) {
 			if ( '' !== $platform && $adapter->key() !== $platform ) {
 				continue;
 			}
 			$refs = array();
 			if ( $adapter instanceof OrderEmailLookup ) {
-				$refs = array_map( 'strval', $adapter->find_order_refs_by_email( $email, self::LOOKUP_LIMIT ) );
+				$refs      = array_map( 'strval', $adapter->find_order_refs_by_email( $email, self::LOOKUP_LIMIT + 1 ) );
+				$truncated = $truncated || count( $refs ) > self::LOOKUP_LIMIT;
+				$refs      = array_slice( $refs, 0, self::LOOKUP_LIMIT );
 			}
 			/**
 			 * Orders of an email address to compare the typed order number with.
@@ -242,8 +263,10 @@ final class OrderAccess {
 			 * @param string   $typed    Order number typed by the guest.
 			 * @param string   $platform Adapter key.
 			 */
-			$refs = (array) apply_filters( 'webwakeupwdb_lookup_order_refs', $refs, $email, $typed, $adapter->key() );
-			foreach ( array_slice( array_unique( array_map( 'strval', $refs ) ), 0, self::LOOKUP_LIMIT ) as $ref ) {
+			$refs      = (array) apply_filters( 'webwakeupwdb_lookup_order_refs', $refs, $email, $typed, $adapter->key() );
+			$refs      = array_unique( array_map( 'strval', $refs ) );
+			$truncated = $truncated || count( $refs ) > self::LOOKUP_LIMIT;
+			foreach ( array_slice( $refs, 0, self::LOOKUP_LIMIT ) as $ref ) {
 				$order = $adapter->get_order( $ref );
 				if ( $order && 0 === strcasecmp( $order->email, $email ) && 0 === strcasecmp( ltrim( (string) $order->number, '#' ), $typed ) ) {
 					$by_number[] = array( $adapter, $order );
@@ -256,6 +279,7 @@ final class OrderAccess {
 				}
 			}
 		}
-		return ! empty( $by_number ) ? $by_number : $by_id;
+		// An unread printed number can equal another order's internal ID.
+		return $by_number || $truncated ? $by_number : $by_id;
 	}
 }

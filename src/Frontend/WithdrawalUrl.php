@@ -6,10 +6,10 @@
  * [webwakeupwdb_button] / [webwakeupwdb_form] shortcodes, the Gutenberg block, and the
  * eligible-orders list — must build the destination the same way:
  *
- *   - Logged-in customers go to the owner-verified My Account endpoint.
+ *   - WooCommerce owners go to the owner-verified My Account endpoint.
  *   - Guests (no account) would be bounced to the login screen by
  *     wc_get_account_endpoint_url(), so they are routed to the PUBLIC form page
- *     carrying the order reference + WooCommerce order key — the same
+ *     carrying the order reference + verified key or access token — the same
  *     pre-authenticated link the order-confirmation email uses (OrderEmailLink),
  *     so they reach the form with no login.
  *
@@ -37,32 +37,37 @@ final class WithdrawalUrl {
 	/**
 	 * Resolve the withdrawal-form URL for the current viewer.
 	 *
-	 * @param string      $order_ref Order reference.
-	 * @param string|null $order_key Optional WooCommerce order key for guest
-	 *                               pre-authentication. When null it is looked up
-	 *                               from the order (WooCommerce only).
+	 * @param string      $order_ref    Order reference.
+	 * @param string|null $order_key    Verified key. Null permits the native WooCommerce lookup.
+	 * @param string      $platform     Adapter that verified the order. Empty for legacy WooCommerce callers.
+	 * @param string      $access_token Verified guest lookup token.
 	 * @return string
 	 */
-	public static function resolve( string $order_ref, ?string $order_key = null ): string {
-		// Logged-in: the owner-verified My Account endpoint (unchanged behaviour).
-		if ( is_user_logged_in() ) {
+	public static function resolve( string $order_ref, ?string $order_key = null, string $platform = '', string $access_token = '' ): string {
+		$woo   = '' === $platform || 'woocommerce' === $platform;
+		$proof = '' !== $access_token || ( '' !== $platform && '' !== (string) $order_key );
+		if ( $woo && is_user_logged_in() && ! $proof ) {
 			return self::account_url( $order_ref );
 		}
 
-		// Guest: the public form page (no login). Falls back to the account
-		// endpoint only when no public form page is configured.
-		$page_id = (int) ( Settings::main()['public_form_page_id'] ?? 0 );
-		if ( $page_id <= 0 ) {
+		$page = self::public_page_url();
+		if ( '' === $page ) {
 			return self::account_url( $order_ref );
 		}
 
 		$args = array( 'webwakeupwdb_order' => rawurlencode( $order_ref ) );
-		$key  = ( null === $order_key || '' === $order_key ) ? self::woocommerce_order_key( $order_ref ) : $order_key;
-		if ( '' !== $key ) {
-			$args['key'] = rawurlencode( $key );
+		if ( '' !== $access_token ) {
+			$args['access_token'] = rawurlencode( $access_token );
+		} elseif ( null !== $order_key && '' !== $order_key ) {
+			$args['key'] = rawurlencode( $order_key );
+		} elseif ( $woo ) {
+			$key = self::woocommerce_order_key( $order_ref );
+			if ( '' !== $key ) {
+				$args['key'] = rawurlencode( $key );
+			}
 		}
 
-		return add_query_arg( $args, get_permalink( $page_id ) );
+		return add_query_arg( $args, $page );
 	}
 
 	/**

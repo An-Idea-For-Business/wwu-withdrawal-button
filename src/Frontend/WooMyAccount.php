@@ -108,8 +108,17 @@ final class WooMyAccount {
 			return;
 		}
 
-		$order_ref = isset( $_GET['webwakeupwdb_order'] ) ? sanitize_text_field( wp_unslash( $_GET['webwakeupwdb_order'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		// Older chooser links and shops without a public form page use this endpoint too.
+		$query     = wp_unslash( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing, ownership checked below.
+		$order_ref = sanitize_text_field( $query['webwakeupwdb_order'] ?? '' );
+		$platform  = sanitize_key( $query['webwakeupwdb_platform'] ?? 'woocommerce' );
 		$user_id   = get_current_user_id();
+		if ( '' !== $order_ref && 'woocommerce' !== $platform ) {
+			$adapter = Services::instance()->platforms->get( $platform );
+			if ( ! $adapter || ( 'fluentcart' === $platform && ! \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::should_render() ) ) {
+				return;
+			}
+		}
 
 		if ( '' !== $order_ref && $adapter->verify_owner( $order_ref, $user_id ) ) {
 			$order = $adapter->get_order( $order_ref );
@@ -223,6 +232,7 @@ final class WooMyAccount {
 			'form/withdrawal-form.php',
 			array(
 				'order_ref'      => $order->order_ref,
+				'platform'       => $order->platform,
 				'order_number'   => $order->number,
 				'name'           => $user->exists() ? $user->display_name : '',
 				'email'          => $order->email,

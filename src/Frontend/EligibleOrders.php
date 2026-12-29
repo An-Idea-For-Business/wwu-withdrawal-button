@@ -310,8 +310,12 @@ final class EligibleOrders {
 					return array();
 				}
 			},
-			static function ( string $ref ) use ( $adapter ): ?array {
-				return self::row_for( $adapter, $ref, self::fluentcart_form_url( $ref ) );
+			static function ( string $ref ) use ( $adapter, $user_id ): ?array {
+				// An email match alone cannot authorize the destination form.
+				if ( ! $adapter->verify_owner( $ref, $user_id ) ) {
+					return null;
+				}
+				return self::row_for( $adapter, $ref, self::form_url( $ref, 'fluentcart' ) );
 			}
 		);
 	}
@@ -391,35 +395,6 @@ final class EligibleOrders {
 	}
 
 	/**
-	 * URL of the withdrawal form for a FluentCart order.
-	 *
-	 * Prefers the standalone public form page (a normal WordPress page that always
-	 * renders the two-step form with our CSS/JS enqueued) so the link works on
-	 * FluentCart-only stores too — where the WooCommerce account endpoint that
-	 * {@see self::form_url()} relies on does not exist. Falls back to form_url().
-	 *
-	 * @param string $order_ref Order reference.
-	 * @return string
-	 */
-	private static function fluentcart_form_url( string $order_ref ): string {
-		$settings = (array) get_option( 'webwakeupwdb_settings', array() );
-		$page_id  = (int) ( $settings['public_form_page_id'] ?? 0 );
-		if ( $page_id > 0 ) {
-			$permalink = get_permalink( $page_id );
-			if ( is_string( $permalink ) && '' !== $permalink ) {
-				return add_query_arg(
-					array(
-						'webwakeupwdb_order'    => rawurlencode( $order_ref ),
-						'webwakeupwdb_platform' => 'fluentcart',
-					),
-					$permalink
-				);
-			}
-		}
-		return self::form_url( $order_ref, 'fluentcart' );
-	}
-
-	/**
 	 * URL of the withdrawal form for an order, viewer-aware.
 	 *
 	 * Delegates to the shared WithdrawalUrl helper so guests are routed to the
@@ -430,6 +405,6 @@ final class EligibleOrders {
 	 * @return string
 	 */
 	private static function form_url( string $order_ref, string $platform = 'woocommerce' ): string {
-		return OrderAccess::with_platform( WithdrawalUrl::resolve( $order_ref ), $platform );
+		return OrderAccess::with_platform( WithdrawalUrl::resolve( $order_ref, null, $platform ), $platform );
 	}
 }

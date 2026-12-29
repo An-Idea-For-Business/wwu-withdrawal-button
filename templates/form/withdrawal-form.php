@@ -81,7 +81,7 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 				}
 			?>
 			<label class="webwakeupwdb-products-item">
-				<input type="checkbox" name="products[]" value="<?php echo esc_attr( $item_name ); ?>" />
+				<input type="checkbox" name="products[]" data-qty-key="<?php echo esc_attr( bin2hex( $item_name ) ); ?>" value="<?php echo esc_attr( $item_name ); ?>" />
 				<?php echo esc_html( $item_name ); ?>
 			</label>
 			<?php if ( $item_qty > 1 ) : ?>
@@ -90,7 +90,7 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 					/* translators: %d is the quantity the consumer ordered. */
 					printf( esc_html__( 'Quantity to withdraw (of %d):', 'wwu-withdrawal-button' ), (int) $item_qty );
 				?></span>
-				<input type="number" name="product_qty[<?php echo esc_attr( $item_name ); ?>]" min="1" max="<?php echo esc_attr( (string) $item_qty ); ?>" step="1" inputmode="numeric" placeholder="<?php echo esc_attr( sprintf( /* translators: %d: ordered quantity. */ __( 'all %d', 'wwu-withdrawal-button' ), (int) $item_qty ) ); ?>" />
+				<input type="number" name="product_qty_hex[<?php echo esc_attr( bin2hex( $item_name ) ); ?>]" min="1" max="<?php echo esc_attr( (string) $item_qty ); ?>" step="1" inputmode="numeric" placeholder="<?php echo esc_attr( sprintf( /* translators: %d: ordered quantity. */ __( 'all %d', 'wwu-withdrawal-button' ), (int) $item_qty ) ); ?>" />
 			</label>
 			<?php endif; ?>
 			<?php endforeach; ?>
