@@ -5,13 +5,13 @@ msgstr ""
 "Project-Id-Version: wwu-withdrawal-button\n"
 "Report-Msgid-Bugs-To: https://webwakeup.it/wwu-withdrawal-button/\n"
 "POT-Creation-Date: 2026-12-29 12:00+0000\n"
-"PO-Revision-Date: 2026-09-04 10:03\n"
+"PO-Revision-Date: 2026-12-29 15:27\n"
 "Last-Translator: \n"
 "Language-Team: Swedish\n"
-"Language: sv_SE\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Language: sv_SE\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Generator: WWU Workspace POT Generator\n"
 "X-Domain: wwu-withdrawal-button\n"
@@ -21,7 +21,8 @@ msgstr ""
 "X-Crowdin-File: /main/languages/wwu-withdrawal-button.pot\n"
 "X-Crowdin-File-ID: 15\n"
 
-#: src/Admin/AdminAssets.php:69 src/Admin/InspectorPage.php:55
+#: src/Admin/AdminAssets.php:69
+#: src/Admin/InspectorPage.php:55
 msgid "Polling: on"
 msgstr "Polling: på"
 
@@ -29,7 +30,8 @@ msgstr "Polling: på"
 msgid "Polling: off"
 msgstr "Polling: av"
 
-#: src/Admin/AdminAssets.php:71 src/Admin/InspectorPage.php:57
+#: src/Admin/AdminAssets.php:71
+#: src/Admin/InspectorPage.php:57
 msgid "Pause"
 msgstr "Pausa"
 
@@ -51,21 +53,21 @@ msgstr "WWU Withdrawal Button: PDF-biblioteket hittades inte, kvittot skickas d�
 
 #: src/Admin/AdminController.php:170
 msgid "WWU Withdrawal Button — action recommended: turn on the trusted timestamp."
-msgstr "WWU Withdrawal Button – rekommenderad åtgärd: aktivera den betrodda tidsstämpeln."
+msgstr ""
 
 #: src/Admin/AdminController.php:172
 msgid "The plugin is live but trusted timestamping is OFF, so your withdrawal records have no independent \"data certa\" — the legally decisive proof of when each withdrawal was received (the fact the statutory 14-day deadline turns on). Turn it on now: it is free, and only an anonymous one-way hash ever leaves your site (never personal data)."
-msgstr "Tillägget är aktivt men betrodd tidsstämpling är AVSTÄNGD, så dina ångerregister saknar ett oberoende \"data certa\" – det juridiskt avgörande beviset på när varje ångerrätt togs emot (avgörande för den lagstadgade 14-dagarsfristen). Aktivera det nu: det är gratis, och endast en anonym envägshash lämnar din webbplats (aldrig personuppgifter)."
+msgstr ""
 
 #: src/Admin/AdminController.php:174
 msgid "Enable trusted timestamping →"
-msgstr "Aktivera betrodd tidsstämpling →"
+msgstr ""
 
 #. translators: %d: database update step number.
 #: src/Admin/AdminController.php:192
 #, php-format
 msgid "WWU Withdrawal Button: a database update (step %d) could not be applied, probably because the database user may not alter tables. The plugin keeps working and tries again every hour. Ask your host to allow ALTER on the plugin tables."
-msgstr "WWU Ångerrätt-knapp: en databasuppdatering (steg %d) kunde inte genomföras, troligen för att databasanvändaren inte får ändra tabeller. Tillägget fortsätter att fungera och försöker igen varje timme. Be ditt webbhotell tillåta ALTER på tilläggets tabeller."
+msgstr ""
 
 #: src/Admin/AdminController.php:209
 msgid "WWU Withdrawal Button: a withdrawal acknowledgement email could not be sent. The consumer is legally entitled to receive it. Check your site's email/SMTP configuration and resend from the Requests page."
@@ -75,17 +77,20 @@ msgstr "WWU Withdrawal Button: ett bekräftelsemail om frånträde kunde inte sk
 #: src/Admin/AdminController.php:213
 #, php-format
 msgid "Reported reason: %s"
-msgstr "Angiven anledning: %s"
+msgstr ""
 
-#: src/Admin/AdminController.php:229 src/Admin/AdminController.php:230
+#: src/Admin/AdminController.php:229
+#: src/Admin/AdminController.php:230
 msgid "Withdrawal Button"
 msgstr "Ångerrätt-knapp"
 
-#: src/Admin/AdminController.php:240 src/Admin/AdminController.php:241
+#: src/Admin/AdminController.php:240
+#: src/Admin/AdminController.php:241
 msgid "Dashboard"
 msgstr "Översikt"
 
-#: src/Admin/AdminController.php:249 src/Admin/DashboardPage.php:262
+#: src/Admin/AdminController.php:249
+#: src/Admin/DashboardPage.php:262
 #: src/Admin/RequestsDashboard.php:69
 msgid "Withdrawal requests"
 msgstr "Ångerförfrågningar"
@@ -94,36 +99,41 @@ msgstr "Ångerförfrågningar"
 msgid "Requests"
 msgstr "Ärenden"
 
-#: src/Admin/AdminController.php:258 src/Admin/AdminController.php:259
+#: src/Admin/AdminController.php:258
+#: src/Admin/AdminController.php:259
 #: src/Admin/ConsentRecordsPage.php:68
 msgid "Consent records"
 msgstr "Samtyckesposter"
 
-#: src/Admin/AdminController.php:267 src/Admin/AdminController.php:268
+#: src/Admin/AdminController.php:267
+#: src/Admin/AdminController.php:268
 #: src/Admin/ComplianceStatusPage.php:43
 msgid "Compliance"
 msgstr "Regelefterlevnad"
 
-#: src/Admin/AdminController.php:276 src/Admin/AdminController.php:277
+#: src/Admin/AdminController.php:276
+#: src/Admin/AdminController.php:277
 #: src/Admin/DashboardPage.php:260
 msgid "Settings"
 msgstr "Inställningar"
 
-#: src/Admin/AdminController.php:285 src/Admin/AdminController.php:286
+#: src/Admin/AdminController.php:285
+#: src/Admin/AdminController.php:286
 msgid "Debug Inspector"
-msgstr "Debug Inspector"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:51
 msgid "Documents to update (requirement 6)"
 msgstr "Dokument att uppdatera (krav 6)"
 
-#: src/Admin/ComplianceStatusPage.php:58 src/Admin/DashboardPage.php:319
+#: src/Admin/ComplianceStatusPage.php:58
+#: src/Admin/DashboardPage.php:319
 msgid "Installing the button is not enough — update your legal texts too."
-msgstr "Det räcker inte att installera knappen – uppdatera även dina juridiska texter."
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:59
 msgid "EU law requires your Terms & Conditions of sale and your pre-contractual information to describe how the consumer withdraws — and that now includes the new online \"withdrawal button\". Edit the withdrawal article in your own documents to mention it: copy the ready-to-paste clauses below. The plugin adds the button, but it cannot change your published terms for you."
-msgstr "EU-lagstiftningen kräver att dina försäljningsvillkor och din förhandsinformation beskriver hur konsumenten utövar ångerrätten – och det omfattar nu den nya digitala \"ångerknappen\". Redigera avsnittet om ångerrätt i dina egna dokument för att nämna den: kopiera de klistra-in-färdiga klausulerna nedan. Tillägget lägger till knappen, men det kan inte ändra dina publicerade villkor åt dig."
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:62
 msgid "The withdrawal button is additional to the Annex I-B model form, which stays mandatory. Update these documents and place the model form in your pre-contractual information."
@@ -141,11 +151,12 @@ msgstr "Shortcode för förköpsinformation:"
 #: src/Admin/ComplianceStatusPage.php:73
 #, php-format
 msgid "The texts below are the ones in use. To replace them with your own wording (no code needed), edit them in <a href=\"%s\">Settings &rarr; Legal clauses</a> — your version then appears here and wherever the <code>[webwakeupwdb_info]</code> shortcode is used."
-msgstr "Texterna nedan är de som används. För att ersätta dem med din egen formulering (ingen kod krävs), redigera dem under <a href=\"%s\">Inställningar &rarr; Juridiska klausuler</a> – din version visas sedan här och överallt där shortcode <code>[webwakeupwdb_info]</code> används."
+msgstr ""
 
-#: src/Admin/ComplianceStatusPage.php:84 src/Admin/SettingsPage.php:539
+#: src/Admin/ComplianceStatusPage.php:84
+#: src/Admin/SettingsPage.php:539
 msgid "customised"
-msgstr "anpassad"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:107
 msgid "Legal go-live"
@@ -163,70 +174,71 @@ msgstr "Skyldigheten gäller från och med %1$s — %2$d dagar kvar (för avtal 
 msgid "The obligation has been in effect since %s."
 msgstr "Skyldigheten har gällt sedan %s."
 
-#: src/Admin/ComplianceStatusPage.php:149 src/Core/Install.php:357
+#: src/Admin/ComplianceStatusPage.php:149
+#: src/Core/Install.php:357
 #: src/Legal/PolicyBuilder.php:80
 msgid "Right of withdrawal — information notice"
-msgstr "Ångerrätt – informationsmeddelande"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:150
 msgid "A single consolidated notice, assembled live from your settings and the exemptions you selected. It complements — it does not replace — your Terms of Sale. Publish it on a page and link it from your footer, or freeze a static copy."
-msgstr "Ett enda samlat meddelande som byggs live utifrån dina inställningar och de undantag du valt. Det kompletterar – ersätter inte – dina försäljningsvillkor. Publicera det på en sida och länka till det från din sidfot, eller frys en statisk kopia."
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:157
 msgid "Published"
-msgstr "Publicerad"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:158
 msgid "Draft"
-msgstr "Utkast"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:159
 msgid "Open the policy page"
-msgstr "Öppna policysidan"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:163
 msgid "Create the policy page (draft)"
-msgstr "Skapa policysidan (utkast)"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:166
 msgid "Freeze to static HTML"
-msgstr "Frys till statisk HTML"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:169
 msgid "Download PDF"
-msgstr "Ladda ner PDF"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:174
 msgid "Auto-updating shortcode:"
-msgstr "Automatiskt uppdaterande shortcode:"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:175
 msgid "“Freeze” snapshots the current text into the page as plain HTML so it stops changing; to return to the auto-updating version, edit the page and put the shortcode back."
-msgstr "\"Frys\" sparar en ögonblicksbild av den aktuella texten på sidan som ren HTML så att den slutar ändras; för att återgå till den automatiskt uppdaterande versionen, redigera sidan och lägg tillbaka shortcode."
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:184
 msgid "Preview the assembled notice"
-msgstr "Förhandsgranska det sammanställda meddelandet"
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:204
 msgid "The withdrawal policy page has been created as a draft — review and publish it."
-msgstr "Sidan för ångerrättspolicy har skapats som ett utkast – granska och publicera den."
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:206
 msgid "Could not create the policy page. Please try again."
-msgstr "Kunde inte skapa policysidan. Försök igen."
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:210
 msgid "The policy was frozen into static HTML on the policy page. It will no longer update automatically until you put the shortcode back."
-msgstr "Policyn frystes till statisk HTML på policysidan. Den kommer inte längre att uppdateras automatiskt förrän du lägger tillbaka shortcode."
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:212
 msgid "Could not freeze the policy. Please try again."
-msgstr "Kunde inte frysa policyn. Försök igen."
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:227
 msgid "No published withdrawal form page is configured. Guests (and FluentCart customers) cannot withdraw. Create a page with the [webwakeupwdb_form] shortcode and set it in Settings."
-msgstr "Ingen publicerad sida för ångerblanketten har konfigurerats. Gäster (och FluentCart-kunder) kan inte utöva ångerrätten. Skapa en sida med shortcode [webwakeupwdb_form] och ange den i Inställningar."
+msgstr ""
 
 #: src/Admin/ComplianceStatusPage.php:231
 msgid "Complianz is active. The withdrawal flow is functional (consent-exempt); the plugin marks its scripts so they are not blocked. Verify on the front end after first activation."
@@ -276,22 +288,24 @@ msgstr "En rad per samtycke; upp till de %d senaste beställningarna."
 
 #: src/Admin/ConsentRecordsPage.php:92
 msgid "No consent records yet. Consent is captured at checkout for the conditional Art. 59 exemptions on WooCommerce, Easy Digital Downloads and FluentCart."
-msgstr "Inga samtyckesregister ännu. Samtycke registreras vid kassan för de villkorade undantagen enligt artikel 59 på WooCommerce, Easy Digital Downloads och FluentCart."
+msgstr ""
 
-#: src/Admin/ConsentRecordsPage.php:103 src/Admin/RequestsDashboard.php:119
+#: src/Admin/ConsentRecordsPage.php:103
+#: src/Admin/RequestsDashboard.php:119
 #: templates/emails/admin-notification.php:34
 #: templates/emails/plain/webwakeupwdb-withdrawal-ack.php:27
 #: templates/emails/webwakeupwdb-withdrawal-ack.php:50
 #: templates/emails/withdrawal-confirmation.php:36
 #: templates/form/withdrawal-form.php:60
-#: templates/myaccount/withdrawal-list.php:91 templates/pdfeceipt-pdf.php:48
+#: templates/myaccount/withdrawal-list.php:91
+#: templates/pdfeceipt-pdf.php:48
 #: templates/public/verify-receipt.php:68
 msgid "Order"
-msgstr "Order"
+msgstr ""
 
 #: src/Admin/ConsentRecordsPage.php:104
 msgid "Platform"
-msgstr "Plattform"
+msgstr ""
 
 #: src/Admin/ConsentRecordsPage.php:105
 #: templates/myaccount/withdrawal-list.php:92
@@ -316,7 +330,7 @@ msgstr "Bekräftelsemail"
 
 #: src/Admin/ConsentRecordsPage.php:110
 msgid "IP"
-msgstr "IP"
+msgstr ""
 
 #: src/Admin/ConsentRecordsPage.php:134
 msgid "stored"
@@ -352,17 +366,22 @@ msgstr "Sida %1$d av %2$d"
 msgid "Next"
 msgstr "Nästa"
 
-#: src/Admin/ConsentRecordsPage.php:179 src/Admin/DashboardPage.php:373
-#: src/Admin/DashboardPage.php:461 src/Admin/DashboardPage.php:492
-#: src/Admin/DashboardPage.php:526 src/Admin/RequestsDashboard.php:452
-#: src/Admin/SettingsPage.php:736 src/Admin/SettingsPage.php:1240
-#: src/REST/Authentication.php:65 src/REST/Authentication.php:112
+#: src/Admin/ConsentRecordsPage.php:179
+#: src/Admin/DashboardPage.php:373
+#: src/Admin/DashboardPage.php:461
+#: src/Admin/DashboardPage.php:492
+#: src/Admin/DashboardPage.php:526
+#: src/Admin/RequestsDashboard.php:452
+#: src/Admin/SettingsPage.php:736
+#: src/Admin/SettingsPage.php:1240
+#: src/REST/Authentication.php:65
+#: src/REST/Authentication.php:112
 msgid "Insufficient permissions."
 msgstr "Otillräckliga behörigheter."
 
 #: src/Admin/DashboardPage.php:91
 msgid "WWU Withdrawal Button"
-msgstr "WWU Withdrawal Button"
+msgstr ""
 
 #: src/Admin/DashboardPage.php:92
 msgid "The EU online right-of-withdrawal function (Art. 11a / Art. 54-bis) for WooCommerce & FluentCart."
@@ -400,7 +419,8 @@ msgstr "aktiv."
 msgid "Activate WooCommerce or FluentCart."
 msgstr "Aktivera WooCommerce eller FluentCart."
 
-#: src/Admin/DashboardPage.php:122 src/Admin/DashboardPage.php:133
+#: src/Admin/DashboardPage.php:122
+#: src/Admin/DashboardPage.php:133
 msgid "Withdrawal form page"
 msgstr "Sida för ångerformulär"
 
@@ -414,39 +434,39 @@ msgstr "Visa sida"
 
 #: src/Admin/DashboardPage.php:134
 msgid "No published form page found — it may have been deleted or trashed. Guests without an account need one; recreate it in one click:"
-msgstr "Ingen publicerad blankettsida hittades – den kan ha tagits bort eller flyttats till papperskorgen. Gäster utan konto behöver en; återskapa den med ett klick:"
+msgstr ""
 
 #: src/Admin/DashboardPage.php:135
 msgid "Recreate the page"
-msgstr "Återskapa sidan"
+msgstr ""
 
 #: src/Admin/DashboardPage.php:149
 msgid "Withdrawal policy page"
-msgstr "Sida för ångerrättspolicy"
+msgstr ""
 
 #: src/Admin/DashboardPage.php:151
 msgid "Published — a consolidated \"Right of withdrawal\" notice assembled from your settings and exemptions."
-msgstr "Publicerad – ett samlat meddelande om \"Ångerrätt\" sammanställt utifrån dina inställningar och undantag."
+msgstr ""
 
 #: src/Admin/DashboardPage.php:152
 msgid "Created as a draft — review it and publish when ready."
-msgstr "Skapad som utkast – granska den och publicera när den är klar."
+msgstr ""
 
 #: src/Admin/DashboardPage.php:153
 msgid "Open page"
-msgstr "Öppna sida"
+msgstr ""
 
 #: src/Admin/DashboardPage.php:160
 msgid "Withdrawal policy page (optional)"
-msgstr "Sida för ångerrättspolicy (valfritt)"
+msgstr ""
 
 #: src/Admin/DashboardPage.php:161
 msgid "A single consolidated \"Right of withdrawal\" notice (assembled from your settings + exemptions) you can link from your footer. Create it as a draft to review:"
-msgstr "Ett enda samlat meddelande om \"Ångerrätt\" (sammanställt utifrån dina inställningar och undantag) som du kan länka till från din sidfot. Skapa det som ett utkast för granskning:"
+msgstr ""
 
 #: src/Admin/DashboardPage.php:162
 msgid "Create the policy page"
-msgstr "Skapa policysidan"
+msgstr ""
 
 #. translators: %s: SMTP plugin name.
 #: src/Admin/DashboardPage.php:169
@@ -477,21 +497,21 @@ msgstr "PDF-biblioteket hittades inte. E-postkvittot fungerar fortfarande (det �
 
 #: src/Admin/DashboardPage.php:196
 msgid "Trusted timestamp — legal \"data certa\" (recommended)"
-msgstr "Betrodd tidsstämpel – juridiskt \"data certa\" (rekommenderas)"
+msgstr ""
 
 #. translators: %s: provider key (opentimestamps / rfc3161).
 #: src/Admin/DashboardPage.php:200
 #, php-format
 msgid "Enabled (%s). Each confirmed withdrawal is submitted for an independent timestamp. A proof can stay pending for hours (OpenTimestamps waits for a Bitcoin block); the plugin stores what the provider returns but does not verify it itself."
-msgstr "Aktiv (%s). Varje bekräftad ångerrätt skickas in för en oberoende tidsstämpel. Ett bevis kan vara under behandling i timmar (OpenTimestamps väntar på ett Bitcoin-block); tillägget sparar det leverantören returnerar men verifierar det inte själv."
+msgstr ""
 
 #: src/Admin/DashboardPage.php:203
 msgid "OFF — please turn this on. The log is already tamper-evident, but a trusted timestamp adds an independent \"data certa\": proof of the exact date and time a withdrawal was received, which is the fact the statutory 14-day deadline turns on. OpenTimestamps is free and sends only an anonymous one-way hash — never personal data."
-msgstr "AVSTÄNGD – aktivera denna funktion. Loggen är redan manipulationssäker, men en betrodd tidsstämpel lägger till ett oberoende \"data certa\": bevis på exakt datum och tid när en ångerrätt togs emot, vilket är avgörande för den lagstadgade 14-dagarsfristen. OpenTimestamps är gratis och skickar endast en anonym envägshash – aldrig personuppgifter."
+msgstr ""
 
 #: src/Admin/DashboardPage.php:204
 msgid "Enable it now"
-msgstr "Aktivera nu"
+msgstr ""
 
 #: src/Admin/DashboardPage.php:217
 msgid "How it works"
@@ -597,11 +617,11 @@ msgstr "Skicka testmail"
 
 #: src/Admin/DashboardPage.php:320
 msgid "EU law requires your Terms & Conditions of sale and your pre-contractual information to describe how the consumer withdraws — and that now includes the new online \"withdrawal button\". Edit the withdrawal article in your own documents to mention it. The plugin generates ready-to-paste clauses, but it cannot change your published terms for you."
-msgstr "EU-lagstiftningen kräver att dina försäljningsvillkor och din förhandsinformation beskriver hur konsumenten utövar ångerrätten – och det omfattar nu den nya digitala \"ångerknappen\". Redigera avsnittet om ångerrätt i dina egna dokument för att nämna den. Tillägget genererar klistra-in-färdiga klausuler, men det kan inte ändra dina publicerade villkor åt dig."
+msgstr ""
 
 #: src/Admin/DashboardPage.php:321
 msgid "Get the ready-to-paste clauses"
-msgstr "Hämta de klistra-in-färdiga klausulerna"
+msgstr ""
 
 #: src/Admin/DashboardPage.php:332
 msgid "Please wait a few seconds before sending another test email."
@@ -633,23 +653,24 @@ msgstr "Om du tog emot det fungerar utgående e-post och bekräftelser om frånt
 
 #: src/Admin/DashboardPage.php:531
 msgid "The PDF library is not available on this site. Install the plugin from the official packaged ZIP to enable PDF export — the policy page and the [webwakeupwdb_policy] shortcode still work without it."
-msgstr "PDF-biblioteket är inte tillgängligt på denna webbplats. Installera tillägget från den officiella paketerade ZIP-filen för att aktivera PDF-export – policysidan och shortcode [webwakeupwdb_policy] fungerar ändå utan det."
+msgstr ""
 
 #: src/Admin/DashboardPage.php:567
 msgid "Could not recreate the page. Please try again, or create it manually with the relevant shortcode."
-msgstr "Kunde inte återskapa sidan. Försök igen, eller skapa den manuellt med den relevanta shortcode."
+msgstr ""
 
 #: src/Admin/DashboardPage.php:571
 msgid "The withdrawal policy page has been recreated as a draft — review and publish it."
-msgstr "Sidan för ångerrättspolicy har återskapats som ett utkast – granska och publicera den."
+msgstr ""
 
 #: src/Admin/DashboardPage.php:572
 msgid "The withdrawal form page has been recreated and published."
-msgstr "Sidan för ångerblanketten har återskapats och publicerats."
+msgstr ""
 
 #. translators: %s: date.
 #. translators: %s: go-live date.
-#: src/Admin/DashboardPage.php:615 src/Admin/SettingsPage.php:82
+#: src/Admin/DashboardPage.php:615
+#: src/Admin/SettingsPage.php:82
 #, php-format
 msgid "Mandatory for EU/EEA consumers on contracts concluded on or after %s."
 msgstr "Obligatoriskt för EU/EES-konsumenter på avtal ingångna den %s eller senare."
@@ -668,7 +689,7 @@ msgstr "Endast EU/EES-konsumenter"
 
 #: src/Admin/InspectorPage.php:39
 msgid "WWU Withdrawal Button — Debug Inspector"
-msgstr "WWU Withdrawal Button – Debug Inspector"
+msgstr ""
 
 #. translators: %s: settings page URL.
 #: src/Admin/InspectorPage.php:45
@@ -730,7 +751,7 @@ msgstr "Frånträde är konsumentens ensidiga rätt — det finns inget att godk
 
 #: src/Admin/RequestsDashboard.php:80
 msgid "Evidence log: could not be verified (database error). Reload the page; if it persists, check the database."
-msgstr "Bevislogg: kunde inte verifieras (databasfel). Ladda om sidan; om felet kvarstår, kontrollera databasen."
+msgstr ""
 
 #: src/Admin/RequestsDashboard.php:82
 msgid "Evidence log: chain intact"
@@ -747,8 +768,8 @@ msgstr "Bevislogg: integriteten bruten vid rad nr %d — undersök."
 #, php-format
 msgid "Timestamp: %d confirmed record is not yet externally anchored — the hourly job retries automatically."
 msgid_plural "Timestamp: %d confirmed records are not yet externally anchored — the hourly job retries automatically."
-msgstr[0] "Tidsstämpel: %d bekräftat register är ännu inte externt förankrat – den timvisa uppgiften försöker automatiskt igen."
-msgstr[1] "Tidsstämpel: %d bekräftat register är ännu inte externt förankrat – den timvisa uppgiften försöker automatiskt igen."
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/Admin/RequestsDashboard.php:113
 msgid "No withdrawal requests yet."
@@ -781,7 +802,7 @@ msgstr "I tid"
 
 #: src/Admin/RequestsDashboard.php:124
 msgid "Status"
-msgstr "Status"
+msgstr ""
 
 #: src/Admin/RequestsDashboard.php:125
 msgid "Evidence"
@@ -792,10 +813,11 @@ msgid "Actions"
 msgstr "Åtgärder"
 
 #. translators: 1: product name, 2: quantity the consumer is withdrawing.
-#: src/Admin/RequestsDashboard.php:155 src/DurableMedium/ReceiptBuilder.php:50
+#: src/Admin/RequestsDashboard.php:155
+#: src/DurableMedium/ReceiptBuilder.php:50
 #, php-format
 msgid "%1$s × %2$d"
-msgstr "%1$s × %2$d"
+msgstr ""
 
 #: src/Admin/RequestsDashboard.php:161
 msgid "Flagged late"
@@ -804,9 +826,10 @@ msgstr "Flaggad som sen"
 #: src/Admin/RequestsDashboard.php:163
 #: templates/emails/admin-notification.php:30
 msgid "Check the delivery date"
-msgstr "Kontrollera leveransdatumet"
+msgstr ""
 
-#: src/Admin/RequestsDashboard.php:165 templates/public/verify-receipt.php:76
+#: src/Admin/RequestsDashboard.php:165
+#: templates/public/verify-receipt.php:76
 msgid "Yes"
 msgstr "Ja"
 
@@ -846,11 +869,13 @@ msgstr "Prenumerationsbeställning. Den 14-dagars ångerrätten omfattar det ini
 msgid "Subscription"
 msgstr "Prenumeration"
 
-#: src/Admin/RequestsDashboard.php:277 src/Frontend/EligibleOrders.php:82
+#: src/Admin/RequestsDashboard.php:277
+#: src/Frontend/EligibleOrders.php:82
 msgid "Partially refunded"
-msgstr "Delvis återbetald"
+msgstr ""
 
-#: src/Admin/RequestsDashboard.php:277 src/Frontend/EligibleOrders.php:78
+#: src/Admin/RequestsDashboard.php:277
+#: src/Frontend/EligibleOrders.php:78
 msgid "Refunded"
 msgstr "Återbetald"
 
@@ -916,7 +941,7 @@ msgstr "Visa ångerrätt-knappen för berättigade konsumenter."
 
 #: src/Admin/SettingsPage.php:100
 msgid "Debug"
-msgstr "Debug"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:103
 msgid "Enable debug"
@@ -962,61 +987,61 @@ msgstr "WWU Withdrawal Button — ett gratis open source-verktyg för regelefter
 
 #: src/Admin/SettingsPage.php:168
 msgid "Complianz documents"
-msgstr "Complianz-dokument"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:170
 msgid "These toggles add ready-made withdrawal clauses to your Complianz Privacy Policy and Terms. They are generic templates that complement — not replace — your own legal texts; have them reviewed by your lawyer. Nothing is added until you turn a toggle on, and turning it off removes the clauses on the next regeneration."
-msgstr "Dessa reglage lägger till färdiga klausuler om ångerrätt till din Complianz-integritetspolicy och dina villkor. De är generiska mallar som kompletterar – inte ersätter – dina egna juridiska texter; låt din jurist granska dem. Inget läggs till förrän du aktiverar ett reglage, och att stänga av det tar bort klausulerna vid nästa återgenerering."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:176
 msgid "Privacy Policy"
-msgstr "Integritetspolicy"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:178
 msgid "Add the right-of-withdrawal record-keeping clauses to my Complianz Privacy Policy."
-msgstr "Lägg till klausuler om registerhållning för ångerrätt i min Complianz-integritetspolicy."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:183
 msgid "Terms & Conditions"
-msgstr "Villkor"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:186
 msgid "Add the withdrawal article (and the online / Annex I-B modality) to my Complianz Terms & Conditions."
-msgstr "Lägg till avsnittet om ångerrätt (och det digitala förfarandet / bilaga I-B) i mina Complianz-villkor."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:192
 msgid "Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice)."
-msgstr "Dina Complianz-villkor innehåller redan en artikel om ångerrätt, så vår läggs inte till (den skulle visas två gånger)."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:194
 msgid "It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:"
-msgstr "Den länkar till din egen ångerfunktion. Kontrollera att länken är den här pluginens publika ångersida:"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:196
 msgid "It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose \"Link to my own withdrawal function\" and paste this URL:"
-msgstr "Den använder just nu Complianz ångerformulär, så dina kunder erbjuds två ångerfunktioner. Välj \"Länk till min egen ångerfunktion\" i Complianz villkor och klistra in den här webbadressen:"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:198
 msgid "(no public withdrawal page is set yet: create one first)"
-msgstr "(ingen publik ångersida är inställd ännu: skapa en först)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:200
 msgid "Link currently set in Complianz:"
-msgstr "Länk som just nu är inställd i Complianz:"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:206
 msgid "Add the withdrawal article to my Complianz Terms & Conditions."
-msgstr "Lägg till avsnittet om ångerrätt i mina Complianz-villkor."
+msgstr ""
 
 #. translators: %s: link to the Complianz Terms & Conditions add-on.
 #: src/Admin/SettingsPage.php:210
 #, php-format
 msgid "Complianz does not generate a Terms &amp; Conditions document on its own. Install the free %s to enable this."
-msgstr "Complianz genererar inte ett dokument med villkor på egen hand. Installera den kostnadsfria %s för att aktivera detta."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:236
 msgid "Preview what will be added"
-msgstr "Förhandsgranska vad som kommer att läggas till"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:267
 msgid "Where the button applies"
@@ -1108,8 +1133,10 @@ msgstr "Avbryt prenumerationen automatiskt när konsumenten frånträder den ini
 msgid "Off by default. The refund and any pro-rata deduction (for service already used) always stay manual — only the future renewals are stopped. The Requests dashboard reminds you either way."
 msgstr "Av som standard. Återbetalningen och eventuell proportionell avräkning (för redan utnyttjad tjänst) är alltid manuell — bara framtida förnyelser stoppas. Ärendetavlan påminner dig oavsett."
 
-#: src/Admin/SettingsPage.php:348 src/Admin/SettingsPage.php:408
-#: src/Admin/SettingsPage.php:598 src/Admin/SettingsPage.php:1004
+#: src/Admin/SettingsPage.php:348
+#: src/Admin/SettingsPage.php:408
+#: src/Admin/SettingsPage.php:598
+#: src/Admin/SettingsPage.php:1004
 msgid "Show example"
 msgstr "Visa exempel"
 
@@ -1119,7 +1146,7 @@ msgstr "En kund prenumererar den 1 mars (initial beställning). De får 14 dagar
 
 #: src/Admin/SettingsPage.php:375
 msgid "FluentCart"
-msgstr "FluentCart"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:378
 msgid "FluentCart is not active. This setting takes effect only once FluentCart is installed."
@@ -1131,13 +1158,13 @@ msgstr "FluentCarts eget tillägg för frånträde upptäcktes. I Auto-läge tr�
 
 #: src/Admin/SettingsPage.php:382
 msgid "FluentCart now ships its own native withdrawal add-on (since FluentCart 1.4.2)."
-msgstr "FluentCart levereras nu med ett eget inbyggt tillägg för ångerrätt (sedan FluentCart 1.4.2)."
+msgstr ""
 
 #. translators: %s: filter name wrapped in <code>.
 #: src/Admin/SettingsPage.php:385
 #, php-format
 msgid "This plugin does not yet auto-detect it. If you have enabled FluentCart's \"customer rights\" add-on, set the handling below to <strong>Off</strong> (or have your developer return true from the %s filter) so customers do not see two withdrawal flows on FluentCart orders. Automatic detection will ship in an update. Your WooCommerce and EDD handling is unaffected."
-msgstr "Detta tillägg upptäcker det ännu inte automatiskt. Om du har aktiverat FluentCarts tillägg för \"kundrättigheter\", ställ in hanteringen nedan på <strong>Av</strong> (eller be din utvecklare returnera true från filtret %s) så att kunderna inte ser två ångerflöden på FluentCart-ordrar. Automatisk upptäckt kommer i en kommande uppdatering. Din hantering av WooCommerce och EDD påverkas inte."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:392
 msgid "Withdrawal handling"
@@ -1167,35 +1194,35 @@ msgstr "Styr endast våra konsumentvända FluentCart-ytor: portalknappen, samtyc
 #: src/Admin/SettingsPage.php:412
 #, php-format
 msgid "FluentCart shipped a dedicated withdrawal add-on (\"customer rights\") in 1.4.2. Automatic detection is not wired into this plugin yet, so for now: if you use FluentCart's add-on, pick <strong>Off</strong> here (or return true from the %s filter) to avoid two flows; pick <strong>Always</strong> to keep ours regardless. A future update will detect the add-on so Auto can step aside on its own."
-msgstr "FluentCart levererade ett eget tillägg för ångerrätt (\"kundrättigheter\") i version 1.4.2. Automatisk upptäckt är ännu inte inbyggd i detta tillägg, så för tillfället: om du använder FluentCarts tillägg, välj <strong>Av</strong> här (eller returnera true från filtret %s) för att undvika två flöden; välj <strong>Alltid</strong> för att behålla vårt oavsett. En kommande uppdatering kommer att upptäcka tillägget så att Auto kan träda tillbaka på egen hand."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:429
 msgid "Add the withdrawal link to FluentCart e-mails (optional)"
-msgstr "Lägg till länken för ångerrätt i FluentCart-e-postmeddelanden (valfritt)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:430
 msgid "WooCommerce and Easy Digital Downloads order e-mails get the withdrawal link automatically. FluentCart does not let plugins add content to its e-mails automatically, so to include the link in your FluentCart order e-mails add this shortcode once to your receipt template:"
-msgstr "WooCommerce- och Easy Digital Downloads-orderbekräftelser får automatiskt länken för ångerrätt. FluentCart tillåter inte att tillägg automatiskt lägger till innehåll i sina e-postmeddelanden, så för att inkludera länken i dina FluentCart-orderbekräftelser, lägg till denna shortcode en gång i din kvittomall:"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:432
 msgid "How to add it (3 steps)"
-msgstr "Så här lägger du till den (3 steg)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:434
 msgid "In FluentCart open Settings → Emails and edit your order receipt / order confirmation notification."
-msgstr "Öppna i FluentCart Inställningar → E-post och redigera din kvitto- / orderbekräftelsenotifiering."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:435
 msgid "Switch the body to \"Customized Body\", then use the shortcode picker ({;}) above the editor — or simply paste the shortcode above where you want the link to appear."
-msgstr "Byt innehållet till \"Anpassat innehåll\" och använd sedan shortcode-väljaren ({;}) ovanför redigeraren – eller klistra helt enkelt in shortcode ovan där du vill att länken ska visas."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:436
 msgid "Save. FluentCart replaces the shortcode with the consumer's personal, pre-authenticated withdrawal link when the e-mail is sent."
-msgstr "Spara. FluentCart ersätter shortcode med konsumentens personliga, förautentiserade länk för ångerrätt när e-postmeddelandet skickas."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:438
 msgid "Optional: customers can always reach the withdrawal from the FluentCart \"Right of withdrawal\" portal page and the public form, regardless of the e-mail."
-msgstr "Valfritt: kunder kan alltid nå ångerrätten via FluentCarts portalsida för \"Ångerrätt\" och den offentliga blanketten, oavsett e-postmeddelandet."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:472
 msgid "Consumer guidance"
@@ -1247,65 +1274,65 @@ msgstr "Ångerrätten gäller inte för denna beställning: varje artikel omfatt
 
 #: src/Admin/SettingsPage.php:516
 msgid "Pre-contractual information"
-msgstr "Förhandsinformation"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:517
 msgid "General terms (\"How to withdraw\")"
-msgstr "Allmänna villkor (\"Så här utövar du ångerrätten\")"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:518
 msgid "Privacy policy (withdrawal log)"
-msgstr "Integritetspolicy (ångerrättslogg)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:519
 msgid "Privacy policy (exemption-consent evidence)"
-msgstr "Integritetspolicy (bevis för undantagssamtycke)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:522
 msgid "Legal clauses"
-msgstr "Juridiska klausuler"
+msgstr ""
 
 #. translators: %s: two-letter language code.
 #: src/Admin/SettingsPage.php:526
 #, php-format
 msgid "Customise the ready-to-paste legal clauses (language: %s). Leave a field empty to use the built-in sample template. When you type your own wording it replaces the default everywhere — the Compliance page and the [webwakeupwdb_info] shortcode — and the \"sample text\" note is dropped. This is your own text: have your lawyer review it."
-msgstr "Anpassa de klistra-in-färdiga juridiska klausulerna (språk: %s). Lämna ett fält tomt för att använda den inbyggda exempelmallen. När du skriver in din egen formulering ersätter den standardtexten överallt – sidan Efterlevnad och shortcode [webwakeupwdb_info] – och anmärkningen om \"exempeltext\" tas bort. Detta är din egen text: låt din jurist granska den."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:542
 msgid "Leave empty to use the built-in sample template."
-msgstr "Lämna tomt för att använda den inbyggda exempelmallen."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:543
 msgid "Show the built-in default (copy it to start from there)"
-msgstr "Visa den inbyggda standardtexten (kopiera den för att utgå från den)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:568
 msgid "Seller details (model withdrawal form)"
-msgstr "Säljarens uppgifter (standardblankett för ångerrätt)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:569
 msgid "These fill the \"To […]\" recipient line of the statutory model withdrawal form (Annex I-B), shown by the [webwakeupwdb_model_form] shortcode. The rest of that form is the official wording set by law and cannot be changed. Leave a field empty to fall back to your site name / admin e-mail; the geographical address is required by law, so add it here."
-msgstr "Dessa fyller i mottagarraden \"Till […]\" i den lagstadgade standardblanketten för ångerrätt (bilaga I-B), som visas av shortcode [webwakeupwdb_model_form]. Resten av blanketten är den officiella formuleringen som fastställts i lag och kan inte ändras. Lämna ett fält tomt för att falla tillbaka på ditt webbplatsnamn/admin-e-post; den geografiska adressen krävs enligt lag, så lägg till den här."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:572
 msgid "Business name"
-msgstr "Företagsnamn"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:576
 msgid "Geographical address"
-msgstr "Geografisk adress"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:577
 msgid "Street, postcode, city, country"
-msgstr "Gata, postnummer, ort, land"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:578
 msgid "Required on the statutory form. Without it the recipient line shows only your name and e-mail."
-msgstr "Krävs på den lagstadgade blanketten. Utan den visar mottagarraden endast ditt namn och din e-post."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:581
 msgid "Contact e-mail"
-msgstr "Kontakt-e-post"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:615
 msgid "Receipt & evidence"
@@ -1325,11 +1352,11 @@ msgstr "PDF-biblioteket detekterades inte — PDF-kvitton är för närvarande i
 
 #: src/Admin/SettingsPage.php:626
 msgid "Notification email(s)"
-msgstr "E-postadress(er) för notifiering"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:628
 msgid "Where to notify you of new withdrawal requests. Separate several addresses with commas to notify more than one person; the first address is also shown to the customer as the shop contact."
-msgstr "Var du ska meddelas om nya ångerbegäranden. Skilj flera adresser åt med kommatecken för att meddela mer än en person; den första adressen visas även för kunden som butikens kontaktuppgift."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:631
 msgid "Evidence retention (years)"
@@ -1337,7 +1364,7 @@ msgstr "Bevisbevarandetid (år)"
 
 #: src/Admin/SettingsPage.php:633
 msgid "After this many years (default 10, the contract limitation period) the plugin erases the personal data of each log entry: the withdrawal statement (name, email, reason), the customer email column and the full IP address. It also erases the IP stored with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders, and the stored PDF receipts. A record of the erasure stays in the log, so the log remains verifiable."
-msgstr "Efter så här många år (standard 10, avtalets preskriptionstid) raderar tillägget personuppgifterna i varje loggpost: ångerförklaringen (namn, e-post, skäl), kundens e-postkolumn och hela IP-adressen. Det raderar också IP-adressen som sparats med samtyckena på ordrar i WooCommerce, Easy Digital Downloads och FluentCart, samt de sparade PDF-kvittona. En notering om raderingen finns kvar i loggen, så att loggen fortfarande kan verifieras."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:645
 msgid "Trusted timestamp"
@@ -1345,23 +1372,23 @@ msgstr "Betrodd tidsstämpel"
 
 #: src/Admin/SettingsPage.php:648
 msgid "None — no external calls (default; the hash chain alone is the evidence)"
-msgstr "Ingen – inga externa anrop (standard; hash-kedjan är i sig beviset)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:649
 msgid "OpenTimestamps (opt-in; free, Bitcoin-anchored; sends only a one-way hash)"
-msgstr "OpenTimestamps (valbart; gratis, Bitcoin-förankrat; skickar endast en envägshash)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:650
 msgid "RFC 3161 timestamp authority (opt-in; immediate; eIDAS-qualified options)"
-msgstr "RFC 3161-tidsstämpelmyndighet (valbart; omedelbart; eIDAS-kvalificerade alternativ)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:656
 msgid "Recommended — turn this on."
-msgstr "Rekommenderas – aktivera detta."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:656
 msgid "A trusted timestamp gives you an independent \"data certa\": proof of the exact date and time each withdrawal was received — the fact the statutory 14-day deadline turns on. It is OFF by default (the plugin makes no external call until you pick a provider here). When enabled, only a one-way hash ever leaves your site — never personal data: OpenTimestamps anchors it to Bitcoin (free, completes in ~hours); RFC 3161 returns an immediate signed token from a Time-Stamp Authority."
-msgstr "En betrodd tidsstämpel ger dig ett oberoende \"data certa\": bevis på exakt datum och tid när varje ångerrätt togs emot – avgörande för den lagstadgade 14-dagarsfristen. Den är AVSTÄNGD som standard (tillägget gör inga externa anrop förrän du väljer en leverantör här). När den är aktiverad lämnar endast en envägshash din webbplats – aldrig personuppgifter: OpenTimestamps förankrar den till Bitcoin (gratis, slutförs på ~timmar); RFC 3161 returnerar omedelbart en signerad token från en tidsstämpelmyndighet."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:660
 msgid "RFC 3161 — TSA endpoint"
@@ -1409,7 +1436,7 @@ msgstr "Öppnar ett exempel på det mail konsumenten tar emot. I WooCommerce anv
 
 #: src/Admin/SettingsPage.php:699
 msgid "Free, Bitcoin-anchored, no account (opt-in). Proof completes after a block (~hours)."
-msgstr "Gratis, Bitcoin-förankrat, inget konto krävs (valbart). Beviset slutförs efter ett block (~timmar)."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:700
 msgid "Free RFC 3161. Its /qualified endpoint is eIDAS-qualified and needs no account — recommended free option."
@@ -1465,11 +1492,11 @@ msgstr "Exempelprodukt × 1"
 
 #: src/Admin/SettingsPage.php:799
 msgid "Appearance — styling reference"
-msgstr "Utseende – stilreferens"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:800
 msgid "To restyle the withdrawal flow, add your rules in Appearance → Customize → Additional CSS (built into WordPress), targeting the CSS variables and classes listed below — they load after the plugin styles, so your overrides win."
-msgstr "För att ändra utseendet på ångerrättsflödet, lägg till dina regler under Utseende → Anpassa → Ytterligare CSS (inbyggt i WordPress), riktade mot CSS-variablerna och klasserna som listas nedan – de laddas efter tilläggets stilar, så dina åsidosättanden vinner."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:801
 msgid "Compliance note:"
@@ -1657,7 +1684,7 @@ msgstr "Ångerrätten gäller <strong>som standard för varje produkt</strong>, 
 
 #: src/Admin/SettingsPage.php:890
 msgid "For the two conditional reasons the plugin <strong>captures the consent first, then hides the button</strong>: on the <strong>WooCommerce checkout</strong> it adds the required tick-box automatically and stores the agreed wording on the order. Until that tick-box is confirmed — and on platforms/checkouts where capture is not available yet — the button <strong>stays visible, even on digital items</strong> (fail-safe toward the consumer's right). The plugin never hides the button \"on digital\" blindly. The acknowledgement wording is filterable via <code>webwakeupwdb_consent_text</code>. Seal-based reasons depend on the consumer unsealing after delivery, so they are never auto-hidden."
-msgstr "För de två villkorade anledningarna <strong>registrerar tillägget samtycket först och döljer sedan knappen</strong>: i <strong>WooCommerce-kassan</strong> läggs den obligatoriska kryssrutan till automatiskt och den överenskomna formuleringen sparas på ordern. Fram tills den kryssrutan bekräftas – och på plattformar/kassor där registrering ännu inte är tillgänglig – <strong>förblir knappen synlig, även för digitala artiklar</strong> (en säkerhetsåtgärd till förmån för konsumentens rättighet). Tillägget döljer aldrig knappen \"för digitalt\" blint. Formuleringen för bekräftelsen kan filtreras via <code>webwakeupwdb_consent_text</code>. Anledningar baserade på förseglingar beror på att konsumenten bryter förseglingen efter leverans, så de döljs aldrig automatiskt."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:892
 msgid "The stored consent is <strong>evidence to discharge your burden of proof</strong> (Art. 6(9) Dir. 2011/83/EU; GDPR accountability Art. 5(2)) — not a legally-named \"register\". For the <strong>digital</strong> exemption the law also requires you to send the consumer a confirmation on a <strong>durable medium</strong> (e-mail) before access begins, or the exemption does not hold. See the plugin's legal note for the full basis."
@@ -1836,15 +1863,15 @@ msgstr "Avancerat (äldre automatisk identifiering + integritet)"
 
 #: src/Admin/SettingsPage.php:1161
 msgid "Auto-exclude delivered digital (legacy, no longer applied)"
-msgstr "Undanta levererat digitalt automatiskt (äldre, tillämpas inte längre)"
+msgstr ""
 
 #: src/Admin/SettingsPage.php:1161
 msgid "This option no longer removes the right of withdrawal: a completed order is no proof of the customer's consent or of performance. Use the \"Digital content with immediate access\" or \"Service fully performed\" reasons, which capture the consent."
-msgstr "Det här alternativet tar inte längre bort ångerrätten: en slutförd beställning är inget bevis på kundens samtycke eller på att tjänsten har utförts. Använd skälen ”Digitalt innehåll med omedelbar åtkomst” eller ”Tjänst fullständigt utförd”, som samlar in samtycket."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:1163
 msgid "This option is still switched on in your settings but is ignored. Orders it used to hide now show the withdrawal function; tag your digital products and services instead."
-msgstr "Det här alternativet är fortfarande aktiverat i dina inställningar men ignoreras. Beställningar som det tidigare dolde visar nu ångerfunktionen; märk i stället dina digitala produkter och tjänster."
+msgstr ""
 
 #: src/Admin/SettingsPage.php:1167
 msgid "Store consumer IP with the consent"
@@ -1926,19 +1953,22 @@ msgstr "Generera en ny slumpmässig hemlighet vid sparande"
 msgid "Each delivery is signed: <code>X-WWU-WB-Signature: sha256=HMAC-SHA256(body, secret)</code>, with <code>X-WWU-WB-Event</code> and a unique <code>X-WWU-WB-Delivery</code> id. Verify the signature on your side to trust the payload. The secret is never shown again in full and never written to logs."
 msgstr "Varje leverans signeras: <code>X-WWU-WB-Signature: sha256=HMAC-SHA256(body, secret)</code>, med <code>X-WWU-WB-Event</code> och ett unikt <code>X-WWU-WB-Delivery</code>-id. Verifiera signaturen på din sida för att lita på nyttolasten. Hemligheten visas aldrig mer i sin helhet och skrivs aldrig till loggar."
 
-#: src/Compat/ComplianzDocuments.php:207 src/Core/Install.php:339
-#: src/Frontend/FluentCartPortal.php:119 src/Frontend/FluentCartPortal.php:146
-#: src/Frontend/WooMyAccount.php:93 src/Mail/FluentCartWithdrawalTag.php:76
+#: src/Compat/ComplianzDocuments.php:207
+#: src/Core/Install.php:339
+#: src/Frontend/FluentCartPortal.php:119
+#: src/Frontend/FluentCartPortal.php:146
+#: src/Frontend/WooMyAccount.php:93
+#: src/Mail/FluentCartWithdrawalTag.php:76
 msgid "Right of withdrawal"
 msgstr "Ångerrätt"
 
 #: src/Compat/ComplianzDocuments.php:214
 msgid "You may withdraw using the model withdrawal form (Annex I-B) or directly online through the \"withdraw from contract\" function available in your order area throughout the withdrawal period."
-msgstr "Du kan utöva din ångerrätt med hjälp av standardblanketten för utövande av ångerrätt (bilaga I-B) eller direkt online via funktionen \"utöva ångerrätt\" som finns i ditt orderområde under hela ångerfristen."
+msgstr ""
 
 #: src/Compat/ComplianzDocuments.php:228
 msgid "Right-of-withdrawal records"
-msgstr "Register över ångerrätt"
+msgstr ""
 
 #: src/Domain/ConsentText.php:59
 msgid "I request immediate access to this digital content and I acknowledge that, once the download or streaming has begun, I lose my right of withdrawal."
@@ -1946,7 +1976,7 @@ msgstr "Jag begär omedelbar tillgång till detta digitala innehåll och bekräf
 
 #: src/Domain/ConsentText.php:63
 msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will owe a proportionate amount, where one is due, for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
-msgstr "Jag begär uttryckligen att den här tjänsten ska påbörjas under ångerfristen. Jag förstår att jag, om jag ångrar mig, är skyldig att betala ett proportionerligt belopp, om något belopp ska betalas, för det som har tillhandahållits fram till dess att jag meddelar att jag ångrar mig, och att jag förlorar min ångerrätt först när tjänsten har utförts fullständigt."
+msgstr ""
 
 #: src/Domain/ExceptionTypes.php:63
 msgid "Manually excluded (no specific reason)"
@@ -1962,7 +1992,7 @@ msgstr "Tjänst som fullständigt utförts"
 
 #: src/Domain/ExceptionTypes.php:64
 msgid "For services and subscriptions. Adds a required checkout checkbox: the consumer asks for the service to start during the withdrawal period and acknowledges the proportionate payment if they withdraw. The right is lost only once the service is FULLY performed: the withdrawal button stays for the whole period until you mark the order as fully performed. Not for digital content (use \"Digital content with immediate access\")."
-msgstr "För tjänster och prenumerationer. Lägger till en obligatorisk kryssruta i kassan: konsumenten begär att tjänsten ska påbörjas under ångerfristen och godkänner att betala ett proportionerligt belopp om hen ångrar sig. Rätten går förlorad först när tjänsten har utförts FULLSTÄNDIGT: ångerknappen finns kvar under hela perioden tills du markerar beställningen som fullständigt utförd. Inte för digitalt innehåll (använd ”Digitalt innehåll med omedelbar åtkomst”)."
+msgstr ""
 
 #: src/Domain/ExceptionTypes.php:65
 msgid "Digital content with immediate access"
@@ -2066,7 +2096,7 @@ msgstr "t.ex. en produkt du har bedömt individuellt → tagga den här och knap
 
 #: src/Domain/ExceptionTypes.php:130
 msgid "e.g. a one-off consulting call → after the buyer's consent the button stays until you mark the order as fully performed; then it is hidden."
-msgstr "t.ex. en engångskonsultation → efter köparens samtycke finns knappen kvar tills du markerar beställningen som fullständigt utförd; då döljs den."
+msgstr ""
 
 #: src/Domain/ExceptionTypes.php:131
 msgid "e.g. an ebook or video the buyer downloads immediately → button hidden only after the buyer ticks the consent box at checkout."
@@ -2120,21 +2150,22 @@ msgstr "t.ex. ett parti vunnet på en offentlig auktion → ingen ångerrätt, k
 #: src/Domain/ServicePerformance.php:152
 #, php-format
 msgid "Withdrawal Button: service on line #%d marked as fully performed (Art. 59(1)(a))."
-msgstr "Ångerrätt-knapp: tjänsten på rad nr %d markerad som fullständigt utförd (art. 59.1 a)."
+msgstr ""
 
 #. translators: %d: order item ID.
 #: src/Domain/ServicePerformance.php:154
 #, php-format
 msgid "Withdrawal Button: \"service fully performed\" mark removed from line #%d."
-msgstr "Ångerrätt-knapp: markeringen ”tjänst fullständigt utförd” har tagits bort från rad nr %d."
+msgstr ""
 
-#: src/Domain/WithdrawalService.php:79 src/Domain/WithdrawalService.php:88
+#: src/Domain/WithdrawalService.php:79
+#: src/Domain/WithdrawalService.php:88
 msgid "This order is not eligible for the right of withdrawal."
-msgstr "Ångerrätten gäller inte för denna beställning."
+msgstr ""
 
 #: src/Domain/WithdrawalService.php:151
 msgid "Your withdrawal is already being registered. Please wait a few seconds and try again."
-msgstr "Din ångerbegäran håller redan på att registreras. Vänta några sekunder och försök igen."
+msgstr ""
 
 #: src/Domain/WithdrawalService.php:170
 msgid "Right of withdrawal exercised by the consumer (within the period)."
@@ -2158,15 +2189,16 @@ msgstr "Ogiltig bekräftelse. Påbörja frånträdet igen."
 
 #: src/Domain/WithdrawalService.php:335
 msgid "Please check the products and quantities and start again."
-msgstr "Kontrollera produkterna och antalen och börja om."
+msgstr ""
 
-#: src/Domain/WithdrawalService.php:375 src/Domain/WithdrawalService.php:415
+#: src/Domain/WithdrawalService.php:375
+#: src/Domain/WithdrawalService.php:415
 msgid "Check the withdrawn items and cancel the affected subscription manually. For a late request, stop renewals at the end of the paid period."
-msgstr "Kontrollera de artiklar som ångerrätten gäller och avsluta den berörda prenumerationen manuellt. Vid en sen begäran, stoppa förnyelserna vid slutet av den betalda perioden."
+msgstr ""
 
 #: src/Domain/WithdrawalService.php:411
 msgid "Renewals stopped. The subscription will end after the prepaid period."
-msgstr "Förnyelserna har stoppats. Prenumerationen upphör efter den förbetalda perioden."
+msgstr ""
 
 #: src/Domain/WithdrawalService.php:413
 msgid "Subscription cancelled automatically following the withdrawal (future renewals stopped). Refund / any pro-rata: handle manually."
@@ -2186,11 +2218,11 @@ msgstr "Ny ångerbegäran — order %s"
 
 #: src/DurableMedium/ConfirmationDispatcher.php:281
 msgid "Withdrawal email delivery failed. Please resend the acknowledgement manually."
-msgstr "E-postmeddelandet om ångerbegäran kunde inte skickas. Skicka bekräftelsen igen manuellt."
+msgstr ""
 
 #: src/DurableMedium/ReceiptBuilder.php:60
 msgid "Entire order"
-msgstr "Hela ordern"
+msgstr ""
 
 #: src/Frontend/Assets.php:106
 msgid "Submitting…"
@@ -2204,24 +2236,28 @@ msgstr "Bekräftar…"
 msgid "Something went wrong. Please try again."
 msgstr "Något gick fel. Försök igen."
 
-#: src/Frontend/Assets.php:109 src/Frontend/NoScriptFlow.php:135
+#: src/Frontend/Assets.php:109
+#: src/Frontend/NoScriptFlow.php:135
 msgid "Your withdrawal has been registered. Your confirmation email will follow."
-msgstr "Din ångerbegäran har registrerats. Ditt bekräftelsemeddelande kommer inom kort."
+msgstr ""
 
 #: src/Frontend/Assets.php:110
 msgid "Your withdrawal has been registered. We have emailed you a confirmation."
 msgstr "Ditt frånträde har registrerats. Vi har skickat en bekräftelse till dig via mail."
 
-#: src/Frontend/Assets.php:111 src/Frontend/NoScriptFlow.php:85
+#: src/Frontend/Assets.php:111
+#: src/Frontend/NoScriptFlow.php:85
 #: templates/form/withdrawal-form.php:112
 msgid "Please confirm your withdrawal. This is the final step."
 msgstr "Bekräfta din ångerbegäran. Det här är det sista steget."
 
-#: src/Frontend/Assets.php:112 templates/myaccount/withdrawal-list.php:73
+#: src/Frontend/Assets.php:112
+#: templates/myaccount/withdrawal-list.php:73
 msgid "Find my order"
 msgstr "Hitta min order"
 
-#: src/Frontend/Assets.php:113 templates/myaccount/withdrawal-list.php:55
+#: src/Frontend/Assets.php:113
+#: templates/myaccount/withdrawal-list.php:55
 msgid "If those details match an eligible order, you can continue. Please check your order number and email and try again."
 msgstr "Om dessa uppgifter stämmer med en berättigad beställning kan du fortsätta. Kontrollera ditt beställningsnummer och din e-postadress och försök igen."
 
@@ -2246,31 +2282,31 @@ msgstr "Ångerbegäran inlämnad"
 #: src/Frontend/ExemptionNoteRenderer.php:134
 #, php-format
 msgid "a statutory exception (%s)"
-msgstr "ett lagstadgat undantag (%s)"
+msgstr ""
 
 #. translators: %s: exception label(s) with their legal references.
 #: src/Frontend/ExemptionNoteRenderer.php:138
 #, php-format
 msgid "a statutory exception that applies because you expressly agreed to it at checkout (%s)"
-msgstr "ett lagstadgat undantag som gäller eftersom du uttryckligen har godkänt det vid köpet (%s)"
+msgstr ""
 
 #. translators: %s: label of the seller's own exclusion.
 #: src/Frontend/ExemptionNoteRenderer.php:142
 #, php-format
 msgid "an exclusion set by the seller (%s)"
-msgstr "ett undantag som säljaren har bestämt (%s)"
+msgstr ""
 
 #. translators: %s: the reasons, e.g. "a statutory exception (…); a statutory exception that applies because you expressly agreed to it at checkout (…)".
 #: src/Frontend/ExemptionNoteRenderer.php:154
 #, php-format
 msgid "The right of withdrawal does not apply to this order: every item falls under %s."
-msgstr "Ångerrätten gäller inte för den här beställningen: varje artikel omfattas av %s."
+msgstr ""
 
 #. translators: %s: the reasons, as in the sentence for a whole order. Shown once the other products were withdrawn or refunded.
 #: src/Frontend/ExemptionNoteRenderer.php:156
 #, php-format
 msgid "Nothing else in this order can be withdrawn: every remaining item falls under %s."
-msgstr "Inget mer i den här ordern kan ångras: alla återstående artiklar omfattas av %s."
+msgstr ""
 
 #: src/Frontend/FluentCartPortal.php:172
 msgid "Changed your mind? You can exercise your right of withdrawal on eligible orders."
@@ -2280,13 +2316,17 @@ msgstr "Ändrat dig? Du kan utöva din ångerrätt på berättigade beställning
 msgid "Open the withdrawal page"
 msgstr "Öppna ångersidan"
 
-#: src/Frontend/NoScriptFlow.php:64 src/Frontend/NoScriptFlow.php:73
-#: src/Frontend/NoScriptFlow.php:127 src/Frontend/NoScriptFlow.php:212
-#: src/Platform/FluentCartAdapter.php:644 blocks/withdrawal-form/index.js:48
+#: src/Frontend/NoScriptFlow.php:64
+#: src/Frontend/NoScriptFlow.php:73
+#: src/Frontend/NoScriptFlow.php:127
+#: src/Frontend/NoScriptFlow.php:212
+#: src/Platform/FluentCartAdapter.php:644
+#: blocks/withdrawal-form/index.js:48
 msgid "Withdrawal"
 msgstr "Ångerbegäran"
 
-#: src/Frontend/NoScriptFlow.php:65 src/REST/Routes/WithdrawalRoute.php:190
+#: src/Frontend/NoScriptFlow.php:65
+#: src/REST/Routes/WithdrawalRoute.php:190
 msgid "Please provide your name and a valid email address."
 msgstr "Ange ditt namn och en giltig e-postadress."
 
@@ -2298,7 +2338,8 @@ msgstr "Ångerbegäran registrerad"
 msgid "Your withdrawal has been registered. We have emailed you a confirmation on a durable medium."
 msgstr "Ditt frånträde har registrerats. Vi har skickat dig en bekräftelse på ett varaktigt medium via e-post."
 
-#: src/Frontend/NoScriptFlow.php:213 src/REST/Routes/WithdrawalRoute.php:133
+#: src/Frontend/NoScriptFlow.php:213
+#: src/REST/Routes/WithdrawalRoute.php:133
 #: src/REST/Routes/WithdrawalRoute.php:171
 #: src/REST/Routes/WithdrawalRoute.php:208
 #: templates/myaccount/withdrawal-list.php:53
@@ -2309,7 +2350,8 @@ msgstr "För många försök. Försök igen om några minuter."
 msgid "Security check failed. Please reload the form and try again."
 msgstr "Säkerhetskontrollen misslyckades. Ladda om formuläret och försök igen."
 
-#: src/Frontend/NoScriptFlow.php:255 src/REST/Routes/WithdrawalRoute.php:42
+#: src/Frontend/NoScriptFlow.php:255
+#: src/REST/Routes/WithdrawalRoute.php:42
 msgid "Invalid request."
 msgstr "Ogiltig begäran."
 
@@ -2319,11 +2361,11 @@ msgstr "Tillbaka till webbplatsen"
 
 #: src/Frontend/OrderAccess.php:217
 msgid "More than one order has this number. Please use the withdrawal link from the confirmation email of the order you mean."
-msgstr "Mer än en order har det här numret. Använd ångerlänken i bekräftelsemeddelandet för den order du menar."
+msgstr ""
 
 #: src/Frontend/WooBlockCheckoutConsent.php:125
 msgid "Exemption reasons whose acknowledgement this cart needs."
-msgstr "Undantagsskäl vars bekräftelse den här varukorgen kräver."
+msgstr ""
 
 #: src/Frontend/WooBlockCheckoutConsent.php:197
 msgid "Please confirm the required acknowledgement to proceed."
@@ -2331,7 +2373,7 @@ msgstr "Bekräfta det obligatoriska erkännandet för att fortsätta."
 
 #: src/Frontend/WooBlockCheckoutConsent.php:226
 msgid "Please tick the required withdrawal acknowledgement to place your order. If you cannot see the checkbox, refresh the page or contact the store."
-msgstr "Kryssa i den obligatoriska bekräftelsen om ångerrätt för att lägga din order. Om du inte ser rutan, ladda om sidan eller kontakta butiken."
+msgstr ""
 
 #. translators: %s: comma-separated list of product names.
 #: src/Frontend/WooCheckoutConsent.php:117
@@ -2347,77 +2389,78 @@ msgstr "Samtycke till undantag från ångerrätten registrerat vid kassan för: 
 
 #: src/Legal/PolicyBuilder.php:95
 msgid "This notice complements — and does not replace — your Terms of Sale and pre-contractual information. It is a generic template; have it reviewed by your own legal counsel."
-msgstr "Detta meddelande kompletterar – och ersätter inte – dina försäljningsvillkor och din förhandsinformation. Det är en generisk mall; låt din egen jurist granska den."
+msgstr ""
 
 #. translators: %d is the number of days in the withdrawal window.
 #: src/Legal/PolicyBuilder.php:110
 #, php-format
 msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract."
-msgstr "Du har %d dagar på dig att frånträda avtalet utan att ange något skäl. Fristen räknas från det att avtalet ingicks."
+msgstr ""
 
 #. translators: %d is the number of days in the withdrawal window.
 #: src/Legal/PolicyBuilder.php:116
 #, php-format
 msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the day you (or a third party you indicate) take physical possession of the goods, or from the conclusion of the contract for services and digital content."
-msgstr "Du har %d dagar på dig att utöva ångerrätten för detta avtal utan att ange något skäl. Fristen räknas från den dag då du (eller en tredje part du anger) tar varorna i fysisk besittning, eller från avtalets ingående för tjänster och digitalt innehåll."
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:121
 msgid "Your right of withdrawal"
-msgstr "Din ångerrätt"
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:131
 msgid "How to withdraw"
-msgstr "Så här utövar du ångerrätten"
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:144
 msgid "If you withdraw, we reimburse all payments received from you, including standard delivery costs, without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. For goods, we may withhold the refund until we receive the goods back or you provide proof of return; you must send the goods back without undue delay and within 14 days, bearing the direct cost of return unless we agreed otherwise. You are only liable for any diminished value resulting from handling beyond what is necessary to establish the nature, characteristics and functioning of the goods."
-msgstr "Om du utövar din ångerrätt återbetalar vi alla betalningar vi mottagit från dig, inklusive standardleveranskostnader, utan onödigt dröjsmål och senast 14 dagar från den dag vi informerades om ditt beslut. Vi använder samma betalningsmedel som du använde, utan kostnad för dig. För varor kan vi hålla inne återbetalningen tills vi fått tillbaka varorna eller du visat bevis på att de skickats tillbaka; du måste skicka tillbaka varorna utan onödigt dröjsmål och inom 14 dagar, och du står för den direkta returkostnaden om inte annat överenskommits. Du ansvarar endast för eventuell värdeminskning som beror på hantering utöver vad som är nödvändigt för att fastställa varornas art, egenskaper och funktion."
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:146
 msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you."
-msgstr "Om du ångrar dig återbetalar vi de betalningar vi har fått från dig utan onödigt dröjsmål och senast 14 dagar från den dag då vi underrättas om ditt beslut. Vi använder samma betalningsmedel som du använde, utan kostnad för dig."
+msgstr ""
 
-#: src/Legal/PolicyBuilder.php:150 templates/partials/consumer-guidance.php:74
+#: src/Legal/PolicyBuilder.php:150
+#: templates/partials/consumer-guidance.php:74
 msgid "For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us you were withdrawing."
-msgstr "För en tjänst som du har begärt ska påbörjas under ångerfristen är du skyldig att betala ett proportionerligt belopp, om något belopp ska betalas, för det som har tillhandahållits fram till dess att du meddelade oss att du ångrar dig."
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:152
 msgid "Refunds and returns"
-msgstr "Återbetalningar och returer"
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:180
 msgid "Other products excluded by the seller"
-msgstr "Övriga produkter som säljaren undantagit"
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:189
 msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you owe a proportionate amount, where one is due, for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
-msgstr "Du kan ångra dig under hela ångerfristen, även om du har begärt att tjänsten ska påbörjas. Om du ångrar dig är du skyldig att betala ett proportionerligt belopp, om något belopp ska betalas, för det som har tillhandahållits; rätten går förlorad först när tjänsten har utförts fullständigt, och endast om du vid köpet har lämnat ditt uttryckliga samtycke i förväg och bekräftat det."
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:191
 msgid "This exception applies only where your prior express consent and acknowledgement were captured at checkout; otherwise the right of withdrawal still applies."
-msgstr "Detta undantag gäller endast om ditt uttryckliga förhandssamtycke och din bekräftelse registrerades vid kassan; annars gäller ångerrätten fortfarande."
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:201
 msgid "For some of the products or services in this shop, the law excludes or limits the right of withdrawal:"
-msgstr "För vissa produkter eller tjänster i denna butik utesluter eller begränsar lagen ångerrätten:"
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:203
 msgid "Exceptions that apply to this shop"
-msgstr "Undantag som gäller för denna butik"
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:214
 msgid "Evidence and privacy"
-msgstr "Bevis och integritet"
+msgstr ""
 
 #. translators: %s is the trader's contact email address.
 #: src/Legal/PolicyBuilder.php:244
 #, php-format
 msgid "Contact for withdrawals: %s"
-msgstr "Kontakt för ångerrätt: %s"
+msgstr ""
 
 #: src/Legal/PolicyBuilder.php:246
 msgid "Who we are"
-msgstr "Vilka vi är"
+msgstr ""
 
 #. translators: %s: order number.
 #: src/Mail/ExemptionConfirmation.php:63
@@ -2437,11 +2480,11 @@ msgstr "Det här meddelandet bekräftar, på ett varaktigt medium, den uttryckli
 
 #: src/Mail/ExemptionConfirmation.php:191
 msgid "For the following service(s) you asked for performance to start during the withdrawal period:"
-msgstr "För följande tjänster begärde du att utförandet skulle påbörjas under ångerfristen:"
+msgstr ""
 
 #: src/Mail/ExemptionConfirmation.php:193
 msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you owe a proportionate amount, where one is due, for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
-msgstr "Du kan fortfarande ångra dig under hela ångerfristen: använd ångerknappen i ditt orderområde. Om du ångrar dig är du skyldig att betala ett proportionerligt belopp, om något belopp ska betalas, för det som har tillhandahållits fram till dess att du meddelade oss att du ångrar dig (artikel 57.3 Codice del Consumo / artikel 14.3 direktiv 2011/83/EU). Du förlorar ångerrätten för dessa tjänster först när de har utförts fullständigt (artikel 59.1 a Codice del Consumo / artikel 16 a direktiv 2011/83/EU)."
+msgstr ""
 
 #: src/Mail/ExemptionConfirmation.php:197
 msgid "For the following item type(s) you asked to start immediately and confirmed that you understand you lose the right of withdrawal once that happens:"
@@ -2449,7 +2492,7 @@ msgstr "För följande artikeltyp(er) begärde du att starta omedelbart och bekr
 
 #: src/Mail/ExemptionConfirmation.php:199
 msgid "Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your right of withdrawal for any other item in the order is unaffected."
-msgstr "Eftersom du har lämnat detta uttryckliga samtycke i förväg och bekräftat det gäller ångerrätten inte för de artikeltyper som anges ovan när genomförandet har påbörjats (artikel 59 Codice del Consumo / artikel 16 direktiv 2011/83/EU). Din ångerrätt för övriga artiklar i beställningen påverkas inte."
+msgstr ""
 
 #: src/Mail/ExemptionConfirmation.php:202
 msgid "Keep this message as your record. It was sent automatically when you placed the order."
@@ -2471,7 +2514,8 @@ msgstr "Mottagningsbevis som skickas till konsumenten när de frånträder ett a
 msgid "Acknowledgement of your withdrawal — order {order_number}"
 msgstr "Bekräftelse av ditt frånträde — beställning {order_number}"
 
-#: src/Mail/WooAckEmail.php:95 templates/emails/withdrawal-confirmation.php:30
+#: src/Mail/WooAckEmail.php:95
+#: templates/emails/withdrawal-confirmation.php:30
 msgid "Acknowledgement of receipt of your withdrawal"
 msgstr "Mottagningsbevis för din ångerbegäran"
 
@@ -2502,21 +2546,21 @@ msgstr "Markerade som frånträde begärt (masshandling)."
 #: src/Platform/WooCommerce/ServicePerformedAction.php:106
 #, php-format
 msgid "Withdrawal: clear \"fully performed\" for %s"
-msgstr "Ånger: ta bort \"fullständigt utförd\" för %s"
+msgstr ""
 
 #. translators: %s: product name.
 #: src/Platform/WooCommerce/ServicePerformedAction.php:109
 #, php-format
 msgid "Withdrawal: mark %s as fully performed"
-msgstr "Ånger: markera %s som fullständigt utförd"
+msgstr ""
 
 #: src/Platform/WooCommerce/ServicePerformedAction.php:114
 msgid "Withdrawal: clear \"services fully performed\""
-msgstr "Ångerrätt: ta bort ”tjänster fullständigt utförda”"
+msgstr ""
 
 #: src/Platform/WooCommerce/ServicePerformedAction.php:117
 msgid "Withdrawal: mark services as fully performed"
-msgstr "Ångerrätt: markera tjänsterna som fullständigt utförda"
+msgstr ""
 
 #: src/Platform/WooCommerceAdapter.php:187
 msgid "Cancelled following the consumer right-of-withdrawal request."
@@ -2524,13 +2568,14 @@ msgstr "Avbruten efter konsumentens ångerrättsärende."
 
 #: src/Platform/WooCommerceAdapter.php:237
 msgid "Subscription status changed following the withdrawal request."
-msgstr "Prenumerationens status ändrades till följd av ångerbegäran."
+msgstr ""
 
 #: src/Platform/WooCommerceAdapter.php:302
 msgid "Withdrawal requested by the consumer."
 msgstr "Ångerbegäran inlämnad av konsumenten."
 
-#: src/REST/Authentication.php:58 src/REST/Authentication.php:105
+#: src/REST/Authentication.php:58
+#: src/REST/Authentication.php:105
 msgid "Authentication required."
 msgstr "Autentisering krävs."
 
@@ -2552,13 +2597,15 @@ msgstr "För många förfrågningar. Sakta ner, tack."
 
 #: src/REST/Routes/DebugTestsRoute.php:60
 msgid "Unknown test suite."
-msgstr "Okänd testsvit."
+msgstr ""
 
-#: src/REST/Routes/ReceiptRoute.php:65 src/REST/Routes/ReceiptRoute.php:96
+#: src/REST/Routes/ReceiptRoute.php:65
+#: src/REST/Routes/ReceiptRoute.php:96
 msgid "Too many attempts."
 msgstr "För många försök."
 
-#: src/REST/Routes/ReceiptRoute.php:70 src/REST/Routes/ReceiptRoute.php:101
+#: src/REST/Routes/ReceiptRoute.php:70
+#: src/REST/Routes/ReceiptRoute.php:101
 #: src/REST/Routes/ReceiptRoute.php:107
 msgid "Not found."
 msgstr "Hittades inte."
@@ -2575,7 +2622,8 @@ msgstr "Bekräftelsetoken saknas. Börja om."
 msgid "Order not found or access could not be verified."
 msgstr "Beställningen hittades inte eller åtkomsten kunde inte verifieras."
 
-#: src/Shortcodes/Shortcodes.php:139 src/Shortcodes/Shortcodes.php:160
+#: src/Shortcodes/Shortcodes.php:139
+#: src/Shortcodes/Shortcodes.php:160
 msgid "The right of withdrawal is not available for this order."
 msgstr "Ångerrätten är inte tillgänglig för denna beställning."
 
@@ -2591,29 +2639,29 @@ msgstr "Status för ångerrättsärende: %s"
 
 #: src/Storage/LogRepository.php:78
 msgid "Evidence could not be saved. An automatic retry is scheduled."
-msgstr "Beviset kunde inte sparas. Ett nytt automatiskt försök är schemalagt."
+msgstr ""
 
 #: src/Storage/LogRepository.php:79
 msgid "Evidence could not be saved or scheduled for retry. Please check the database and WP-Cron immediately."
-msgstr "Beviset kunde varken sparas eller schemaläggas för nytt försök. Kontrollera databasen och WP-Cron omedelbart."
+msgstr ""
 
 #: src/Storage/LogRepository.php:442
 msgid "Personal data erased, end of the retention period"
-msgstr "Personuppgifter raderade, lagringstiden har löpt ut"
+msgstr ""
 
 #. translators: %s: date on which the personal data was erased.
 #: src/Storage/LogRepository.php:445
 #, php-format
 msgid "Personal data erased on %s, end of the retention period"
-msgstr "Personuppgifter raderades %s, lagringstiden har löpt ut"
+msgstr ""
 
 #. translators: %d: number of days.
 #: templates/button/withdrawal-button.php:38
 #, php-format
 msgid "About %d day left to withdraw"
 msgid_plural "About %d days left to withdraw"
-msgstr[0] "Ungefär %d dag kvar att ångra sig"
-msgstr[1] "Ungefär %d dagar kvar att ångra sig"
+msgstr[0] ""
+msgstr[1] ""
 
 #. translators: %d: number of days.
 #: templates/button/withdrawal-button.php:40
@@ -2637,7 +2685,7 @@ msgstr "kontrollera om ärendet fortfarande är giltigt."
 
 #: templates/emails/admin-notification.php:30
 msgid "the period may have ended, but it runs from delivery and the store has no delivery date for this order."
-msgstr "fristen kan ha löpt ut, men den räknas från leveransen och butiken har inget leveransdatum för den här ordern."
+msgstr ""
 
 #: templates/emails/admin-notification.php:36
 #: templates/emails/plain/webwakeupwdb-withdrawal-ack.php:28
@@ -2666,7 +2714,7 @@ msgstr "Visa bevisposten"
 
 #: templates/emails/admin-notification.php:46
 msgid "The withdrawal is registered on the order. The evidence record is not yet available."
-msgstr "Ångerbegäran är registrerad på ordern. Bevisposten är ännu inte tillgänglig."
+msgstr ""
 
 #. translators: %s: consumer name.
 #. translators: %s: name.
@@ -2688,7 +2736,8 @@ msgstr "Vi bekräftar att vi har mottagit ditt frånträde från följande dista
 #: templates/emails/plain/webwakeupwdb-withdrawal-ack.php:31
 #: templates/emails/webwakeupwdb-withdrawal-ack.php:63
 #: templates/emails/withdrawal-confirmation.php:40
-#: templates/form/withdrawal-form.php:68 templates/pdfeceipt-pdf.php:52
+#: templates/form/withdrawal-form.php:68
+#: templates/pdfeceipt-pdf.php:52
 msgid "Reason (optional)"
 msgstr "Skäl (valfritt)"
 
@@ -2750,25 +2799,25 @@ msgstr "Frånträder du endast vissa produkter?"
 
 #: templates/form/withdrawal-form.php:75
 msgid "Tick them — leave empty to withdraw from the whole order. If you bought more than one of an item, you can set how many to withdraw (leave blank for all)."
-msgstr "Kryssa i dem – lämna tomt för att utöva ångerrätten för hela ordern. Om du köpt fler än en av en artikel kan du ange hur många du vill återlämna (lämna tomt för alla)."
+msgstr ""
 
 #. translators: %d is the quantity the consumer ordered.
 #: templates/form/withdrawal-form.php:91
 #, php-format
 msgid "Quantity to withdraw (of %d):"
-msgstr "Antal att återlämna (av %d):"
+msgstr ""
 
 #. translators: %d: ordered quantity.
 #: templates/form/withdrawal-form.php:93
 #, php-format
 msgid "all %d"
-msgstr "alla %d"
+msgstr ""
 
 #. translators: %s: comma-separated product names.
 #: templates/form/withdrawal-form.php:102
 #, php-format
 msgid "Not included, because the right of withdrawal does not apply: %s."
-msgstr "Ingår inte, eftersom ångerrätten inte gäller: %s."
+msgstr ""
 
 #: templates/form/withdrawal-form.php:107
 msgid "Continue"
@@ -2804,7 +2853,7 @@ msgstr "Åtgärd"
 
 #: templates/myaccount/withdrawal-list.php:114
 msgid "Only your most recent orders are listed. For an older order, use the link in its confirmation email."
-msgstr "Endast dina senaste ordrar visas. För en äldre order, använd länken i dess bekräftelsemeddelande."
+msgstr ""
 
 #. translators: %d: number of withdrawal days.
 #: templates/partials/consumer-guidance.php:49
@@ -2826,7 +2875,7 @@ msgstr "Du har %d dagar på dig att ångra — räknat från när du (eller någ
 #: templates/partials/consumer-guidance.php:63
 #, php-format
 msgid "You have %d days to withdraw — counted from the day the contract was concluded."
-msgstr "Du har %d dagar på dig att ångra dig, räknat från den dag avtalet ingicks."
+msgstr ""
 
 #: templates/partials/consumer-guidance.php:65
 msgid "You do not need to explain why. There are no hidden steps and no obligation to call us."
@@ -2846,7 +2895,7 @@ msgstr "Om din order är fysiska varor, returnera dem inom 14 dagar från det at
 
 #: templates/partials/consumer-guidance.php:71
 msgid "We refund the payments you made for the order within 14 days, using the same payment method you used."
-msgstr "Vi återbetalar de betalningar du gjort för beställningen inom 14 dagar, med samma betalningsmetod som du använde."
+msgstr ""
 
 #: templates/partials/consumer-guidance.php:76
 msgid "Some items cannot be withdrawn by law (for example, sealed items unsealed after delivery, event tickets for a specific date, or digital content you agreed to start immediately). If that applies, we will let you know."
@@ -2913,7 +2962,7 @@ msgstr "Nej (sen — fortfarande registrerad)"
 
 #: templates/public/verify-receipt.php:80
 msgid "Personal data"
-msgstr "Personuppgifter"
+msgstr ""
 
 #: templates/public/verify-receipt.php:84
 msgid "Evidence hash"
@@ -2941,47 +2990,48 @@ msgstr "WWU Withdrawal Button kräver PHP %1$s eller högre. Du kör PHP %2$s."
 
 #: blocks/withdrawal-form/index.js:50
 msgid "Specific order ID (optional)"
-msgstr "Specifikt order-ID (valfritt)"
+msgstr ""
 
 #: blocks/withdrawal-form/index.js:51
 msgid "Leave empty to let the logged-in customer choose from their eligible orders."
-msgstr "Lämna tomt så att den inloggade kunden kan välja bland sina berättigade ordrar."
+msgstr ""
 
 #: blocks/withdrawal-form/index.js:73
 msgid "Withdrawal form (rendered on the front end)."
-msgstr "Ångerformulär (visas i den publika delen)."
+msgstr ""
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block title"
 msgid "Withdrawal — self-service"
-msgstr "Ångerrätt — självbetjäning"
+msgstr ""
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block description"
 msgid "Lets a logged-in customer pick an eligible order and withdraw from it, or shows the two-step withdrawal form for a specific order. Server-rendered with the same applicability and ownership checks as the [webwakeupwdb_form] shortcode."
-msgstr "Låter en inloggad kund välja en berättigad order och ångra den, eller visar ångerformuläret i två steg för en viss order. Skapas på servern med samma kontroller av giltighet och ägarskap som kortkoden [webwakeupwdb_form]."
+msgstr ""
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "withdrawal"
-msgstr "ångerrätt"
+msgstr ""
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "recesso"
-msgstr "recesso"
+msgstr ""
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "refund"
-msgstr "återbetalning"
+msgstr ""
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "right of withdrawal"
-msgstr "ångerrätt"
+msgstr ""
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "woocommerce"
-msgstr "woocommerce"
+msgstr ""
+
