@@ -1156,19 +1156,20 @@ final class WWU_WB_Integration {
 	 * @param string $email Billing email of all three.
 	 * @return array{id:int,wc:\WC_Order,fc_customer:int,keys:array<string,string>}|null Null when a platform is missing.
 	 */
-	private function make_same_id_orders( string $email ): ?array {
+	private function make_same_id_orders( string $email, int $user_id = 0 ): ?array {
 		if ( ! function_exists( 'wc_create_order' ) || ! function_exists( 'edd_add_order' ) || ! class_exists( '\\FluentCart\\App\\Models\\Order' ) ) {
 			return null;
 		}
 		$wc = wc_create_order();
 		$wc->set_billing_email( $email );
 		$wc->set_billing_country( 'IT' );
+		$wc->set_customer_id( $user_id );
 		$wc->set_status( 'completed' );
 		$wc->save();
 		$id = (int) $wc->get_id();
 
 		$edd_key = 'edd-key-' . $id;
-		edd_add_order( array( 'id' => $id, 'status' => 'complete', 'email' => $email, 'type' => 'sale', 'currency' => 'EUR', 'total' => 10, 'payment_key' => $edd_key, 'user_id' => 0, 'date_created' => current_time( 'mysql', true ) ) );
+		edd_add_order( array( 'id' => $id, 'status' => 'complete', 'email' => $email, 'type' => 'sale', 'currency' => 'EUR', 'total' => 10, 'payment_key' => $edd_key, 'user_id' => $user_id, 'date_created' => current_time( 'mysql', true ) ) );
 
 		$customer = \FluentCart\App\Models\Customer::query()->create( array( 'email' => $email, 'first_name' => 'S', 'last_name' => 'T' ) );
 		$fc_hash  = wp_generate_uuid4();
@@ -1182,6 +1183,36 @@ final class WWU_WB_Integration {
 			'fc_customer' => (int) $customer->id,
 			'keys'        => array( 'woocommerce' => (string) $wc->get_order_key(), 'edd' => $edd_key, 'fluentcart' => $fc_hash ),
 		);
+	}
+
+	/**
+	 * A logged-in owner of the same ID on two platforms: the emailed link names one order.
+	 *
+	 * @return array
+	 */
+	private function owner_identity_tests(): array {
+		$oa    = '\\WebWakeUpWdb\\WithdrawalButton\\Frontend\\OrderAccess';
+		$email = 'same-owner-' . wp_generate_password( 6, false ) . '@example.com';
+		$user  = (int) wp_create_user( $email, wp_generate_password(), $email );
+		$was   = get_current_user_id();
+		$trio  = $this->make_same_id_orders( $email, $user );
+		$id    = (string) $trio['id'];
+		$tests = array();
+		try {
+			wp_set_current_user( $user );
+			$r       = $oa::resolve( $id, $oa::credentials( array() ) );
+			$tests[] = $this->assert( 'identity.owner_ambiguous', 'ambiguous' === $r['state'], 'An owner of the same ID on two platforms is asked for the link.' );
+			foreach ( array( 'woocommerce', 'edd' ) as $platform ) {
+				$r       = $oa::resolve( $id, $oa::credentials( array( 'key' => $trio['keys'][ $platform ] ) ) );
+				$tests[] = $this->assert( 'identity.owner_link_' . $platform, 'ok' === $r['state'] && $platform === $r['adapter']->key(), 'The emailed link of that owner opens its own order (' . $platform . ').' );
+			}
+		} finally {
+			wp_set_current_user( $was );
+			$this->drop_same_id_orders( $trio );
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+			wp_delete_user( $user );
+		}
+		return $tests;
 	}
 
 	/**
@@ -1238,7 +1269,8 @@ final class WWU_WB_Integration {
 		if ( null === $trio ) {
 			return array( $this->skip( 'order_identity', 'Needs WooCommerce, Easy Digital Downloads and FluentCart active together.' ) );
 		}
-		$id = (string) $trio['id'];
+		$id    = (string) $trio['id'];
+		$tests = $this->owner_identity_tests();
 		try {
 			// WWU-12: the same ID exists on three platforms.
 			foreach ( array( 'woocommerce', 'edd', 'fluentcart' ) as $platform ) {
@@ -1247,6 +1279,8 @@ final class WWU_WB_Integration {
 				$r = $oa::resolve( $id, $oa::credentials( array( 'key' => $trio['keys'][ $platform ], 'platform' => $platform ) ) );
 				$tests[] = $this->assert( 'identity.platform_param_' . $platform, 'ok' === $r['state'] && $platform === $r['adapter']->key(), 'The platform parameter selects the same order (' . $platform . ').' );
 			}
+			$r = $oa::resolve( $id, $oa::credentials( array( 'key' => array( 'x' ), 'platform' => array( 'x' ) ) ) );
+			$tests[] = $this->assert( 'identity.array_input_denied', 'none' === $r['state'], 'Array input is ignored, without a PHP notice.' );
 			$r = $oa::resolve( $id, $oa::credentials( array( 'key' => $trio['keys']['edd'], 'platform' => 'woocommerce' ) ) );
 			$tests[] = $this->assert( 'identity.wrong_platform_denied', 'none' === $r['state'], 'A key of one platform never opens the order of another.' );
 			$r = $oa::resolve( $id, $oa::credentials( array() ) );

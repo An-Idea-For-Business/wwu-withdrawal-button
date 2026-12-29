@@ -44,6 +44,7 @@ final class OrderAccess {
 	 * @return array{platform:string,key:string,access_token:string}
 	 */
 	public static function credentials( array $src ): array {
+		$src = array_filter( $src, 'is_scalar' );
 		return array(
 			'platform'     => sanitize_key( (string) ( $src['platform'] ?? '' ) ),
 			'key'          => sanitize_text_field( (string) ( $src['key'] ?? '' ) ),
@@ -75,9 +76,18 @@ final class OrderAccess {
 	 */
 	public static function has_access( OrderDataSource $adapter, NormalizedOrder $order, array $cred ): bool {
 		$user_id = get_current_user_id();
-		if ( $user_id > 0 && $adapter->verify_owner( $order->order_ref, $user_id ) ) {
-			return true;
-		}
+		return ( $user_id > 0 && $adapter->verify_owner( $order->order_ref, $user_id ) ) || self::has_order_proof( $adapter, $order, $cred );
+	}
+
+	/**
+	 * Whether the caller holds a key or token issued for this very order.
+	 *
+	 * @param OrderDataSource $adapter Adapter.
+	 * @param NormalizedOrder $order   Order.
+	 * @param array           $cred    Credentials from credentials().
+	 * @return bool
+	 */
+	private static function has_order_proof( OrderDataSource $adapter, NormalizedOrder $order, array $cred ): bool {
 		$key = (string) ( $cred['key'] ?? '' );
 		if ( '' !== $key && $adapter->verify_guest_key( $order->order_ref, $key ) ) {
 			return true;
@@ -88,6 +98,9 @@ final class OrderAccess {
 
 	/**
 	 * Resolve the order a request is about.
+	 *
+	 * A key or token names one order, so it wins over ownership: a logged-in customer who owns
+	 * orders with the same ID on two platforms still gets the order of the emailed link.
 	 *
 	 * @param string $order_ref Internal order reference.
 	 * @param array  $cred      Credentials from credentials(); `platform` narrows the search.
@@ -104,6 +117,7 @@ final class OrderAccess {
 		}
 		$platform = (string) ( $cred['platform'] ?? '' );
 		$hits     = array();
+		$proven   = array();
 		foreach ( Services::instance()->platforms->active() as $adapter ) {
 			if ( '' !== $platform && $adapter->key() !== $platform ) {
 				continue;
@@ -111,8 +125,12 @@ final class OrderAccess {
 			$order = $adapter->get_order( $order_ref );
 			if ( $order && self::has_access( $adapter, $order, $cred ) ) {
 				$hits[] = array( $adapter, $order );
+				if ( self::has_order_proof( $adapter, $order, $cred ) ) {
+					$proven[] = array( $adapter, $order );
+				}
 			}
 		}
+		$hits = $proven ? $proven : $hits;
 		if ( 1 === count( $hits ) ) {
 			return array(
 				'state'   => 'ok',

@@ -74,7 +74,12 @@ final class GuestLookupFallback {
 			exit;
 		}
 
-		wp_safe_redirect( add_query_arg( 'webwakeupwdb_lookup_failed', '1', $back ) );
+		// Only the two outcomes the customer can act on are told apart; the rest stays generic.
+		$reasons = array(
+			409 => 'ambiguous',
+			429 => 'limited',
+		);
+		wp_safe_redirect( add_query_arg( 'webwakeupwdb_lookup_failed', $reasons[ $response->get_status() ] ?? '1', $back ) );
 		exit;
 	}
 }

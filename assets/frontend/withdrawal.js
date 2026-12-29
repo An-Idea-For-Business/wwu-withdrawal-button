@@ -37,7 +37,9 @@
 			return res.json().then( function ( json ) {
 				if ( ! res.ok ) {
 					var msg = ( json && json.message ) ? json.message : ( i18n.genericError || 'Error' );
-					throw new Error( msg );
+					var error = new Error( msg );
+					error.status = res.status;
+					throw error;
 				}
 				return ( json && Object.prototype.hasOwnProperty.call( json, 'data' ) ) ? json.data : json;
 			} );
@@ -99,6 +101,7 @@
 			ev.preventDefault();
 			var btn = form.querySelector( '.webwakeupwdb-continue' );
 			var fields = readFields();
+			var label = btn ? btn.textContent : '';
 			if ( btn ) {
 				btn.disabled = true;
 				btn.textContent = i18n.submitting || 'Submitting…';
@@ -113,6 +116,7 @@
 				showResult( err.message, true );
 				if ( btn ) {
 					btn.disabled = false;
+					btn.textContent = label;
 				}
 			} );
 		} );
@@ -166,11 +170,12 @@
 				}
 				url.searchParams.set( 'access_token', res.access_token );
 				window.location.assign( url.toString() );
-			} ).catch( function () {
-				// Always the same generic message — never reveal which field failed.
+			} ).catch( function ( err ) {
+				// Same generic message whichever field failed. Two outcomes say what to do instead:
+				// several orders with this number (409) and too many attempts (429).
 				if ( result ) {
 					result.hidden = false;
-					result.textContent = i18n.lookupFailed || 'If those details match an eligible order, you can continue. Please check and try again.';
+					result.textContent = ( 409 === err.status || 429 === err.status ) ? err.message : i18n.lookupFailed || 'If those details match an eligible order, you can continue. Please check and try again.';
 					result.className = 'webwakeupwdb-result is-error';
 				}
 				if ( btn ) {

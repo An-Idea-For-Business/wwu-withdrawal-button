@@ -45,7 +45,17 @@ $truncated  = ! empty( $truncated );
 
 		<?php // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display flag only. ?>
 		<?php if ( isset( $_GET['webwakeupwdb_lookup_failed'] ) ) : ?>
-			<p class="webwakeupwdb-result is-error" role="alert"><?php esc_html_e( 'If those details match an eligible order, you can continue. Please check your order number and email and try again.', 'wwu-withdrawal-button' ); ?></p>
+			<?php
+			$webwakeupwdb_reason = sanitize_key( wp_unslash( $_GET['webwakeupwdb_lookup_failed'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display flag only.
+			if ( 'ambiguous' === $webwakeupwdb_reason ) {
+				$webwakeupwdb_reason = \WebWakeUpWdb\WithdrawalButton\Frontend\OrderAccess::ambiguous_message();
+			} elseif ( 'limited' === $webwakeupwdb_reason ) {
+				$webwakeupwdb_reason = __( 'Too many attempts. Please try again in a few minutes.', 'wwu-withdrawal-button' );
+			} else {
+				$webwakeupwdb_reason = __( 'If those details match an eligible order, you can continue. Please check your order number and email and try again.', 'wwu-withdrawal-button' );
+			}
+			?>
+			<p class="webwakeupwdb-result is-error" role="alert"><?php echo esc_html( $webwakeupwdb_reason ); ?></p>
 		<?php endif; ?>
 		<?php // Without JavaScript the form posts to admin-post.php (GuestLookupFallback); the script enhances it. ?>
 		<form class="webwakeupwdb-lookup webwakeupwdb-form-wrap" data-webwakeupwdb-lookup method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
