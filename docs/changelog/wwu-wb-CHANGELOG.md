@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); the project uses Semantic Versioning.
 
+## [1.5.1] (proposed) - Platforms, deadline, retention, timestamps, cleanup
+
+See the 1.5.1 entry in `readme.txt` for the user-facing description. Technical notes:
+- `Authentication::capability()` defaults to `manage_woocommerce` only when WooCommerce is loaded, else `manage_options`.
+- `WindowCalculator::start()` returns the start and whether it is an estimate; goods without delivery evidence are never "late" (`is_within_window()` true). `webwakeupwdb_delivery_date` (DateTimeImmutable|int|string|null) supplies real delivery; `webwakeupwdb_is_public_holiday` (bool, DateTimeImmutable) extends the end to the next working day (Reg. 1182/71 art. 3(4), max 14 steps); the end is 23:59:59 in `wp_timezone()`; `webwakeupwdb_compute_deadline` still has the last word.
+- `NormalizedOrder::is_all_digital()` is public and based on the virtual flag only.
+- FluentCart: validation reads the cart with `CartHelper::getCart()` (the validation filter carries no cart object); every surface bails when `FluentCartAdapter::should_render()` is false; `eligible_status()` maps canceled/failed/refunded and paid-but-on-hold.
+- New `Frontend\GuestLookupFallback` (admin-post `webwakeupwdb_lookup`) lets the guest lookup work without JavaScript through an internal REST dispatch.
+- `ConsentRetention` covers log IP/email, WooCommerce/EDD/FluentCart consent IPs and receipt PDFs; the statement payload stays (it is hashed in chain v2). Option for a future chain version: hash a salted commitment of the personal fields and keep the cleartext in an erasable column.
+- `OpenTimestampsProvider::bitcoin_height()` parses the calendar reply; `TimestampService` dispatches each proof to its own provider and counts unanchored/pending rows from the timestamp table.
+- `Install::deactivate()` uses `wp_unschedule_hook()` on every site for network deactivation; `uninstall.php` follows the erase choice for FluentCart per-order options, order meta and receipt PDFs.
+
 ## [1.5.0] — 2026-12-29 — Services and subscriptions: the checkout request, and the right is lost only when the service is fully performed (Art. 59(1)(a))
 
 **Behaviour change for existing stores** (hence a minor version). Art. 7(3), 8(8), 14(3), 16(a) Directive 2011/83/EU; Art. 50(3), 51(8), 57(3), 59(1)(a) Codice del consumo. Texts read on legislation.gov.uk (retained EU text; EUR-Lex refused automated access) and on brocardi.it / miolegale.it for the Italian articles: a consumer who wants a service to start during the withdrawal period must make an express request on a durable medium and acknowledge that the right is lost once the contract has been **fully performed**; if they withdraw after asking, they pay a **proportionate amount** for what was supplied until they informed the trader (Art. 57(3) / 14(3)). The right is lost only when the service is fully performed, with the prior express consent. Digital content is different (Art. 16(m) / 59(1)(o)): there the right is lost once performance has begun, and `59_o` is unchanged.
