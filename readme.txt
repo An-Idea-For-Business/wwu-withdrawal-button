@@ -162,7 +162,8 @@ This release changes behaviour in several places, so read the points marked "Cha
 * The order email of a block checkout paid at once had no withdrawal link (the order was read while still pending); orders are now read again after they change, on the three platforms.
 * On WooCommerce up to 10.3 a receipt PDF could make the next WooCommerce email of the same request end in a fatal error (two versions of the same CSS parser). Fixed.
 * **Dompdf 3.1.6**, which closes published security advisories. The PHP 7.4 build now ships the same PDF engine.
-* Uninstall always removes configuration and events; evidence is kept unless "erase on uninstall" is chosen, in which case it is removed on every platform. Scheduled events with arguments are removed on deactivation, on every site of a network.
+* The product checkbox of the withdrawal form stays next to the product name in themes that stretch form fields.
+* Uninstall always removes configuration, events and the plugin's cached values (transients); evidence is kept unless "erase on uninstall" is chosen, in which case it is removed on every platform. Scheduled events with arguments are removed on deactivation, on every site of a network.
 * The withdrawal form block loads the same assets as the shortcode, and the order lookup works without JavaScript.
 * Translations: all five languages (it, de, es, fr, sv) completed for every new string; the catalogue sources were restored after a translation-platform sync emptied about 110 entries per language.
 

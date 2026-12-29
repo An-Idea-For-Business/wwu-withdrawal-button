@@ -28,6 +28,9 @@ One release. It replaces the 1.4.3, 1.5.0 and 1.5.1 builds that were prepared on
 - Automatic cancellation covers only subscriptions created by the withdrawn order, each contract judged on its own period; a late request ends the subscription at the paid term. FluentCart `cancel_subscription()` uses `cancelRemoteSubscription()` and the status `canceled`.
 - Adapters read the order again after it changes (the email of a block checkout paid at once was built from the pending copy).
 
+### Form and uninstall
+- `assets/frontend/withdrawal.css`: the product checkbox of the form stays next to its product name. `uninstall.php` also removes the plugin's transients (cached values) with its options.
+
 ### PDF engine
 Dompdf 3.1.6 (closes published advisories) on every build, including the PHP 7.4 build. WooCommerce up to 10.3 styles its emails with an unprefixed Sabberworm 8; a receipt rendered first loaded version 9 and the next WooCommerce email of the request ended in a fatal error. Version 8, which Dompdf accepts, is shipped.
 
