@@ -47,6 +47,15 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware, Or
 	}
 
 	/**
+	 * Forget the orders loaded in this request.
+	 *
+	 * @return void
+	 */
+	public function flush(): void {
+		$this->cache = array();
+	}
+
+	/**
 	 * Load a WC_Order with a per-request cache.
 	 *
 	 * @param string $order_ref Order id as string.

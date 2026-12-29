@@ -119,6 +119,7 @@ final class Plugin {
 		$this->rest_api->register();
 
 		$services = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance();
+		$services->platforms->watch_changes();
 
 		// WooCommerce-specific surfaces (status + My Account) when WooCommerce is active.
 		if ( null !== $services->platforms->get( 'woocommerce' ) ) {

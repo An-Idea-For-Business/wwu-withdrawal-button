@@ -134,20 +134,24 @@ final class WooCheckoutConsent {
 	 * @return void
 	 */
 	public function validate_fields(): void {
-		$map = $this->cart_conditional_map();
-		if ( empty( $map ) ) {
+		$detail = $this->cart_conditional_detail();
+		if ( empty( $detail ) ) {
 			return;
 		}
 
 		$posted = $this->posted_consent();
-		foreach ( array_keys( $map ) as $reason ) {
+		foreach ( $detail as $reason => $info ) {
 			if ( empty( $posted[ $reason ] ) ) {
-				$def   = ExceptionTypes::get( (string) $reason );
-				$label = is_array( $def ) ? (string) ( $def['label'] ?? $reason ) : (string) $reason;
+				// Name the products, as next to the checkbox: the legal reason means nothing to the customer.
+				$label = implode( ', ', array_map( 'sanitize_text_field', (array) $info['names'] ) );
+				if ( '' === $label ) {
+					$def   = ExceptionTypes::get( (string) $reason );
+					$label = is_array( $def ) ? (string) ( $def['label'] ?? $reason ) : (string) $reason;
+				}
 				if ( function_exists( 'wc_add_notice' ) ) {
 					wc_add_notice(
 						sprintf(
-							/* translators: %s: exemption reason label. */
+							/* translators: %s: names of the products the acknowledgement applies to. */
 							__( 'Please confirm the required acknowledgement for: %s', 'wwu-withdrawal-button' ),
 							$label
 						),

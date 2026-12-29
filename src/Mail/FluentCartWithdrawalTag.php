@@ -150,6 +150,7 @@ final class FluentCartWithdrawalTag {
 		if ( ! $adapter ) {
 			return '';
 		}
+		Services::instance()->platforms->flush(); // The order may have been paid in this same request.
 		$normalized = $adapter->get_order( (string) $order_id );
 		if ( ! $normalized || ! Services::instance()->applicability->decide( $normalized )->show ) {
 			return '';

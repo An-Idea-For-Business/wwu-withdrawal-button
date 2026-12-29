@@ -53,6 +53,7 @@ final class WWU_WB_Integration {
 		'chooser'              => 'suite_chooser',
 		'log_verification'     => 'suite_log_verification',
 		'fluentcart_cancel'    => 'suite_fluentcart_cancel',
+		'fresh_orders'         => 'suite_fresh_orders',
 	);
 
 	/**
@@ -1478,6 +1479,62 @@ final class WWU_WB_Integration {
 			'fc_customer' => (int) $customer->id,
 			'keys'        => array( 'woocommerce' => (string) $wc->get_order_key(), 'edd' => $edd_key, 'fluentcart' => $fc_hash ),
 		);
+	}
+
+	/**
+	 * Suite: an order paid in the same request it was loaded in is read again, so the
+	 * confirmation email sent at that moment carries the withdrawal link.
+	 *
+	 * @return array
+	 */
+	private function suite_fresh_orders(): array {
+		$tests    = array();
+		$registry = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms;
+		$adapter  = $registry->get( 'woocommerce' );
+		if ( $adapter ) {
+			$order = wc_create_order( array( 'status' => 'pending' ) );
+			$ref   = (string) $order->get_id();
+			$seen  = '';
+			$spy   = static function () use ( $adapter, $ref, &$seen ) {
+				$seen = $adapter->get_order( $ref )->status;
+			};
+			add_action( 'woocommerce_order_status_pending_to_processing', $spy, 1 );
+			try {
+				$adapter->get_order( $ref );
+				$order->update_status( 'processing' );
+				$tests[] = $this->assert( 'fresh.woocommerce', 'processing' === $seen, 'The emails of a status change see the new status (got ' . $seen . ').' );
+			} finally {
+				remove_action( 'woocommerce_order_status_pending_to_processing', $spy, 1 );
+				$order->delete( true );
+			}
+		}
+		$trio = $this->make_same_id_orders( 'fresh@example.com' );
+		if ( null === $trio ) {
+			$tests[] = $this->skip( 'fresh.edd_fluentcart', 'Needs WooCommerce, Easy Digital Downloads and FluentCart active together.' );
+			return $tests;
+		}
+		try {
+			$ref = (string) $trio['id'];
+			$edd = $registry->get( 'edd' );
+			edd_update_order( $trio['id'], array( 'status' => 'pending' ) );
+			$registry->flush();
+			$before = $edd->get_order( $ref )->status;
+			edd_update_order_status( $trio['id'], 'complete' );
+			$tests[] = $this->assert( 'fresh.edd', 'completed' !== $before && 'completed' === $edd->get_order( $ref )->status, 'Easy Digital Downloads: a completed payment is seen at once.' );
+
+			$fc = $registry->get( 'fluentcart' );
+			\FluentCart\App\Models\Order::query()->where( 'id', $trio['id'] )->update( array( 'status' => 'on-hold', 'payment_status' => 'pending' ) );
+			$registry->flush();
+			$before = $fc->get_order( $ref )->status;
+			\FluentCart\App\Models\Order::query()->where( 'id', $trio['id'] )->update( array( 'status' => 'completed', 'payment_status' => 'paid' ) );
+			// The real event also sends FluentCart's own emails, which need a complete order.
+			$hooked = 0 === has_action( 'fluent_cart/order_paid_done', array( $registry, 'flush' ) );
+			$registry->flush();
+			$tests[] = $this->assert( 'fresh.fluentcart', $hooked && 'completed' !== $before && 'completed' === $fc->get_order( $ref )->status, 'FluentCart: a completed payment is seen at once.' );
+		} finally {
+			$this->drop_same_id_orders( $trio );
+		}
+		return $tests;
 	}
 
 	/**

@@ -71,6 +71,15 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware, OrderEmail
 	}
 
 	/**
+	 * Forget the orders loaded in this request.
+	 *
+	 * @return void
+	 */
+	public function flush(): void {
+		$this->cache = array();
+	}
+
+	/**
 	 * Load an EDD order model (guarded), cached per request.
 	 *
 	 * @param string $order_ref Order id.
