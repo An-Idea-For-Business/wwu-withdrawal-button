@@ -94,7 +94,11 @@ final class OrderAccess {
 	 * @return array{state:string,adapter:?OrderDataSource,order:?NormalizedOrder} state is `ok`, `none` or `ambiguous`.
 	 */
 	public static function resolve( string $order_ref, array $cred ): array {
-		$none = array( 'state' => 'none', 'adapter' => null, 'order' => null );
+		$none = array(
+			'state'   => 'none',
+			'adapter' => null,
+			'order'   => null,
+		);
 		if ( '' === $order_ref ) {
 			return $none;
 		}
@@ -110,9 +114,17 @@ final class OrderAccess {
 			}
 		}
 		if ( 1 === count( $hits ) ) {
-			return array( 'state' => 'ok', 'adapter' => $hits[0][0], 'order' => $hits[0][1] );
+			return array(
+				'state'   => 'ok',
+				'adapter' => $hits[0][0],
+				'order'   => $hits[0][1],
+			);
 		}
-		return count( $hits ) > 1 ? array( 'state' => 'ambiguous', 'adapter' => null, 'order' => null ) : $none;
+		return count( $hits ) > 1 ? array(
+			'state'   => 'ambiguous',
+			'adapter' => null,
+			'order'   => null,
+		) : $none;
 	}
 
 	/**
@@ -130,7 +142,11 @@ final class OrderAccess {
 	 * @return array{state:string,adapter:?OrderDataSource,order:?NormalizedOrder}
 	 */
 	public static function resolve_by_confirm_token( string $order_ref, string $platform, string $request_uid, string $token ): array {
-		$none = array( 'state' => 'none', 'adapter' => null, 'order' => null );
+		$none = array(
+			'state'   => 'none',
+			'adapter' => null,
+			'order'   => null,
+		);
 		if ( '' === $order_ref || '' === $request_uid || '' === $token ) {
 			return $none;
 		}
@@ -145,7 +161,11 @@ final class OrderAccess {
 			if ( hash_equals( (string) ( $pending['request_uid'] ?? '' ), $request_uid ) && hash_equals( (string) $pending['token_hash'], wp_hash( $token ) ) ) {
 				$order = $adapter->get_order( $order_ref );
 				if ( $order ) {
-					return array( 'state' => 'ok', 'adapter' => $adapter, 'order' => $order );
+					return array(
+						'state'   => 'ok',
+						'adapter' => $adapter,
+						'order'   => $order,
+					);
 				}
 			}
 		}
