@@ -164,7 +164,10 @@ final class FluentCartWithdrawalTag {
 			return '';
 		}
 
-		$args = array( 'webwakeupwdb_order' => rawurlencode( $normalized->order_ref ) );
+		$args = array(
+			'webwakeupwdb_order'    => rawurlencode( $normalized->order_ref ),
+			'webwakeupwdb_platform' => 'fluentcart',
+		);
 		// Carry the order's own key for guest authentication (FluentCart order hash/uuid),
 		// mirroring the WooCommerce order-email link.
 		$key = (string) ( $order->order_hash ?? $order->uuid ?? '' );

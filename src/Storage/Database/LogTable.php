@@ -92,7 +92,8 @@ final class LogTable {
 			KEY idx_request (request_uid),
 			KEY idx_order (platform, order_ref),
 			KEY idx_email (customer_email(60)),
-			KEY idx_created (created_at)
+			KEY idx_created (created_at),
+			KEY idx_event (event, id)
 		) {$charset};";
 	}
 

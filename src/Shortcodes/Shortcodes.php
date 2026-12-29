@@ -21,7 +21,7 @@ namespace WebWakeUpWdb\WithdrawalButton\Shortcodes;
 use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Core\Settings;
 use WebWakeUpWdb\WithdrawalButton\Frontend\ExemptionNoteRenderer;
-use WebWakeUpWdb\WithdrawalButton\Frontend\GuestAccess;
+use WebWakeUpWdb\WithdrawalButton\Frontend\OrderAccess;
 use WebWakeUpWdb\WithdrawalButton\Frontend\Template;
 use WebWakeUpWdb\WithdrawalButton\Frontend\WithdrawalUrl;
 use WebWakeUpWdb\WithdrawalButton\Legal\ClauseLibrary;
@@ -37,6 +37,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Shortcode registrar.
  */
 final class Shortcodes {
+
+	/**
+	 * Whether the last order resolution found the reference on more than one of the caller's platforms.
+	 *
+	 * @var bool
+	 */
+	private bool $ambiguous = false;
 
 	/**
 	 * Register all shortcodes.
@@ -119,9 +126,10 @@ final class Shortcodes {
 			return \WebWakeUpWdb\WithdrawalButton\Frontend\EligibleOrders::render_for_user( get_current_user_id() );
 		}
 
-		$ctx = $this->resolve_order_access( $order_ref );
+		$this->ambiguous = false;
+		$ctx             = $this->resolve_order_access( $order_ref );
 		if ( ! $ctx ) {
-			return '<p class="webwakeupwdb-notice">' . esc_html__( 'Order not found or access could not be verified.', 'wwu-withdrawal-button' ) . '</p>';
+			return '<p class="webwakeupwdb-notice">' . esc_html( $this->ambiguous ? OrderAccess::ambiguous_message() : __( 'Order not found or access could not be verified.', 'wwu-withdrawal-button' ) ) . '</p>';
 		}
 		list( $adapter, $order ) = $ctx;
 
@@ -159,6 +167,7 @@ final class Shortcodes {
 			'form/withdrawal-form.php',
 			array(
 				'order_ref'      => $order->order_ref,
+				'platform'       => $order->platform,
 				'order_number'   => $order->number,
 				'name'           => $user->exists() ? $user->display_name : '',
 				'email'          => $order->email,
@@ -263,31 +272,15 @@ final class Shortcodes {
 	 * @return array{0:OrderDataSource,1:NormalizedOrder}|null
 	 */
 	private function resolve_order_access( string $order_ref ): ?array {
-		if ( '' === $order_ref ) {
-			return null;
+		$found = OrderAccess::resolve( $order_ref, OrderAccess::credentials( array(
+			'platform'     => isset( $_GET['webwakeupwdb_platform'] ) ? wp_unslash( $_GET['webwakeupwdb_platform'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			'key'          => isset( $_GET['key'] ) ? wp_unslash( $_GET['key'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			'access_token' => isset( $_GET['access_token'] ) ? wp_unslash( $_GET['access_token'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		) ) );
+		if ( 'ambiguous' === $found['state'] ) {
+			$this->ambiguous = true;
 		}
-		$adapter = Services::instance()->platforms->resolve_for_order( $order_ref );
-		if ( ! $adapter ) {
-			return null;
-		}
-		$order = $adapter->get_order( $order_ref );
-		if ( ! $order ) {
-			return null;
-		}
-
-		$user_id = get_current_user_id();
-		if ( $user_id > 0 && $adapter->verify_owner( $order_ref, $user_id ) ) {
-			return array( $adapter, $order );
-		}
-		$key = isset( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( '' !== $key && $adapter->verify_guest_key( $order_ref, $key ) ) {
-			return array( $adapter, $order );
-		}
-		$access = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_unslash( $_GET['access_token'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( '' !== $access && GuestAccess::verify( $order_ref, $order->email, $access ) ) {
-			return array( $adapter, $order );
-		}
-		return null;
+		return 'ok' === $found['state'] ? array( $found['adapter'], $found['order'] ) : null;
 	}
 
 	/**
@@ -301,7 +294,7 @@ final class Shortcodes {
 	 * @return string
 	 */
 	private function form_url( NormalizedOrder $order ): string {
-		return WithdrawalUrl::resolve( $order->order_ref );
+		return OrderAccess::with_platform( WithdrawalUrl::resolve( $order->order_ref ), $order->platform );
 	}
 
 	/**

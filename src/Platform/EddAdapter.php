@@ -30,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * EDD adapter.
  */
-final class EddAdapter implements OrderDataSource, SubscriptionAware {
+final class EddAdapter implements OrderDataSource, SubscriptionAware, OrderEmailLookup {
 
 	/**
 	 * Per-request order cache.
@@ -124,7 +124,10 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware {
 
 		$email   = (string) ( $this->attr( $order, 'email' ) ?? '' );
 		$user_id = (int) ( $this->attr( $order, 'user_id' ) ?? 0 );
-		$number  = (string) ( $this->attr( $order, 'order_number' ) ?? $this->attr( $order, 'number' ) ?? $order_ref );
+		$number  = is_object( $order ) && method_exists( $order, 'get_number' ) ? (string) $order->get_number() : (string) ( $this->attr( $order, 'order_number' ) ?? $this->attr( $order, 'number' ) ?? '' );
+		if ( '' === $number ) {
+			$number = $order_ref;
+		}
 		$status  = self::eligible_status( (string) ( $this->attr( $order, 'status' ) ?? '' ) );
 
 		$created   = $this->to_immutable( $this->attr( $order, 'date_created' ) );
@@ -518,5 +521,29 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware {
 		} catch ( \Throwable $e ) {
 			return null;
 		}
+	}
+
+	/**
+	 * Order IDs placed with an email, newest first.
+	 *
+	 * @param string $email Customer email.
+	 * @param int    $limit Maximum number of IDs.
+	 * @return string[]
+	 */
+	public function find_order_refs_by_email( string $email, int $limit ): array {
+		if ( ! function_exists( 'edd_get_orders' ) || ! is_email( $email ) ) {
+			return array();
+		}
+		$ids = edd_get_orders(
+			array(
+				'email'   => $email,
+				'type'    => 'sale',
+				'number'  => max( 1, $limit ),
+				'orderby' => 'date_created',
+				'order'   => 'DESC',
+				'fields'  => 'ids',
+			)
+		);
+		return array_map( 'strval', (array) $ids );
 	}
 }

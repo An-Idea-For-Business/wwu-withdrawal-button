@@ -381,13 +381,28 @@ final class LogRepository {
 	}
 
 	/**
+	 * Result of verify_chain() when the log could not be read: neither intact nor broken.
+	 *
+	 * @var int
+	 */
+	public const COULD_NOT_VERIFY = -1;
+
+	/**
+	 * Rows read per query while verifying, so memory stays bounded however long the log is.
+	 *
+	 * @var int
+	 */
+	private const VERIFY_BATCH = 500;
+
+	/**
 	 * Cached whole-chain integrity status for the admin dashboard.
 	 *
-	 * Caches the verify_chain() result in a transient so the (potentially O(n))
-	 * scan runs at most once per cache window, never on a public request.
+	 * Caches a definitive verify_chain() result (intact or the broken row) in a transient so the
+	 * (potentially O(n)) scan runs at most once per cache window, never on a public request.
+	 * A database error is never cached: the next view tries again.
 	 *
 	 * @param int $ttl Cache lifetime in seconds.
-	 * @return int First broken row id, or 0 if intact.
+	 * @return int First broken row id, 0 if intact, or COULD_NOT_VERIFY.
 	 */
 	public function chain_status_cached( int $ttl = 900 ): int {
 		$cached = get_transient( 'webwakeupwdb_chain_status' );
@@ -395,52 +410,75 @@ final class LogRepository {
 			return (int) $cached;
 		}
 		$broken = $this->verify_chain();
-		set_transient( 'webwakeupwdb_chain_status', $broken, $ttl );
+		if ( self::COULD_NOT_VERIFY !== $broken ) {
+			set_transient( 'webwakeupwdb_chain_status', $broken, $ttl );
+		}
 		return $broken;
 	}
 
 	/**
-	 * Verify the global hash chain. Returns the id of the first broken row, or 0
-	 * if the chain is intact.
+	 * Verify the global hash chain.
+	 *
+	 * Reads the log in batches by primary key (bounded memory). A database error is reported as
+	 * COULD_NOT_VERIFY, never as "intact": callers must treat only an explicit 0 as intact.
 	 *
 	 * @param int $limit Max rows to scan (0 = all).
-	 * @return int
+	 * @return int The id of the first broken row, 0 if the chain is intact, COULD_NOT_VERIFY if it could not be read.
 	 */
 	public function verify_chain( int $limit = 0 ): int {
 		global $wpdb;
-		$table = LogTable::name();
-		$sql   = "SELECT id, request_uid, platform, order_ref, event, payload_json, ip_address, prev_hash, row_hash, chain_version, created_at FROM {$table} ORDER BY id ASC";
-		if ( $limit > 0 ) {
-			$sql .= ' LIMIT ' . (int) $limit;
-		}
-		// The query has no user input — the table name comes from LogTable::name()
-		// ($wpdb->prefix + a constant) and LIMIT is an (int) cast — so there is
-		// nothing to prepare(); the table name cannot be a placeholder anyway.
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
-		$rows = $wpdb->get_results( $sql, ARRAY_A );
-		if ( ! is_array( $rows ) ) {
-			return 0;
-		}
-
+		$table         = LogTable::name();
 		$expected_prev = LogChain::genesis();
-		foreach ( $rows as $row ) {
-			if ( ! hash_equals( $expected_prev, (string) $row['prev_hash'] ) ) {
-				return (int) $row['id'];
+		$last_id       = 0;
+		$seen          = 0;
+
+		while ( true ) {
+			$batch = self::VERIFY_BATCH;
+			if ( $limit > 0 ) {
+				$batch = min( $batch, $limit - $seen );
+				if ( $batch <= 0 ) {
+					break;
+				}
 			}
-			$evidence = array(
-				'request_uid' => (string) $row['request_uid'],
-				'platform'    => (string) $row['platform'],
-				'order_ref'   => (string) $row['order_ref'],
-				'event'       => (string) $row['event'],
-				'payload'     => json_decode( (string) $row['payload_json'], true ) ?: array(),
-				'ip_address'  => (string) $row['ip_address'],
-				'created_at'  => (string) $row['created_at'],
+			$wpdb->last_error = '';
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table name from LogTable::name(); values are bound.
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT id, request_uid, platform, order_ref, event, payload_json, ip_address, prev_hash, row_hash, chain_version, created_at FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d",
+					$last_id,
+					$batch
+				),
+				ARRAY_A
 			);
-			$computed = LogChain::compute( (string) $row['prev_hash'], $evidence, isset( $row['chain_version'] ) ? (int) $row['chain_version'] : 1 );
-			if ( ! hash_equals( $computed, (string) $row['row_hash'] ) ) {
-				return (int) $row['id'];
+			if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
+				return self::COULD_NOT_VERIFY;
 			}
-			$expected_prev = (string) $row['row_hash'];
+			if ( empty( $rows ) ) {
+				break;
+			}
+
+			foreach ( $rows as $row ) {
+				if ( ! hash_equals( $expected_prev, (string) $row['prev_hash'] ) ) {
+					return (int) $row['id'];
+				}
+				$evidence = array(
+					'request_uid' => (string) $row['request_uid'],
+					'platform'    => (string) $row['platform'],
+					'order_ref'   => (string) $row['order_ref'],
+					'event'       => (string) $row['event'],
+					'payload'     => json_decode( (string) $row['payload_json'], true ) ?: array(),
+					'ip_address'  => (string) $row['ip_address'],
+					'created_at'  => (string) $row['created_at'],
+				);
+				$computed = LogChain::compute( (string) $row['prev_hash'], $evidence, isset( $row['chain_version'] ) ? (int) $row['chain_version'] : 1 );
+				if ( ! hash_equals( $computed, (string) $row['row_hash'] ) ) {
+					return (int) $row['id'];
+				}
+				$expected_prev = (string) $row['row_hash'];
+				$last_id       = (int) $row['id'];
+				++$seen;
+			}
+			unset( $rows );
 		}
 		return 0;
 	}

@@ -20,6 +20,7 @@ namespace WebWakeUpWdb\WithdrawalButton\REST\Routes;
 use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest;
 use WebWakeUpWdb\WithdrawalButton\Frontend\GuestAccess;
+use WebWakeUpWdb\WithdrawalButton\Frontend\OrderAccess;
 use WebWakeUpWdb\WithdrawalButton\Platform\NormalizedOrder;
 use WebWakeUpWdb\WithdrawalButton\Platform\OrderDataSource;
 
@@ -86,46 +87,39 @@ final class WithdrawalRoute extends AbstractRoute {
 	}
 
 	/**
-	 * Resolve the adapter + order for a request, or null.
+	 * Resolve the adapter + order for a request and check the caller's proof of access.
 	 *
-	 * @param string $order_ref Order reference.
-	 * @return array{0:OrderDataSource,1:NormalizedOrder}|null
+	 * @param \WP_REST_Request $request    Request.
+	 * @param bool             $confirming Step two: the single-use confirmation token also proves the caller.
+	 * @return array{0:OrderDataSource,1:NormalizedOrder}|\WP_Error
 	 */
-	private function resolve( string $order_ref ): ?array {
-		$adapter = Services::instance()->platforms->resolve_for_order( $order_ref );
-		if ( ! $adapter ) {
-			return null;
+	private function resolve( \WP_REST_Request $request, bool $confirming = false ) {
+		if ( $confirming ) {
+			$found = OrderAccess::resolve_by_confirm_token(
+				sanitize_text_field( (string) $request->get_param( 'order_ref' ) ),
+				sanitize_key( (string) $request->get_param( 'platform' ) ),
+				sanitize_text_field( (string) $request->get_param( 'request_uid' ) ),
+				sanitize_text_field( (string) $request->get_param( 'confirm_token' ) )
+			);
+			if ( 'ok' === $found['state'] ) {
+				return array( $found['adapter'], $found['order'] );
+			}
 		}
-		$order = $adapter->get_order( $order_ref );
-		if ( ! $order ) {
-			return null;
+		$found = OrderAccess::resolve(
+			sanitize_text_field( (string) $request->get_param( 'order_ref' ) ),
+			OrderAccess::credentials( array(
+				'platform'     => $request->get_param( 'platform' ),
+				'key'          => $request->get_param( 'key' ),
+				'access_token' => $request->get_param( 'access_token' ),
+			) )
+		);
+		if ( 'ambiguous' === $found['state'] ) {
+			return $this->error( 'webwakeupwdb_ambiguous_order', OrderAccess::ambiguous_message(), 409 );
 		}
-		return array( $adapter, $order );
-	}
-
-	/**
-	 * Whether the caller may act on this order.
-	 *
-	 * @param OrderDataSource  $adapter Adapter.
-	 * @param NormalizedOrder  $order   Order.
-	 * @param \WP_REST_Request $request Request.
-	 * @return bool
-	 */
-	private function has_access( OrderDataSource $adapter, NormalizedOrder $order, \WP_REST_Request $request ): bool {
-		$user_id = get_current_user_id();
-		if ( $user_id > 0 && $adapter->verify_owner( $order->order_ref, $user_id ) ) {
-			return true;
+		if ( 'ok' !== $found['state'] ) {
+			return $this->access_denied();
 		}
-		$key = sanitize_text_field( (string) $request->get_param( 'key' ) );
-		if ( '' !== $key && $adapter->verify_guest_key( $order->order_ref, $key ) ) {
-			return true;
-		}
-		$access = sanitize_text_field( (string) $request->get_param( 'access_token' ) );
-		$email  = sanitize_email( (string) $request->get_param( 'email' ) );
-		if ( '' !== $access && '' !== $email && GuestAccess::verify( $order->order_ref, $email, $access ) ) {
-			return true;
-		}
-		return false;
+		return array( $found['adapter'], $found['order'] );
 	}
 
 	/**
@@ -145,19 +139,23 @@ final class WithdrawalRoute extends AbstractRoute {
 			return $this->access_denied();
 		}
 
-		$resolved = $this->resolve( $order_ref );
-		// Constant-ish response: only succeed when the email matches the order.
-		if ( ! $resolved || 0 !== strcasecmp( $resolved[1]->email, $email ) ) {
+		// Only succeed when the email matches the order; every other failure is the same generic error.
+		$matches = OrderAccess::lookup( $order_ref, $email, sanitize_key( (string) $request->get_param( 'platform' ) ) );
+		if ( count( $matches ) > 1 ) {
+			return $this->error( 'webwakeupwdb_ambiguous_order', OrderAccess::ambiguous_message(), 409 );
+		}
+		if ( empty( $matches ) ) {
 			return $this->access_denied();
 		}
 
-		$order = $resolved[1];
+		list( $adapter, $order ) = $matches[0];
 		return $this->success(
 			array(
 				'order_ref'    => $order->order_ref,
+				'platform'     => $adapter->key(),
 				'order_number' => $order->number,
 				'name'         => '',
-				'access_token' => GuestAccess::mint( $order->order_ref, $email ),
+				'access_token' => GuestAccess::mint( $order->order_ref, $order->email, $adapter->key() ),
 			)
 		);
 	}
@@ -172,10 +170,9 @@ final class WithdrawalRoute extends AbstractRoute {
 		if ( ! GuestAccess::check_rate_limit() ) {
 			return $this->error( 'webwakeupwdb_rate_limited', __( 'Too many attempts. Please try again in a few minutes.', 'wwu-withdrawal-button' ), 429 );
 		}
-		$order_ref = sanitize_text_field( (string) $request->get_param( 'order_ref' ) );
-		$resolved  = $this->resolve( $order_ref );
-		if ( ! $resolved || ! $this->has_access( $resolved[0], $resolved[1], $request ) ) {
-			return $this->access_denied();
+		$resolved = $this->resolve( $request );
+		if ( is_wp_error( $resolved ) ) {
+			return $resolved;
 		}
 		list( $adapter, $order ) = $resolved;
 
@@ -210,10 +207,9 @@ final class WithdrawalRoute extends AbstractRoute {
 		if ( ! GuestAccess::check_rate_limit() ) {
 			return $this->error( 'webwakeupwdb_rate_limited', __( 'Too many attempts. Please try again in a few minutes.', 'wwu-withdrawal-button' ), 429 );
 		}
-		$order_ref = sanitize_text_field( (string) $request->get_param( 'order_ref' ) );
-		$resolved  = $this->resolve( $order_ref );
-		if ( ! $resolved || ! $this->has_access( $resolved[0], $resolved[1], $request ) ) {
-			return $this->access_denied();
+		$resolved = $this->resolve( $request, true );
+		if ( is_wp_error( $resolved ) ) {
+			return $resolved;
 		}
 		list( $adapter, $order ) = $resolved;
 

@@ -9,6 +9,7 @@
  * @var array  $rows       Order rows {number, date, status, eligible, url, label}.
  * @var bool   $logged_in  Whether a customer is logged in.
  * @var string $orders_url URL of the WooCommerce "Orders" tab (may be '').
+ * @var bool   $truncated  Whether older orders were left out of the list.
  *
  * @package WebWakeUpWdb\WithdrawalButton
  */
@@ -22,6 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 $rows       = isset( $rows ) && is_array( $rows ) ? $rows : array();
 $logged_in  = ! empty( $logged_in );
 $orders_url = isset( $orders_url ) ? (string) $orders_url : '';
+$truncated  = ! empty( $truncated );
 ?>
 <div class="webwakeupwdb-account-intro">
 	<?php
@@ -98,6 +100,9 @@ $orders_url = isset( $orders_url ) ? (string) $orders_url : '';
 				<?php endforeach; ?>
 			</tbody>
 		</table>
+		<?php if ( $truncated ) : ?>
+			<p class="webwakeupwdb-notice"><?php esc_html_e( 'Only your most recent orders are listed. For an older order, use the link in its confirmation email.', 'wwu-withdrawal-button' ); ?></p>
+		<?php endif; ?>
 
 	<?php endif; ?>
 </div>

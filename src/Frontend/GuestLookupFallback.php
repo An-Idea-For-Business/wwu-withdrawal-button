@@ -51,7 +51,7 @@ final class GuestLookupFallback {
 	public function handle(): void {
 		$back = isset( $_POST['webwakeupwdb_return'] ) ? esc_url_raw( wp_unslash( $_POST['webwakeupwdb_return'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- see docblock.
 		$back = wp_validate_redirect( $back, home_url( '/' ) );
-		$back = remove_query_arg( array( 'webwakeupwdb_order', 'access_token', 'webwakeupwdb_lookup_failed' ), $back );
+		$back = remove_query_arg( array( 'webwakeupwdb_order', 'webwakeupwdb_platform', 'access_token', 'webwakeupwdb_lookup_failed' ), $back );
 
 		$request = new \WP_REST_Request( 'POST', '/' . WEBWAKEUPWDB_REST_NAMESPACE . '/withdrawal/lookup' );
 		$request->set_param( 'order_ref', isset( $_POST['order_ref'] ) ? sanitize_text_field( wp_unslash( $_POST['order_ref'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -64,8 +64,9 @@ final class GuestLookupFallback {
 			wp_safe_redirect(
 				add_query_arg(
 					array(
-						'webwakeupwdb_order' => rawurlencode( (string) $payload['order_ref'] ),
-						'access_token'       => rawurlencode( (string) $payload['access_token'] ),
+						'webwakeupwdb_order'    => rawurlencode( (string) $payload['order_ref'] ),
+						'webwakeupwdb_platform' => rawurlencode( (string) ( $payload['platform'] ?? '' ) ),
+						'access_token'          => rawurlencode( (string) $payload['access_token'] ),
 					),
 					$back
 				)

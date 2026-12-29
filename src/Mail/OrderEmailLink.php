@@ -65,8 +65,9 @@ final class OrderEmailLink {
 
 		$url = add_query_arg(
 			array(
-				'webwakeupwdb_order' => rawurlencode( $order->order_ref ),
-				'key'          => rawurlencode( (string) $wc_order->get_order_key() ),
+				'webwakeupwdb_order'    => rawurlencode( $order->order_ref ),
+				'webwakeupwdb_platform' => 'woocommerce',
+				'key'                   => rawurlencode( (string) $wc_order->get_order_key() ),
 			),
 			get_permalink( $page_id )
 		);

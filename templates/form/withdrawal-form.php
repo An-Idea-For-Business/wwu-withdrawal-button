@@ -8,6 +8,7 @@
  * REST endpoints; this template degrades to a clear message without JS.
  *
  * @var string   $order_ref      Order reference.
+ * @var string   $platform       Platform (adapter key) the order belongs to.
  * @var string   $order_number   Human order number.
  * @var string   $name           Pre-filled name.
  * @var string   $email          Pre-filled email.
@@ -32,6 +33,7 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 ?>
 <div class="webwakeupwdb-form-wrap" data-no-translation
 	data-order-ref="<?php echo esc_attr( $order_ref ); ?>"
+	data-platform="<?php echo esc_attr( $platform ?? '' ); ?>"
 	data-key="<?php echo esc_attr( $webwakeupwdb_key ); ?>"
 	data-access-token="<?php echo esc_attr( $webwakeupwdb_token ); ?>">
 
@@ -45,6 +47,7 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 	<form class="webwakeupwdb-form" data-step="1" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 		<input type="hidden" name="action" value="webwakeupwdb_noscript_statement" />
 		<input type="hidden" name="order_ref" value="<?php echo esc_attr( $order_ref ); ?>" />
+		<input type="hidden" name="platform" value="<?php echo esc_attr( $platform ?? '' ); ?>" />
 		<input type="hidden" name="key" value="<?php echo esc_attr( $webwakeupwdb_key ); ?>" />
 		<input type="hidden" name="access_token" value="<?php echo esc_attr( $webwakeupwdb_token ); ?>" />
 		<?php wp_nonce_field( 'webwakeupwdb_noscript' ); ?>

@@ -39,6 +39,11 @@ final class WWU_WB_Integration {
 		'service_checkout'     => 'suite_service_checkout',
 		'review_fixes'         => 'suite_review_fixes',
 		'platforms_retention'  => 'suite_platforms_retention',
+		'order_identity'       => 'suite_order_identity',
+		'confirmation_address' => 'suite_confirmation_address',
+		'chooser'              => 'suite_chooser',
+		'log_verification'     => 'suite_log_verification',
+		'fluentcart_cancel'    => 'suite_fluentcart_cancel',
 	);
 
 	/**
@@ -1142,6 +1147,476 @@ final class WWU_WB_Integration {
 		false === $saved_main ? delete_option( 'webwakeupwdb_settings' ) : update_option( 'webwakeupwdb_settings', $saved_main );
 		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 
+		return $tests;
+	}
+
+	/**
+	 * Create a WooCommerce order and an Easy Digital Downloads and a FluentCart order with the SAME numeric ID.
+	 *
+	 * @param string $email Billing email of all three.
+	 * @return array{id:int,wc:\WC_Order,fc_customer:int,keys:array<string,string>}|null Null when a platform is missing.
+	 */
+	private function make_same_id_orders( string $email ): ?array {
+		if ( ! function_exists( 'wc_create_order' ) || ! function_exists( 'edd_add_order' ) || ! class_exists( '\\FluentCart\\App\\Models\\Order' ) ) {
+			return null;
+		}
+		$wc = wc_create_order();
+		$wc->set_billing_email( $email );
+		$wc->set_billing_country( 'IT' );
+		$wc->set_status( 'completed' );
+		$wc->save();
+		$id = (int) $wc->get_id();
+
+		$edd_key = 'edd-key-' . $id;
+		edd_add_order( array( 'id' => $id, 'status' => 'complete', 'email' => $email, 'type' => 'sale', 'currency' => 'EUR', 'total' => 10, 'payment_key' => $edd_key, 'user_id' => 0, 'date_created' => current_time( 'mysql', true ) ) );
+
+		$customer = \FluentCart\App\Models\Customer::query()->create( array( 'email' => $email, 'first_name' => 'S', 'last_name' => 'T' ) );
+		$fc_hash  = wp_generate_uuid4();
+		$fc       = new \FluentCart\App\Models\Order();
+		$fc->forceFill( array( 'id' => $id, 'customer_id' => $customer->id, 'status' => 'completed', 'payment_status' => 'paid', 'total_amount' => 1000, 'subtotal' => 1000, 'currency' => 'EUR', 'type' => 'payment', 'payment_method' => 'offline_payment', 'uuid' => $fc_hash, 'invoice_no' => 'INV-' . $id, 'created_at' => current_time( 'mysql', true ), 'updated_at' => current_time( 'mysql', true ) ) );
+		$fc->save();
+
+		return array(
+			'id'          => $id,
+			'wc'          => $wc,
+			'fc_customer' => (int) $customer->id,
+			'keys'        => array( 'woocommerce' => (string) $wc->get_order_key(), 'edd' => $edd_key, 'fluentcart' => $fc_hash ),
+		);
+	}
+
+	/**
+	 * Remove the orders made by make_same_id_orders().
+	 *
+	 * @param array $trio Return of make_same_id_orders().
+	 * @return void
+	 */
+	private function drop_same_id_orders( array $trio ): void {
+		$trio['wc']->delete( true );
+		if ( function_exists( 'edd_delete_order' ) ) {
+			edd_delete_order( $trio['id'] );
+		}
+		\FluentCart\App\Models\Order::query()->where( 'id', $trio['id'] )->delete();
+		\FluentCart\App\Models\Customer::query()->where( 'id', $trio['fc_customer'] )->delete();
+	}
+
+	/**
+	 * Clear the per-IP lookup rate limit so a test can call the routes repeatedly.
+	 *
+	 * @return void
+	 */
+	private function reset_rate_limit(): void {
+		delete_transient( 'webwakeupwdb_rl_' . md5( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) ) );
+	}
+
+	/**
+	 * Call the lookup route.
+	 *
+	 * @param array $params Request params.
+	 * @return \WP_REST_Response
+	 */
+	private function call_lookup( array $params ): \WP_REST_Response {
+		$this->reset_rate_limit();
+		$req = new \WP_REST_Request( 'POST', '/' . WEBWAKEUPWDB_REST_NAMESPACE . '/withdrawal/lookup' );
+		foreach ( $params as $k => $v ) {
+			$req->set_param( $k, $v );
+		}
+		return rest_do_request( $req );
+	}
+
+	/**
+	 * Suite: order identity and lookup (WWU-12, 25, 26).
+	 *
+	 * @return array
+	 */
+	private function suite_order_identity(): array {
+		$tests = array();
+		$ns    = '\\WebWakeUpWdb\\WithdrawalButton\\';
+		$oa    = $ns . 'Frontend\\OrderAccess';
+		$ga    = $ns . 'Frontend\\GuestAccess';
+		$email = 'same-id@example.com';
+		$trio  = $this->make_same_id_orders( $email );
+		if ( null === $trio ) {
+			return array( $this->skip( 'order_identity', 'Needs WooCommerce, Easy Digital Downloads and FluentCart active together.' ) );
+		}
+		$id = (string) $trio['id'];
+		try {
+			// WWU-12: the same ID exists on three platforms.
+			foreach ( array( 'woocommerce', 'edd', 'fluentcart' ) as $platform ) {
+				$r = $oa::resolve( $id, $oa::credentials( array( 'key' => $trio['keys'][ $platform ] ) ) );
+				$tests[] = $this->assert( 'identity.key_picks_' . $platform, 'ok' === $r['state'] && $platform === $r['adapter']->key(), 'A link without a platform resolves to the platform whose key matches (' . $platform . ').' );
+				$r = $oa::resolve( $id, $oa::credentials( array( 'key' => $trio['keys'][ $platform ], 'platform' => $platform ) ) );
+				$tests[] = $this->assert( 'identity.platform_param_' . $platform, 'ok' === $r['state'] && $platform === $r['adapter']->key(), 'The platform parameter selects the same order (' . $platform . ').' );
+			}
+			$r = $oa::resolve( $id, $oa::credentials( array( 'key' => $trio['keys']['edd'], 'platform' => 'woocommerce' ) ) );
+			$tests[] = $this->assert( 'identity.wrong_platform_denied', 'none' === $r['state'], 'A key of one platform never opens the order of another.' );
+			$r = $oa::resolve( $id, $oa::credentials( array() ) );
+			$tests[] = $this->assert( 'identity.no_proof_denied', 'none' === $r['state'], 'The same ID with no proof of access resolves to nothing.' );
+
+			$tok = $ga::mint( $id, $email, 'edd' );
+			$r   = $oa::resolve( $id, $oa::credentials( array( 'access_token' => $tok ) ) );
+			$tests[] = $this->assert( 'identity.token_bound_to_platform', 'ok' === $r['state'] && 'edd' === $r['adapter']->key(), 'A token minted for EDD opens only the EDD order, even without a platform.' );
+
+			$matches = $oa::lookup( $id, $email );
+			$tests[] = $this->assert( 'identity.lookup_ambiguous', count( $matches ) >= 2, 'The same number and email on several platforms yields several matches, never a guess (got ' . count( $matches ) . ').' );
+			$resp = $this->call_lookup( array( 'order_ref' => $id, 'email' => $email ) );
+			$tests[] = $this->assert( 'identity.rest_ambiguous', 409 === $resp->get_status() && false !== strpos( wp_json_encode( $resp->get_data() ), 'ambiguous' ), 'The lookup route asks for the platform-specific link (HTTP 409, got ' . $resp->get_status() . ').' );
+			$resp = $this->call_lookup( array( 'order_ref' => $id, 'email' => $email, 'platform' => 'fluentcart' ) );
+			$data = $resp->get_data();
+			$data = isset( $data['data'] ) ? $data['data'] : $data;
+			$tests[] = $this->assert( 'identity.rest_lookup_platform', 200 === $resp->get_status() && 'fluentcart' === ( $data['platform'] ?? '' ) && ! empty( $data['access_token'] ), 'With the platform the lookup returns that platform and a token.' );
+
+			// WWU-25: the number the platform prints, among the orders of the typed email.
+			add_filter( 'woocommerce_order_number', $num = static function ( $n, $order ) {
+				return 'S-' . ( 1000 + (int) $order->get_id() );
+			}, 10, 2 );
+			$printed = 'S-' . ( 1000 + (int) $id );
+			$m       = $oa::lookup( $printed, $email );
+			$tests[] = $this->assert( 'number.sequential_plugin_number', 1 === count( $m ) && 'woocommerce' === $m[0][0]->key(), 'A number printed by a sequential-number plugin finds the order (got ' . count( $m ) . ').' );
+			$m       = $oa::lookup( '#' . strtolower( $printed ), $email );
+			$tests[] = $this->assert( 'number.hash_and_case_ignored', 1 === count( $m ), 'A leading # and letter case do not matter.' );
+			$tests[] = $this->assert( 'number.other_email_denied', array() === $oa::lookup( $printed, 'someone-else@example.com' ), 'The number of another customer\'s order never matches.' );
+			$fc_no   = (string) \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'fluentcart' )->get_order( $id )->number;
+			$m       = $oa::lookup( $fc_no, $email );
+			$tests[] = $this->assert( 'number.fluentcart_invoice_number', 1 === count( $m ) && 'fluentcart' === $m[0][0]->key(), 'A FluentCart invoice number finds the FluentCart order.' );
+			$a = $this->call_lookup( array( 'order_ref' => $printed, 'email' => 'someone-else@example.com' ) );
+			$b = $this->call_lookup( array( 'order_ref' => 'no-such-number', 'email' => $email ) );
+			$tests[] = $this->assert( 'number.same_generic_error', 403 === $a->get_status() && 403 === $b->get_status() && wp_json_encode( $a->get_data() ) === wp_json_encode( $b->get_data() ), 'A wrong email and an unknown number give the same error.' );
+			$ok = $this->call_lookup( array( 'order_ref' => $printed, 'email' => $email ) );
+			$d  = $ok->get_data();
+			$d  = isset( $d['data'] ) ? $d['data'] : $d;
+			$tests[] = $this->assert( 'number.rest_returns_internal_ref', 200 === $ok->get_status() && $id === (string) ( $d['order_ref'] ?? '' ) && 'woocommerce' === ( $d['platform'] ?? '' ), 'The lookup answers with the internal reference and platform behind the printed number.' );
+			$this->reset_rate_limit();
+			$last = 0;
+			for ( $i = 0; $i < 11; $i++ ) {
+				$req = new \WP_REST_Request( 'POST', '/' . WEBWAKEUPWDB_REST_NAMESPACE . '/withdrawal/lookup' );
+				$req->set_param( 'order_ref', 'x' . $i );
+				$req->set_param( 'email', $email );
+				$last = rest_do_request( $req )->get_status();
+			}
+			$tests[] = $this->assert( 'number.rate_limited', 429 === $last, 'The same rate limit applies to number lookups (got ' . $last . ').' );
+			$this->reset_rate_limit();
+			remove_filter( 'woocommerce_order_number', $num, 10 );
+
+			add_filter( 'webwakeupwdb_lookup_order_refs', $none = static function () {
+				return array();
+			}, 10, 4 );
+			$tests[] = $this->assert( 'number.id_fallback', 3 === count( $oa::lookup( $id, $email ) ), 'With no number match the internal ID still works.' );
+			remove_filter( 'webwakeupwdb_lookup_order_refs', $none, 10 );
+			add_filter( 'webwakeupwdb_lookup_order_refs', $flt = static function ( $refs, $e, $typed, $platform ) use ( $id ) {
+				return 'woocommerce' === $platform ? array( $id ) : array();
+			}, 10, 4 );
+			add_filter( 'woocommerce_order_number', $num2 = static function () {
+				return 'PLUGIN-ONLY';
+			} );
+			$tests[] = $this->assert( 'number.integration_filter', 1 === count( $oa::lookup( 'PLUGIN-ONLY', $email ) ), 'The webwakeupwdb_lookup_order_refs filter lets an integration supply the candidates.' );
+			remove_filter( 'woocommerce_order_number', $num2 );
+			remove_filter( 'webwakeupwdb_lookup_order_refs', $flt, 10 );
+		} finally {
+			$this->drop_same_id_orders( $trio );
+			$this->reset_rate_limit();
+		}
+		return $tests;
+	}
+
+	/**
+	 * Suite: the confirmation address may differ from the order's; a statement already
+	 * submitted survives an expired access token (WWU-26).
+	 *
+	 * @return array
+	 */
+	private function suite_confirmation_address(): array {
+		if ( ! class_exists( 'WC_Product_Simple' ) ) {
+			return array( $this->skip( 'confirmation_address', 'Needs WooCommerce.' ) );
+		}
+		$tests   = array();
+		$route   = new \WebWakeUpWdb\WithdrawalButton\REST\Routes\WithdrawalRoute();
+		$ga      = '\\WebWakeUpWdb\\WithdrawalButton\\Frontend\\GuestAccess';
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Address test book' );
+		$product->set_regular_price( '10' );
+		$product->save();
+		$make    = static function () use ( $product ) {
+			$order = wc_create_order();
+			$order->set_billing_country( 'IT' );
+			$order->set_billing_email( 'owner@example.com' );
+			$order->add_product( $product, 1 );
+			$order->calculate_totals( false );
+			$order->set_status( 'processing' );
+			$order->save();
+			return $order;
+		};
+		$call    = function ( string $method, array $params ) use ( $route ) {
+			$this->reset_rate_limit();
+			$req = new \WP_REST_Request( 'POST' );
+			foreach ( $params as $k => $v ) {
+				$req->set_param( $k, $v );
+			}
+			return $route->$method( $req );
+		};
+		$orders  = array();
+		try {
+			// A guest token minted at lookup (bound to the order's email) with another confirmation address.
+			$o1 = $make();
+			$orders[] = $o1;
+			$ref = (string) $o1->get_id();
+			$tok = $ga::mint( $ref, 'owner@example.com', 'woocommerce' );
+			$st  = $call( 'statement', array( 'order_ref' => $ref, 'platform' => 'woocommerce', 'access_token' => $tok, 'name' => 'Pat', 'email' => 'other-address@example.com' ) );
+			$tests[] = $this->assert( 'address.statement_with_other_email', ! is_wp_error( $st ) && 200 === $st->get_status(), 'A statement with a confirmation address different from the order\'s is accepted with the lookup token.' . ( is_wp_error( $st ) ? ' ' . $st->get_error_code() : '' ) );
+			$uid = $st->get_data()['data']['request_uid'] ?? '';
+			$ct  = $st->get_data()['data']['confirm_token'] ?? '';
+
+			// Step two with an access token that has expired (a token of another time bucket) and no key.
+			$expired = hash_hmac( 'sha256', 'stale', 'x' );
+			$fin = $call( 'confirm', array( 'order_ref' => $ref, 'platform' => 'woocommerce', 'access_token' => $expired, 'request_uid' => $uid, 'confirm_token' => $ct, 'email' => 'other-address@example.com' ) );
+			$data = is_wp_error( $fin ) ? array() : $fin->get_data()['data'];
+			$tests[] = $this->assert( 'address.confirm_survives_expired_token', ! is_wp_error( $fin ) && ! empty( $data['request_uid'] ) && $uid === $data['request_uid'], 'The single-use confirmation token is enough for step two when the access token has expired.' . ( is_wp_error( $fin ) ? ' ' . $fin->get_error_code() : '' ) );
+			$row = ( new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository() )->find( $uid, 'confirmed' );
+			$tests[] = $this->assert( 'address.destination_recorded', $row && 'other-address@example.com' === $row['customer_email'], 'The confirmation goes to the address the customer typed.' );
+			$tests[] = $this->assert( 'address.order_email_unchanged', 'owner@example.com' === $o1->get_billing_email(), 'The order\'s own email is not changed by the confirmation address.' );
+
+			// A wrong confirmation token, or one of another order, never confirms.
+			$o2 = $make();
+			$orders[] = $o2;
+			$ref2 = (string) $o2->get_id();
+			$st2  = $call( 'statement', array( 'order_ref' => $ref2, 'access_token' => $ga::mint( $ref2, 'owner@example.com', 'woocommerce' ), 'name' => 'Pat', 'email' => 'owner@example.com' ) );
+			$uid2 = $st2->get_data()['data']['request_uid'];
+			$ct2  = $st2->get_data()['data']['confirm_token'];
+			$bad  = $call( 'confirm', array( 'order_ref' => $ref2, 'request_uid' => $uid2, 'confirm_token' => 'not-the-token', 'email' => 'owner@example.com' ) );
+			$tests[] = $this->assert( 'address.wrong_confirm_token_denied', is_wp_error( $bad ), 'A wrong confirmation token with no other proof is refused.' );
+			$cross = $call( 'confirm', array( 'order_ref' => $ref, 'request_uid' => $uid2, 'confirm_token' => $ct2, 'email' => 'owner@example.com' ) );
+			$tests[] = $this->assert( 'address.token_not_transferable', is_wp_error( $cross ), 'The token of one request does not confirm another order.' );
+			$none = $call( 'statement', array( 'order_ref' => $ref2, 'name' => 'Pat', 'email' => 'owner@example.com' ) );
+			$tests[] = $this->assert( 'address.statement_needs_proof', is_wp_error( $none ), 'Without proof of access a statement is still refused.' );
+			$wrong_mail = $call( 'statement', array( 'order_ref' => $ref2, 'access_token' => $ga::mint( $ref2, 'other-address@example.com', 'woocommerce' ), 'name' => 'Pat', 'email' => 'owner@example.com' ) );
+			$tests[] = $this->assert( 'address.token_bound_to_order_email', is_wp_error( $wrong_mail ), 'A token minted for a different order email is refused.' );
+		} finally {
+			foreach ( $orders as $o ) {
+				$o->delete( true );
+			}
+			$product->delete( true );
+			$this->reset_rate_limit();
+		}
+		return $tests;
+	}
+
+	/**
+	 * Suite: the order chooser reads past the first batch, includes Easy Digital Downloads and
+	 * says when it stops (WWU-28).
+	 *
+	 * @return array
+	 */
+	private function suite_chooser(): array {
+		if ( ! class_exists( 'WC_Product_Simple' ) ) {
+			return array( $this->skip( 'chooser', 'Needs WooCommerce.' ) );
+		}
+		$tests   = array();
+		$eo      = '\\WebWakeUpWdb\\WithdrawalButton\\Frontend\\EligibleOrders';
+		$user_id = wp_insert_user( array( 'user_login' => 'chooser' . wp_rand( 1000, 99999 ), 'user_pass' => wp_generate_password(), 'user_email' => 'chooser' . wp_rand( 1000, 99999 ) . '@example.com' ) );
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Chooser item' );
+		$product->set_regular_price( '5' );
+		$product->save();
+		$orders = array();
+		$make   = static function ( string $status, int $age_days ) use ( $user_id, $product, &$orders ) {
+			$o = wc_create_order( array( 'customer_id' => $user_id ) );
+			$o->set_billing_country( 'IT' );
+			$o->set_billing_email( 'chooser@example.com' );
+			$o->add_product( $product, 1 );
+			$o->calculate_totals( false );
+			$o->set_date_created( time() - ( $age_days * DAY_IN_SECONDS ) );
+			$o->set_status( $status );
+			$o->save();
+			$orders[] = $o;
+			return $o;
+		};
+		$edd_id      = 0;
+		$saved_main  = get_option( 'webwakeupwdb_settings' );
+		$main        = (array) $saved_main;
+		$main['enabled'] = true;
+		update_option( 'webwakeupwdb_settings', $main );
+		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		try {
+			// 25 newer orders that offer nothing to do (cancelled), then 3 older eligible ones: the old list of 20 showed none.
+			for ( $i = 0; $i < 25; $i++ ) {
+				$make( 'cancelled', 1 + $i );
+			}
+			$old = array();
+			for ( $i = 0; $i < 3; $i++ ) {
+				$old[] = $make( 'processing', 40 + $i );
+			}
+			$html = $eo::render_for_user( $user_id );
+			$all  = true;
+			foreach ( $old as $o ) {
+				$all = $all && false !== strpos( $html, 'webwakeupwdb_order=' . $o->get_id() );
+			}
+			$tests[] = $this->assert( 'chooser.reads_past_first_batch', $all, 'Eligible orders behind 25 ineligible newer ones are listed.' );
+			$tests[] = $this->assert( 'chooser.not_truncated_when_orders_end', false === strpos( $html, 'Only your most recent orders are listed' ), 'No notice when every order was read.' );
+
+			// 30 eligible orders: the page is full and the customer is told.
+			for ( $i = 0; $i < 30; $i++ ) {
+				$make( 'processing', 100 + $i );
+			}
+			$html = $eo::render_for_user( $user_id );
+			$tests[] = $this->assert( 'chooser.page_limit_and_notice', 20 === preg_match_all( '/webwakeupwdb_order=\d+/', $html ) && false !== strpos( $html, 'Only your most recent orders are listed' ), 'A full page is capped at 20 rows and the customer is told older orders are not listed (rows: ' . preg_match_all( '/webwakeupwdb_order=\d+/', $html ) . ').' );
+
+			// Easy Digital Downloads orders of the user are listed too.
+			if ( function_exists( 'edd_add_order' ) && \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'edd' ) ) {
+				foreach ( $orders as $o ) {
+					$o->delete( true );
+				}
+				$orders = array();
+				$edd_id = (int) edd_add_order( array( 'status' => 'complete', 'email' => 'chooser@example.com', 'type' => 'sale', 'currency' => 'EUR', 'total' => 10, 'payment_key' => 'chooser-edd', 'user_id' => $user_id, 'date_created' => current_time( 'mysql', true ) ) );
+				edd_add_order_address( array( 'order_id' => $edd_id, 'type' => 'billing', 'country' => 'IT' ) );
+				$html = $eo::render_for_user( $user_id );
+				$tests[] = $this->assert( 'chooser.includes_edd', $edd_id > 0 && false !== strpos( $html, 'webwakeupwdb_order=' . $edd_id ) && false !== strpos( $html, 'webwakeupwdb_platform=edd' ), 'An Easy Digital Downloads order of the user is listed with its platform.' );
+			} else {
+				$tests[] = $this->skip( 'chooser.includes_edd', 'Easy Digital Downloads is not active.' );
+			}
+		} finally {
+			foreach ( $orders as $o ) {
+				$o->delete( true );
+			}
+			if ( $edd_id && function_exists( 'edd_delete_order' ) ) {
+				edd_delete_order( $edd_id );
+			}
+			$product->delete( true );
+			wp_delete_user( $user_id );
+			false === $saved_main ? delete_option( 'webwakeupwdb_settings' ) : update_option( 'webwakeupwdb_settings', $saved_main );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		}
+		return $tests;
+	}
+
+	/**
+	 * Suite: log verification reads in batches, never calls a database error "intact", and the
+	 * listing index arrives through the schema version on a table that already has rows (WWU-33).
+	 *
+	 * @return array
+	 */
+	private function suite_log_verification(): array {
+		global $wpdb;
+		$tests = array();
+		$repo  = new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository();
+		$table = \WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable::name();
+		$base  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$uids  = array();
+		for ( $i = 0; $i < 520; $i++ ) {
+			$uids[] = $uid = wp_generate_uuid4();
+			$repo->append( array( 'request_uid' => $uid, 'platform' => 'woocommerce', 'order_ref' => (string) ( 9000 + $i ), 'customer_email' => 'v@example.com', 'event' => 0 === $i % 2 ? 'confirmed' : 'statement_submitted', 'payload' => array( 'n' => $i ), 'ip_address' => '203.0.113.7' ) );
+		}
+		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tests[] = $this->assert( 'log.rows_written', $total === $base + 520, 'Wrote 520 rows, more than one verification batch (total ' . $total . ').' );
+		$tests[] = $this->assert( 'log.intact_across_batches', 0 === $repo->verify_chain(), 'A chain longer than one batch verifies as intact.' );
+
+		// A change in the second batch is found, with its row id.
+		$victim = (int) $wpdb->get_var( "SELECT id FROM {$table} ORDER BY id ASC LIMIT 1 OFFSET " . ( $total - 5 ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$orig   = (string) $wpdb->get_var( $wpdb->prepare( "SELECT payload_json FROM {$table} WHERE id = %d", $victim ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->update( $table, array( 'payload_json' => '{"n":"tampered"}' ), array( 'id' => $victim ) );
+		$tests[] = $this->assert( 'log.tamper_found_in_later_batch', $victim === $repo->verify_chain(), 'A tampered row past the first batch is reported by id.' );
+		$wpdb->update( $table, array( 'payload_json' => $orig ), array( 'id' => $victim ) );
+		$tests[] = $this->assert( 'log.limit_respected', 0 === $repo->verify_chain( 10 ), 'verify_chain( limit ) still works.' );
+
+		// Memory stays bounded: peak growth while verifying is far below loading every row at once.
+		$before = memory_get_usage();
+		$repo->verify_chain();
+		$tests[] = $this->assert( 'log.memory_bounded', ( memory_get_peak_usage() - $before ) < 64 * MB_IN_BYTES, 'Verification does not load the whole log into memory.' );
+
+		// A database error is "could not verify", never "intact", and is not cached.
+		delete_transient( 'webwakeupwdb_chain_status' );
+		$gone = $table . '_gone';
+		$wpdb->suppress_errors( true );
+		$wpdb->query( "RENAME TABLE {$table} TO {$gone}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$res    = $repo->verify_chain();
+		$cached = $repo->chain_status_cached();
+		$had    = get_transient( 'webwakeupwdb_chain_status' );
+		$wpdb->query( "RENAME TABLE {$gone} TO {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->suppress_errors( false );
+		$tests[] = $this->assert( 'log.db_error_not_intact', \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::COULD_NOT_VERIFY === $res && 0 !== $res, 'An unreadable log is reported as could-not-verify (got ' . $res . ').' );
+		$tests[] = $this->assert( 'log.db_error_not_cached', \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::COULD_NOT_VERIFY === $cached && false === $had, 'The dashboard status does not cache an error.' );
+		$tests[] = $this->assert( 'log.recovers_after_error', 0 === $repo->chain_status_cached(), 'Once the table is readable again the status is intact.' );
+		delete_transient( 'webwakeupwdb_chain_status' );
+
+		// Index through the schema version, on a table that already has rows.
+		$migr = '\\WebWakeUpWdb\\WithdrawalButton\\Core\\Migrator';
+		$wpdb->query( "ALTER TABLE {$table} DROP INDEX idx_event" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$has = static function () use ( $wpdb, $table ) {
+			return (bool) $wpdb->get_var( "SHOW INDEX FROM {$table} WHERE Key_name = 'idx_event'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		};
+		$tests[] = $this->assert( 'log.index_absent_before', ! $has(), 'Simulated pre-upgrade table has no idx_event.' );
+		$saved = get_option( $migr::OPTION_DB_VERSION );
+		update_option( $migr::OPTION_DB_VERSION, '5' );
+		$migr::maybe_upgrade();
+		$tests[] = $this->assert( 'log.index_added_by_upgrade', $has() && '6' === (string) get_option( $migr::OPTION_DB_VERSION ), 'The upgrade from schema 5 adds idx_event and records version 6.' );
+		$after = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tests[] = $this->assert( 'log.rows_kept_by_upgrade', $after === $total && 0 === $repo->verify_chain(), 'Existing rows are untouched and the chain still verifies after the upgrade.' );
+		$plan = $wpdb->get_row( "EXPLAIN SELECT * FROM {$table} WHERE event = 'confirmed' ORDER BY id DESC LIMIT 50", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$tests[] = $this->assert( 'log.listing_uses_index', 'idx_event' === ( $plan['key'] ?? '' ), 'The Requests listing query uses idx_event (key: ' . ( $plan['key'] ?? 'none' ) . ').' );
+		false === $saved ? delete_option( $migr::OPTION_DB_VERSION ) : update_option( $migr::OPTION_DB_VERSION, $saved );
+
+		// The rows written here are evidence in a disposable site; they are removed again.
+		$wpdb->query( "DELETE FROM {$table} WHERE request_uid IN ('" . implode( "','", array_map( 'esc_sql', $uids ) ) . "')" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return $tests;
+	}
+
+	/**
+	 * Suite: FluentCart subscription cancellation follows FluentCart's documented result (WWU-11).
+	 *
+	 * @return array
+	 */
+	private function suite_fluentcart_cancel(): array {
+		if ( ! class_exists( '\\FluentCart\\App\\Models\\Subscription' ) ) {
+			return array( $this->skip( 'fluentcart_cancel', 'Needs FluentCart.' ) );
+		}
+		$tests   = array();
+		// A fresh adapter: the shared one keeps a per-request order cache that earlier suites have filled.
+		$adapter = new \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter();
+		$cust    = \FluentCart\App\Models\Customer::query()->create( array( 'email' => 'cancel@example.com', 'first_name' => 'C', 'last_name' => 'X' ) );
+		$ids     = array();
+		$make    = function ( array $sub ) use ( $cust, &$ids ) {
+			$order = new \FluentCart\App\Models\Order();
+			$order->forceFill( array( 'customer_id' => $cust->id, 'status' => 'completed', 'payment_status' => 'paid', 'total_amount' => 1000, 'subtotal' => 1000, 'currency' => 'EUR', 'type' => 'subscription', 'payment_method' => 'offline_payment', 'uuid' => wp_generate_uuid4(), 'created_at' => current_time( 'mysql', true ), 'updated_at' => current_time( 'mysql', true ) ) );
+			$order->save();
+			$row = new \FluentCart\App\Models\Subscription();
+			$row->forceFill( array_merge( array( 'uuid' => wp_generate_uuid4(), 'customer_id' => $cust->id, 'parent_order_id' => $order->id, 'product_id' => 1, 'variation_id' => 1, 'item_name' => 'Plan', 'currency' => 'EUR', 'quantity' => 1, 'billing_interval' => 'month', 'recurring_amount' => 1000, 'recurring_total' => 1000, 'status' => 'active', 'collection_method' => 'manual', 'created_at' => current_time( 'mysql', true ), 'updated_at' => current_time( 'mysql', true ) ), $sub ) );
+			$row->save();
+			$ids[] = array( $order->id, $row->id );
+			return array( (string) $order->id, (int) $row->id );
+		};
+		try {
+			// Store-billed subscription: cancelled through FluentCart itself, status "canceled".
+			list( $ref, $sid ) = $make( array() );
+			$ok = $adapter->cancel_subscription( $ref );
+			$st = (string) \FluentCart\App\Models\Subscription::query()->find( $sid )->status;
+			$tests[] = $this->assert( 'fc_cancel.store_billed', true === $ok && 'canceled' === $st, 'A store-billed subscription is cancelled and FluentCart\'s own status is "canceled" (got ' . var_export( $ok, true ) . ', ' . $st . ').' );
+
+			// Already cancelled: nothing left to cancel, reported as cancelled.
+			$tests[] = $this->assert( 'fc_cancel.already_cancelled', true === $adapter->cancel_subscription( $ref ), 'An already cancelled subscription is reported as cancelled.' );
+
+			// Gateway that cannot cancel the remote subscription: never a success.
+			list( $ref2, $sid2 ) = $make( array( 'collection_method' => 'automatic', 'vendor_subscription_id' => 'sub_remote_1', 'current_payment_method' => 'offline_payment' ) );
+			$ok2 = $adapter->cancel_subscription( $ref2 );
+			$tests[] = $this->assert( 'fc_cancel.remote_not_cancelled_is_failure', false === $ok2, 'When the gateway cannot cancel the remote subscription the result is false, not a local-only success (got ' . var_export( $ok2, true ) . ').' );
+
+			// Same behaviour through cancel_for_withdrawal().
+			list( $ref3, $sid3 ) = $make( array() );
+			$order = $adapter->get_order( $ref3 );
+			$req   = \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest::from_input( array( 'name' => 'C', 'email' => 'cancel@example.com', 'order_ref' => $ref3 ) );
+			$res   = $order ? $adapter->cancel_for_withdrawal( $order, $req, true ) : array();
+			$tests[] = $this->assert( 'fc_cancel.for_withdrawal_cancelled', in_array( 'cancelled', $res, true ), 'cancel_for_withdrawal() reports a real cancellation (got ' . wp_json_encode( $res ) . ').' );
+			list( $ref4, $sid4 ) = $make( array( 'collection_method' => 'automatic', 'vendor_subscription_id' => 'sub_remote_2', 'current_payment_method' => 'offline_payment' ) );
+			$order = $adapter->get_order( $ref4 );
+			$res   = $order ? $adapter->cancel_for_withdrawal( $order, $req, true ) : array();
+			$tests[] = $this->assert( 'fc_cancel.for_withdrawal_failed', in_array( 'failed', $res, true ) && ! in_array( 'cancelled', $res, true ), 'cancel_for_withdrawal() agrees with cancel_subscription() when the gateway cannot cancel (got ' . wp_json_encode( $res ) . ').' );
+			$res = $order ? $adapter->cancel_for_withdrawal( $order, $req, false ) : array();
+			$tests[] = $this->assert( 'fc_cancel.late_is_manual', ! in_array( 'cancelled', $res, true ), 'A late withdrawal is left to the merchant, not cancelled.' );
+			$tests[] = $this->assert( 'fc_cancel.unknown_order', false === $adapter->cancel_subscription( '99999999' ), 'An order with no subscription returns false.' );
+		} finally {
+			foreach ( $ids as $pair ) {
+				\FluentCart\App\Models\Subscription::query()->where( 'id', $pair[1] )->delete();
+				\FluentCart\App\Models\Order::query()->where( 'id', $pair[0] )->delete();
+			}
+			\FluentCart\App\Models\Customer::query()->where( 'id', $cust->id )->delete();
+		}
 		return $tests;
 	}
 

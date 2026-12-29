@@ -76,7 +76,9 @@ final class RequestsDashboard {
 		$this->render_procedure_guide();
 
 		// Chain-integrity badge.
-		if ( 0 === $broken ) {
+		if ( LogRepository::COULD_NOT_VERIFY === $broken ) {
+			echo '<p><span class="webwakeupwdb-badge webwakeupwdb-badge--err">' . esc_html__( 'Evidence log: could not be verified (database error). Reload the page; if it persists, check the database.', 'wwu-withdrawal-button' ) . '</span></p>';
+		} elseif ( 0 === $broken ) {
 			echo '<p><span class="webwakeupwdb-badge webwakeupwdb-badge--ok">' . esc_html__( 'Evidence log: chain intact', 'wwu-withdrawal-button' ) . '</span></p>';
 		} else {
 			echo '<p><span class="webwakeupwdb-badge webwakeupwdb-badge--err">' . esc_html(
