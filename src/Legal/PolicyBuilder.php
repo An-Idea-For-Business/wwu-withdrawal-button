@@ -104,16 +104,16 @@ final class PolicyBuilder {
 	 * @return array<string,string>
 	 */
 	private static function section_right( string $lang, int $days ): array {
-		if ( StoreProfile::sells_goods() ) {
+		if ( 'services' === StoreProfile::regime() ) {
 			$intro = sprintf(
 				/* translators: %d is the number of days in the withdrawal window. */
-				__( 'You have %d days to withdraw from this contract without giving any reason. The period runs from the day you (or a third party you indicate) take physical possession of the goods, or from the conclusion of the contract for services and digital content.', 'wwu-withdrawal-button' ),
+				__( 'You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract.', 'wwu-withdrawal-button' ),
 				$days
 			);
 		} else {
 			$intro = sprintf(
 				/* translators: %d is the number of days in the withdrawal window. */
-				__( 'You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract.', 'wwu-withdrawal-button' ),
+				__( 'You have %d days to withdraw from this contract without giving any reason. The period runs from the day you (or a third party you indicate) take physical possession of the goods, or from the conclusion of the contract for services and digital content.', 'wwu-withdrawal-button' ),
 				$days
 			);
 		}
@@ -139,10 +139,15 @@ final class PolicyBuilder {
 	 * @return array<string,string>
 	 */
 	private static function section_refund( string $lang, int $days ): array {
+		$text = '';
 		if ( StoreProfile::sells_goods() ) {
 			$text = __( 'If you withdraw, we reimburse all payments received from you, including standard delivery costs, without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. For goods, we may withhold the refund until we receive the goods back or you provide proof of return; you must send the goods back without undue delay and within 14 days, bearing the direct cost of return unless we agreed otherwise. You are only liable for any diminished value resulting from handling beyond what is necessary to establish the nature, characteristics and functioning of the goods.', 'wwu-withdrawal-button' );
 		} else {
-			$text = __( 'If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. If you asked for a service to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us you were withdrawing.', 'wwu-withdrawal-button' );
+			$text = __( 'If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you.', 'wwu-withdrawal-button' );
+		}
+		if ( StoreProfile::sells_services() ) {
+			// Services and digital content: the proportionate amount, where a price is due (Art. 14(3) CRD / 57(3) CdC).
+			$text .= ' ' . __( 'For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us you were withdrawing.', 'wwu-withdrawal-button' );
 		}
 		return self::section( 'refund', __( 'Refunds and returns', 'wwu-withdrawal-button' ), self::to_html( $text ), 'builtin' );
 	}
@@ -181,7 +186,7 @@ final class PolicyBuilder {
 			}
 			if ( 'conditional' === ExceptionTypes::group( (string) $rid ) ) {
 				if ( ExceptionTypes::CONSENT_SERVICE_PERFORMED === ( $def['consent_kind'] ?? '' ) ) {
-					$line .= '<br><em>' . esc_html__( 'You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you pay a proportionate amount for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout.', 'wwu-withdrawal-button' ) . '</em>';
+					$line .= '<br><em>' . esc_html__( 'You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you owe a proportionate amount, where one is due, for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout.', 'wwu-withdrawal-button' ) . '</em>';
 				} else {
 					$line .= '<br><em>' . esc_html__( 'This exception applies only where your prior express consent and acknowledgement were captured at checkout; otherwise the right of withdrawal still applies.', 'wwu-withdrawal-button' ) . '</em>';
 				}

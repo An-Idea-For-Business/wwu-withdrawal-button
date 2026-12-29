@@ -192,7 +192,7 @@ final class WooBlockCheckoutConsent {
 			return;
 		}
 		$normalized = $adapter->get_order( (string) $order_id );
-		if ( null === $normalized || $normalized->is_renewal ) {
+		if ( null === $normalized || ( $normalized->is_renewal && empty( \WebWakeUpWdb\WithdrawalButton\Core\Settings::main()['treat_renewals_as_withdrawable'] ) ) ) {
 			return; // A renewal is not a new contract: no request / consent is recorded.
 		}
 

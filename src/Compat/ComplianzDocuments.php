@@ -92,6 +92,9 @@ final class ComplianzDocuments {
 
 		// The Terms & Conditions document has no region of its own: Complianz passes
 		// 'all'. Regional documents (privacy) stay limited to the allowed regions.
+		if ( empty( $regions ) ) {
+			return $original; // An integration that empties the allowed regions switches the injection off.
+		}
 		$region_ok = in_array( (string) $region, $regions, true ) || ( 'terms' === $kind && 'all' === (string) $region );
 		if ( ! $region_ok ) {
 			return $original;

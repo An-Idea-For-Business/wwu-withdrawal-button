@@ -123,12 +123,15 @@ final class ServicePerformance {
 	 * @param bool   $performed  True to mark, false to clear the mark.
 	 * @param string $line       Line product id (variation id for a variation), or
 	 *                           {@see self::ALL} for every line. Clearing ALL wipes every mark.
-	 * @return bool Whether the mark was written.
+	 * @return bool Whether the change was persisted (false for an unknown order or a failed write).
 	 */
 	public static function mark( string $platform, string $order_ref, bool $performed = true, string $line = self::ALL ): bool {
 		$adapter = Services::instance()->platforms->get( $platform );
 		if ( null === $adapter ) {
 			return false;
+		}
+		if ( null === $adapter->get_order( $order_ref ) ) {
+			return false; // Unknown or deleted order: nothing is written, nothing is announced.
 		}
 		$marks = self::marks( $platform, $order_ref );
 		if ( $performed ) {
@@ -139,6 +142,11 @@ final class ServicePerformance {
 			unset( $marks[ $line ] );
 		}
 		$adapter->set_meta( $order_ref, self::META, empty( $marks ) ? '' : (string) wp_json_encode( $marks ) );
+		// Read back: the adapters' setters return nothing, so persistence is confirmed here.
+		$stored = self::marks( $platform, $order_ref );
+		if ( $performed ? ! isset( $stored[ $line ] ) : ( self::ALL === $line ? ! empty( $stored ) : isset( $stored[ $line ] ) ) ) {
+			return false;
+		}
 		$adapter->add_note(
 			$order_ref,
 			self::ALL === $line

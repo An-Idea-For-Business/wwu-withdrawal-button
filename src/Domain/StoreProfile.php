@@ -2,7 +2,7 @@
 /**
  * Facts about what the store sells, used to drop wording that does not apply to it.
  *
- * Today one fact: whether the store sells shippable goods. A store that sells only
+ * Whether the store sells shippable goods, services / digital content, or both. A store that sells only
  * services or digital content must not tell its customers to "send the goods back" or
  * that the period runs from "receiving the goods".
  *
@@ -29,36 +29,88 @@ final class StoreProfile {
 	 *
 	 * @var string
 	 */
-	private const CACHE = 'webwakeupwdb_sells_goods';
+	private const CACHE = 'webwakeupwdb_store_regime';
 
 	/**
-	 * Whether the store sells shippable goods.
+	 * What the store sells, as a regime: 'goods', 'services' or 'mixed'.
 	 *
-	 * Fail-safe: true (the fuller wording) whenever it cannot be told. WooCommerce is
-	 * checked for any sellable unit (simple product or variation, not a variable or
-	 * grouped parent, not external) that is neither virtual nor downloadable;
-	 * Easy Digital Downloads alone sells digital downloads only; FluentCart is
-	 * treated as selling goods (its product types are not inspected here). Cached
-	 * for six hours; filterable.
+	 * A line is a good when it needs shipping (WooCommerce: not virtual; a downloadable
+	 * flag on a physical product does not make it digital), a service or digital content
+	 * otherwise. Fail-safe: 'mixed' (both texts) whenever it cannot be told: empty
+	 * catalogue, FluentCart (product types not inspected), failed lookups. Cached for six
+	 * hours and dropped when products change.
+	 *
+	 * @return string 'goods' | 'services' | 'mixed'
+	 */
+	public static function regime(): string {
+		$cached = get_transient( self::CACHE );
+		if ( in_array( $cached, array( 'goods', 'services', 'mixed' ), true ) ) {
+			$regime = (string) $cached;
+		} else {
+			$regime = self::detect();
+			set_transient( self::CACHE, $regime, 6 * HOUR_IN_SECONDS );
+		}
+
+		/**
+		 * The store regime ('goods', 'services' or 'mixed'): selects which consumer
+		 * guidance is shown (return of goods; proportionate payment for services).
+		 *
+		 * @param string $regime Detected regime.
+		 */
+		$filtered = (string) apply_filters( 'webwakeupwdb_store_regime', $regime );
+		return in_array( $filtered, array( 'goods', 'services', 'mixed' ), true ) ? $filtered : $regime;
+	}
+
+	/**
+	 * Whether goods-specific guidance applies (goods or mixed store).
 	 *
 	 * @return bool
 	 */
 	public static function sells_goods(): bool {
-		$cached = get_transient( self::CACHE );
-		if ( '1' === $cached || '0' === $cached ) {
-			$goods = '1' === $cached;
-		} else {
-			$goods = self::detect();
-			set_transient( self::CACHE, $goods ? '1' : '0', 6 * HOUR_IN_SECONDS );
-		}
-
 		/**
-		 * Whether the store sells shippable goods (controls goods-only wording shown
-		 * to customers: return of goods, "received the goods", delivery costs).
+		 * Whether the store sells shippable goods (kept for compatibility; prefer the
+		 * `webwakeupwdb_store_regime` filter).
 		 *
 		 * @param bool $goods Detected value.
 		 */
-		return (bool) apply_filters( 'webwakeupwdb_store_sells_goods', $goods );
+		return (bool) apply_filters( 'webwakeupwdb_store_sells_goods', 'services' !== self::regime() );
+	}
+
+	/**
+	 * Whether service/digital guidance applies (services or mixed store).
+	 *
+	 * @return bool
+	 */
+	public static function sells_services(): bool {
+		return 'goods' !== self::regime();
+	}
+
+	/**
+	 * The regime of ONE order, from its own lines, when it has items.
+	 *
+	 * Order-specific guidance should follow the actual contract, not the whole store.
+	 * A line needs shipping unless it is flagged virtual.
+	 *
+	 * @param \WebWakeUpWdb\WithdrawalButton\Platform\NormalizedOrder $order Order.
+	 * @return string 'goods' | 'services' | 'mixed' (the store regime when the order has no items).
+	 */
+	public static function regime_for_order( $order ): string {
+		$goods    = false;
+		$services = false;
+		foreach ( (array) ( $order->items ?? array() ) as $item ) {
+			if ( ! empty( ( (array) $item )['virtual'] ) ) {
+				$services = true;
+			} else {
+				$goods = true;
+			}
+		}
+		if ( $goods && $services ) {
+			return 'mixed';
+		}
+		if ( $goods ) {
+			return 'goods';
+		}
+		return $services ? 'services' : self::regime();
 	}
 
 	/**
@@ -99,34 +151,49 @@ final class StoreProfile {
 	/**
 	 * Detect from the active platforms.
 	 *
-	 * @return bool
+	 * @return string 'goods' | 'services' | 'mixed'
 	 */
-	private static function detect(): bool {
+	private static function detect(): string {
 		$platforms = Services::instance()->platforms;
 		if ( null !== $platforms->get( 'fluentcart' ) ) {
-			return true; // Its product types are not inspected: keep the fuller wording.
+			return 'mixed'; // Its product types are not inspected: show both.
 		}
 		if ( null !== $platforms->get( 'woocommerce' ) ) {
-			return self::woocommerce_sells_goods();
+			$goods    = self::woocommerce_has_unit( false );
+			$services = self::woocommerce_has_unit( true );
+			if ( $goods && $services ) {
+				return 'mixed';
+			}
+			if ( $goods ) {
+				return 'goods';
+			}
+			return $services ? 'services' : 'mixed';
 		}
-		return null === $platforms->get( 'edd' ); // EDD sells digital downloads only.
+		return null === $platforms->get( 'edd' ) ? 'mixed' : 'services'; // EDD sells digital downloads only.
 	}
 
 	/**
-	 * Whether any sellable WooCommerce unit is a shippable good.
+	 * Whether any sellable WooCommerce unit is virtual (true) or needs shipping (false).
 	 *
 	 * The sellable units are the products that are not parents (simple, subscription,
 	 * bundles...) and the variations: a variable or grouped PARENT is never virtual
 	 * itself even when everything under it is, and an external product is sold
-	 * elsewhere, so none of those three is asked. Bounded: stops at the first hit.
-	 * Fail-safe: true when a lookup fails or the candidates cannot be settled.
+	 * elsewhere, so none of those three is asked. The shipping requirement decides, not
+	 * the downloadable flag (a physical product can ship with a download). Bounded:
+	 * stops at the first hit. Fail-safe: true when the candidates cannot be settled.
 	 *
+	 * @param bool $virtual True to look for virtual units, false for shippable ones.
 	 * @return bool
 	 */
-	private static function woocommerce_sells_goods(): bool {
-		$not_virtual = array(
-			'relation' => 'AND',
-			array(
+	private static function woocommerce_has_unit( bool $virtual ): bool {
+		$meta = $virtual
+			? array(
+				array(
+					'key'   => '_virtual',
+					'value' => 'yes',
+				),
+			)
+			: array(
 				'relation' => 'OR',
 				array(
 					'key'     => '_virtual',
@@ -137,28 +204,15 @@ final class StoreProfile {
 					'value'   => 'yes',
 					'compare' => '!=',
 				),
-			),
-			array(
-				'relation' => 'OR',
-				array(
-					'key'     => '_downloadable',
-					'compare' => 'NOT EXISTS',
-				),
-				array(
-					'key'     => '_downloadable',
-					'value'   => 'yes',
-					'compare' => '!=',
-				),
-			),
-		);
-		$base        = array(
+			);
+		$base = array(
 			'post_status'            => 'publish',
 			'fields'                 => 'ids',
 			'no_found_rows'          => true,
 			'update_post_meta_cache' => false,
 			'update_post_term_cache' => false,
 			'suppress_filters'       => true,
-			'meta_query'             => $not_virtual, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- bounded, cached for hours.
+			'meta_query'             => $meta, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- bounded, cached for hours.
 		);
 
 		// Simple-like products: everything except parents and external products.

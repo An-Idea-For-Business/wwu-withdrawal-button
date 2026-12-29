@@ -352,8 +352,9 @@ final class WooCheckoutConsent {
 		}
 
 		foreach ( WC()->cart->get_cart() as $cart_item ) {
-			// A subscription renewal in the cart is not a new contract: no request / consent.
-			if ( isset( $cart_item['subscription_renewal'] ) ) {
+			// A subscription renewal in the cart is not a new contract: no request / consent,
+			// unless the merchant opted in to treating renewals as withdrawable.
+			if ( isset( $cart_item['subscription_renewal'] ) && empty( Settings::main()['treat_renewals_as_withdrawable'] ) ) {
 				continue;
 			}
 			$product = ( isset( $cart_item['data'] ) && $cart_item['data'] instanceof \WC_Product ) ? $cart_item['data'] : null;

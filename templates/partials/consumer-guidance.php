@@ -29,7 +29,10 @@ $compact  = isset( $compact ) ? (bool) $compact : false;
 $settings = \WebWakeUpWdb\WithdrawalButton\Core\Settings::main();
 $days     = isset( $settings['withdrawal_window_days'] ) ? max( 14, (int) $settings['withdrawal_window_days'] ) : 14;
 $custom   = isset( $settings['custom_guidance'] ) ? (string) $settings['custom_guidance'] : '';
-$goods    = \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods();
+// Order-specific regime when the caller passes the order (`$guidance_order`), else the store's.
+$regime   = isset( $guidance_order ) ? \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::regime_for_order( $guidance_order ) : \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::regime();
+$goods    = 'services' !== $regime;
+$services = 'goods' !== $regime;
 
 // Merchant override: render their own wording (already sanitised on save).
 if ( '' !== trim( $custom ) ) {
@@ -65,7 +68,10 @@ if ( '' !== trim( $custom ) ) {
 					<li><?php esc_html_e( 'We refund all payments you made for the order, including the standard delivery cost, within 14 days, using the same payment method you used.', 'wwu-withdrawal-button' ); ?></li>
 					<li><?php esc_html_e( 'If your order is physical goods, please send them back within 14 days of telling us. We may wait until we receive them (or your proof of return) before refunding; return shipping may be at your expense unless we stated otherwise.', 'wwu-withdrawal-button' ); ?></li>
 				<?php else : ?>
-					<li><?php esc_html_e( 'We refund the payments you made for the order within 14 days, using the same payment method you used. For a service you asked to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us.', 'wwu-withdrawal-button' ); ?></li>
+					<li><?php esc_html_e( 'We refund the payments you made for the order within 14 days, using the same payment method you used.', 'wwu-withdrawal-button' ); ?></li>
+				<?php endif; ?>
+				<?php if ( $services ) : ?>
+					<li><?php esc_html_e( 'For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us.', 'wwu-withdrawal-button' ); ?></li>
 				<?php endif; ?>
 				<li><?php esc_html_e( 'Some items cannot be withdrawn by law (for example, sealed items unsealed after delivery, event tickets for a specific date, or digital content you agreed to start immediately). If that applies, we will let you know.', 'wwu-withdrawal-button' ); ?></li>
 			</ul>

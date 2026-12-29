@@ -60,7 +60,7 @@ final class ConsentText {
 				break;
 
 			case ExceptionTypes::CONSENT_SERVICE_PERFORMED:
-				$text = __( 'I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will pay a proportionate amount for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed.', 'wwu-withdrawal-button' );
+				$text = __( 'I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will owe a proportionate amount, where one is due, for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed.', 'wwu-withdrawal-button' );
 				break;
 
 			default:
