@@ -35,6 +35,13 @@ final class WithdrawalScope {
 	public $items = array();
 
 	/**
+	 * Names of the remaining products the right does not cover, when others are still covered.
+	 *
+	 * @var string[]
+	 */
+	public $exempt = array();
+
+	/**
 	 * An explicit whole-order request also closes orders with unknown lines.
 	 *
 	 * @var bool
@@ -88,6 +95,33 @@ final class WithdrawalScope {
 			}
 		}
 		$this->exhausted = ! empty( $this->used ) && empty( $this->items );
+		$this->set_exempt_aside( $order );
+	}
+
+	/**
+	 * In a mixed order, keep only the lines the right of withdrawal still covers (Art. 59).
+	 *
+	 * An order with no covered line is left as it is: the applicability decision hides the function
+	 * and explains why.
+	 *
+	 * @param NormalizedOrder $order Original order.
+	 * @return void
+	 */
+	private function set_exempt_aside( NormalizedOrder $order ): void {
+		$evaluator = new ArticleFiftyNineEvaluator();
+		$covered   = array();
+		$exempt    = array();
+		foreach ( $this->items as $item ) {
+			if ( $evaluator->item_is_withdrawable( $item, $order ) ) {
+				$covered[] = $item;
+			} else {
+				$exempt[] = WithdrawalRequest::product_name( (string) $item['name'] );
+			}
+		}
+		if ( $covered && $exempt ) {
+			$this->items  = $covered;
+			$this->exempt = array_values( array_unique( $exempt ) );
+		}
 	}
 
 	/**
@@ -119,7 +153,7 @@ final class WithdrawalScope {
 			return false;
 		}
 		$choices = $this->choices();
-		if ( empty( $request->products ) && $this->used ) {
+		if ( empty( $request->products ) && ( $this->used || $this->exempt ) ) {
 			$request->products = array_map( 'strval', array_keys( $choices ) );
 		}
 		$quantities = array();

@@ -218,6 +218,7 @@ final class WooMyAccount {
 		$services = Services::instance();
 		$locale   = $this->locale( $order );
 		$user     = wp_get_current_user();
+		$scope    = new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order );
 		return Template::render(
 			'form/withdrawal-form.php',
 			array(
@@ -228,7 +229,8 @@ final class WooMyAccount {
 				'withdraw_label' => $services->labels->withdraw_label( $order->country, $locale ),
 				'confirm_label'  => $services->labels->confirm_label( $order->country, $locale ),
 				'days_remaining' => $services->window->days_remaining( $order ),
-				'items'          => array_values( ( new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order ) )->choices() ),
+				'items'          => array_values( $scope->choices() ),
+				'exempt_items'   => $scope->exempt,
 				'guidance_order' => $order,
 			)
 		);

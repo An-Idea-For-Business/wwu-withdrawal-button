@@ -15,6 +15,7 @@
  * @var string   $withdraw_label Statutory withdrawal label.
  * @var string   $confirm_label  Statutory confirmation label (only these words).
  * @var int|null $days_remaining Days left, or null.
+ * @var string[] $exempt_items   Names of the products of this order the right does not cover.
  *
  * @package WebWakeUpWdb\WithdrawalButton
  */
@@ -94,6 +95,12 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 			<?php endif; ?>
 			<?php endforeach; ?>
 		</fieldset>
+		<?php endif; ?>
+		<?php if ( ! empty( $exempt_items ) && is_array( $exempt_items ) ) : ?>
+		<p class="webwakeupwdb-products-help webwakeupwdb-products-exempt"><?php
+			/* translators: %s: comma-separated product names. */
+			echo esc_html( sprintf( __( 'Not included, because the right of withdrawal does not apply: %s.', 'wwu-withdrawal-button' ), implode( ', ', $exempt_items ) ) );
+		?></p>
 		<?php endif; ?>
 
 		<p class="webwakeupwdb-actions">

@@ -54,6 +54,7 @@ final class WWU_WB_Integration {
 		'log_verification'     => 'suite_log_verification',
 		'fluentcart_cancel'    => 'suite_fluentcart_cancel',
 		'fresh_orders'         => 'suite_fresh_orders',
+		'mixed_exempt'         => 'suite_mixed_exempt',
 	);
 
 	/**
@@ -1479,6 +1480,69 @@ final class WWU_WB_Integration {
 			'fc_customer' => (int) $customer->id,
 			'keys'        => array( 'woocommerce' => (string) $wc->get_order_key(), 'edd' => $edd_key, 'fluentcart' => $fc_hash ),
 		);
+	}
+
+	/**
+	 * Suite: in an order with covered and exempt products, only the covered ones can be withdrawn.
+	 *
+	 * @return array
+	 */
+	private function suite_mixed_exempt(): array {
+		$tests    = array();
+		$services = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance();
+		$adapter  = $services->platforms->get( 'woocommerce' );
+		if ( ! $adapter ) {
+			return array( $this->skip( 'mixed_exempt', 'Needs WooCommerce.' ) );
+		}
+		$saved    = get_option( 'webwakeupwdb_exclusions' );
+		$products = array();
+		$order    = wc_create_order( array( 'status' => 'pending' ) );
+		foreach ( array( 'Mug', 'Course' ) as $name ) {
+			$product = new WC_Product_Simple();
+			$product->set_name( $name );
+			$product->set_regular_price( '10' );
+			$product->save();
+			$products[ $name ] = $product;
+			$order->add_product( $product, 2 );
+		}
+		try {
+			$course = $products['Course']->get_id();
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_o' => array( 'products' => array( $course ), 'categories' => array() ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+			$order->set_billing_country( 'IT' );
+			$order->set_billing_email( 'mixed@example.com' );
+			$order->set_status( 'processing' );
+			$order->save();
+			$ref   = (string) $order->get_id();
+			$scope = static function () use ( $adapter, $ref ) {
+				$adapter->flush();
+				return new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $adapter->get_order( $ref ) );
+			};
+			$tests[] = $this->assert( 'mixed_exempt.no_consent', array( 'Mug', 'Course' ) === array_keys( $scope()->choices() ) && array() === $scope()->exempt, 'Without the consent both products can be withdrawn.' );
+
+			$order->update_meta_data( WEBWAKEUPWDB_META_PREFIX . 'consent', array( array( 'product_id' => $course, 'reason_id' => '59_o', 'consent_kind' => 'digital_immediate' ) ) );
+			$order->save();
+			$mixed   = $scope();
+			$tests[] = $this->assert( 'mixed_exempt.choices', array( 'Mug' ) === array_keys( $mixed->choices() ) && array( 'Course' ) === $mixed->exempt, 'With the consent only the covered product is offered.' );
+
+			$statement = static function ( array $names ) use ( $ref ) {
+				return \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest::from_input( array( 'order_ref' => $ref, 'name' => 'Gina', 'email' => 'mixed@example.com', 'products' => $names ) );
+			};
+			$whole   = $statement( array() );
+			$tests[] = $this->assert( 'mixed_exempt.whole_order', $mixed->normalize( $whole ) && array( 'Mug' ) === $whole->products && array( 'Mug' => 2 ) === $whole->product_quantities, 'A whole-order request names the covered products only.' );
+			$tests[] = $this->assert( 'mixed_exempt.exempt_refused', ! $mixed->normalize( $statement( array( 'Course' ) ) ), 'A request for the exempt product alone is refused.' );
+
+			$adapter->set_meta( $ref, 'withdrawn', $mixed->totals( $whole ) );
+			$tests[] = $this->assert( 'mixed_exempt.nothing_left', ! $services->applicability->decide( $adapter->get_order( $ref ) )->show, 'Once the covered product is withdrawn, the function is gone.' );
+		} finally {
+			update_option( 'webwakeupwdb_exclusions', $saved );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+			$order->delete( true );
+			foreach ( $products as $product ) {
+				$product->delete( true );
+			}
+		}
+		return $tests;
 	}
 
 	/**

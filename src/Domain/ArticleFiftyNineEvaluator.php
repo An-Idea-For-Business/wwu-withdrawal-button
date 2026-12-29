@@ -66,7 +66,7 @@ final class ArticleFiftyNineEvaluator {
 	 * @param NormalizedOrder $order Order (for status + consent context).
 	 * @return bool
 	 */
-	private function item_is_withdrawable( array $item, NormalizedOrder $order ): bool {
+	public function item_is_withdrawable( array $item, NormalizedOrder $order ): bool {
 		$reason = ExemptionResolver::reason_for_item( $item, $order );
 		if ( null !== $reason ) {
 			$def = ExceptionTypes::get( $reason );
