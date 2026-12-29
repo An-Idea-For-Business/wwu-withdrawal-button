@@ -2738,6 +2738,6 @@ msgstr "Bouton de rétractation : marque « service entièrement exécuté » du
 msgid "Withdrawal Button: \"services fully performed\" marks removed."
 msgstr "Bouton de rétractation : marques « services entièrement exécutés » retirées."
 
-#: src/Frontend/WooBlockCheckoutConsent.php:129
-msgid "Whether the cart is a subscription renewal."
-msgstr "Indique si le panier est un renouvellement d'abonnement."
+#: src/Frontend/WooBlockCheckoutConsent.php:111
+msgid "Exemption reasons whose acknowledgement this cart needs."
+msgstr "Motifs d'exception dont ce panier nécessite la reconnaissance."

@@ -2738,6 +2738,6 @@ msgstr "Ångerknapp: markeringen \"tjänst fullständigt utförd\" för produkt 
 msgid "Withdrawal Button: \"services fully performed\" marks removed."
 msgstr "Ångerknapp: markeringarna \"tjänster fullständigt utförda\" borttagna."
 
-#: src/Frontend/WooBlockCheckoutConsent.php:129
-msgid "Whether the cart is a subscription renewal."
-msgstr "Anger om varukorgen är en prenumerationsförnyelse."
+#: src/Frontend/WooBlockCheckoutConsent.php:111
+msgid "Exemption reasons whose acknowledgement this cart needs."
+msgstr "Undantagsskäl vars bekräftelse den här varukorgen kräver."

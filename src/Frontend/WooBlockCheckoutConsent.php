@@ -7,10 +7,11 @@
  * is the block-checkout counterpart, built on the official, verified
  * **Additional Checkout Fields API** (pure PHP, no JS build — WooCommerce 9.9.0+):
  *
- *  - register a required `checkbox` field (location `order`) per CONDITIONAL reason,
- *    gated by a JSON-Schema `required`/`hidden` on `cart.items` so it only appears,
- *    and is only required, when the cart contains a product tagged under that reason
- *    (product-ID gating — the document object exposes product IDs, not categories);
+ *  - register a required `checkbox` field (location `order`) per CONDITIONAL reason
+ *    that has any tagged product or category, gated by a JSON-Schema `required`/`hidden`
+ *    on the Store API cart extension `webwakeupwdb.reasons`, which the server computes
+ *    from the REAL cart (effective reason per line: variation, parent, category, renewal
+ *    excluded). No product-id enumeration, no catalogue-size cap, no cache;
  *  - WooCommerce validates the required field SERVER-SIDE on the Store API request
  *    (a tampered client cannot bypass it) and persists it to order meta
  *    `_wc_other/webwakeupwdb/<name>` automatically;
@@ -60,25 +61,11 @@ final class WooBlockCheckoutConsent {
 	private const NS = 'webwakeupwdb';
 
 	/**
-	 * Transient caching the conditional reason → product-id map (bounded query).
-	 *
-	 * @var string
-	 */
-	private const CACHE = 'webwakeupwdb_conditional_product_ids_v2';
-
-	/**
 	 * Store API cart extension namespace.
 	 *
 	 * @var string
 	 */
 	private const EXT_NS = 'webwakeupwdb';
-
-	/**
-	 * Max product ids enumerated into a field's JSON Schema (DoS / payload guard).
-	 *
-	 * @var int
-	 */
-	private const MAX_IDS = 1000;
 
 	/**
 	 * Register hooks. No-op when the Additional Checkout Fields API (with the
@@ -95,21 +82,16 @@ final class WooBlockCheckoutConsent {
 		}
 		add_action( 'woocommerce_init', array( $this, 'register_cart_extension' ), 5 );
 		add_action( 'woocommerce_init', array( $this, 'register_fields' ) );
-		// The gated ids (including variations of tagged parents and category members) are
-		// cached for an hour: drop the cache when the catalogue changes so a new variation
-		// is asked for the acknowledgement at once.
-		foreach ( array( 'save_post_product', 'save_post_product_variation', 'deleted_post', 'trashed_post', 'untrashed_post', 'set_object_terms' ) as $hook ) {
-			add_action( $hook, array( self::class, 'flush_cache' ) );
-		}
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'capture' ), 20, 1 );
 	}
 
 	/**
-	 * Expose whether the cart is a subscription renewal to the checkout-field rules.
+	 * Expose the exemption reasons that apply to the real cart to the checkout-field rules.
 	 *
-	 * The conditional-field JSON Schema can only see the cart document, which does not
-	 * carry the cart items' private data; the Store API cart `extensions` can. A renewal
-	 * is not a new contract, so it must not ask for the acknowledgement.
+	 * The conditional-field JSON Schema only sees the cart document (product ids), not
+	 * categories, parents or renewals; the Store API cart `extensions` carry what the
+	 * server resolved from the actual cart. A renewal is not a new contract, so it
+	 * yields no reason.
 	 *
 	 * @return void
 	 */
@@ -125,9 +107,10 @@ final class WooBlockCheckoutConsent {
 					'data_callback'   => array( self::class, 'cart_extension_data' ),
 					'schema_callback' => static function (): array {
 						return array(
-							'is_renewal' => array(
-								'description' => __( 'Whether the cart is a subscription renewal.', 'wwu-withdrawal-button' ),
-								'type'        => 'boolean',
+							'reasons' => array(
+								'description' => __( 'Exemption reasons whose acknowledgement this cart needs.', 'wwu-withdrawal-button' ),
+								'type'        => 'array',
+								'items'       => array( 'type' => 'string' ),
 								'context'     => array( 'view', 'edit' ),
 								'readonly'    => true,
 							),
@@ -137,26 +120,17 @@ final class WooBlockCheckoutConsent {
 				)
 			);
 		} catch ( \Throwable $e ) {
-			unset( $e ); // Already registered or Store API unavailable: the field simply keeps its id-based gating.
+			unset( $e ); // Already registered or Store API unavailable.
 		}
 	}
 
 	/**
-	 * Store API cart extension data.
+	 * Store API cart extension data: the conditional reasons of the current cart.
 	 *
-	 * @return array{is_renewal:bool}
+	 * @return array{reasons:string[]}
 	 */
 	public static function cart_extension_data(): array {
-		$renewal = false;
-		if ( function_exists( 'WC' ) && WC()->cart instanceof \WC_Cart ) {
-			foreach ( WC()->cart->get_cart() as $cart_item ) {
-				if ( is_array( $cart_item ) && isset( $cart_item['subscription_renewal'] ) ) {
-					$renewal = true;
-					break;
-				}
-			}
-		}
-		return array( 'is_renewal' => $renewal );
+		return array( 'reasons' => array_values( WooCheckoutConsent::cart_conditional_reasons() ) );
 	}
 
 	/**
@@ -171,9 +145,8 @@ final class WooBlockCheckoutConsent {
 			return;
 		}
 
-		foreach ( $this->conditional_reason_product_ids() as $reason => $pids ) {
-			$pids = array_values( array_unique( array_map( 'intval', (array) $pids ) ) );
-			if ( empty( $pids ) ) {
+		foreach ( ExemptionResolver::map() as $reason => $sets ) {
+			if ( ! ExceptionTypes::is_conditional( (string) $reason ) || ( empty( $sets['products'] ) && empty( $sets['categories'] ) ) ) {
 				continue;
 			}
 			$text = ConsentText::for_reason( (string) $reason );
@@ -181,21 +154,14 @@ final class WooBlockCheckoutConsent {
 				continue;
 			}
 
-			$enum         = array_slice( $pids, 0, self::MAX_IDS );
-			$contains     = $this->cart_items_contains_schema( $enum, false );
-			$not_contains = $this->cart_items_contains_schema( $enum, true );
-			// Required only when the cart holds a tagged product AND is not a renewal; hidden otherwise.
-			$required = array( 'allOf' => array( $contains, $this->cart_renewal_schema( false ) ) );
-			$hidden   = array( 'anyOf' => array( $not_contains, $this->cart_renewal_schema( true ) ) );
-
 			woocommerce_register_additional_checkout_field(
 				array(
 					'id'            => self::NS . '/' . $this->field_name( (string) $reason ),
 					'label'         => $text,
 					'location'      => 'order',
 					'type'          => 'checkbox',
-					'required'      => $required, // required when the cart holds a tagged product and is not a renewal.
-					'hidden'        => $hidden,   // hidden otherwise.
+					'required'      => $this->cart_reason_schema( (string) $reason, false ), // required when this cart needs the reason.
+					'hidden'        => $this->cart_reason_schema( (string) $reason, true ),  // hidden otherwise.
 					'error_message' => __( 'Please confirm the required acknowledgement to proceed.', 'wwu-withdrawal-button' ),
 				)
 			);
@@ -299,154 +265,19 @@ final class WooBlockCheckoutConsent {
 	}
 
 	/**
-	 * Invalidate the cached conditional product-id map (call after settings save).
+	 * JSON-Schema fragment on the cart extension: does `cart.extensions.webwakeupwdb.reasons`
+	 * contain the reason?
 	 *
-	 * @return void
-	 */
-	public static function flush_cache(): void {
-		delete_transient( self::CACHE );
-	}
-
-	/**
-	 * Conditional reason → product ids (direct tags + products resolved from tagged
-	 * categories), cached in a transient so the category query is bounded.
+	 * With `$inverse` false it matches when the cart needs the reason; with true it
+	 * matches when it does not (including when the extension is missing, so a field is
+	 * never required without evidence).
 	 *
-	 * @return array<string,int[]>
-	 */
-	private function conditional_reason_product_ids(): array {
-		$cached = get_transient( self::CACHE );
-		if ( is_array( $cached ) ) {
-			return $cached;
-		}
-
-		$map = array();
-		foreach ( ExemptionResolver::map() as $reason => $sets ) {
-			if ( ! ExceptionTypes::is_conditional( (string) $reason ) ) {
-				continue;
-			}
-			$products   = array_map( 'intval', (array) ( $sets['products'] ?? array() ) );
-			$categories = array_map( 'intval', (array) ( $sets['categories'] ?? array() ) );
-
-			if ( ! empty( $categories ) ) {
-				$products = array_merge( $products, $this->product_ids_in_categories( $categories ) );
-			}
-
-			// The block checkout's `cart.items` carries the VARIATION id for a variable
-			// product, so enumerate the variations of every tagged parent as well.
-			$products = array_values( array_unique( array_filter( array_merge( $products, $this->variation_ids( $products ) ) ) ) );
-			if ( ! empty( $products ) ) {
-				$map[ (string) $reason ] = array_slice( $products, 0, self::MAX_IDS );
-			}
-		}
-
-		set_transient( self::CACHE, $map, HOUR_IN_SECONDS );
-		return $map;
-	}
-
-	/**
-	 * Published product ids assigned to any of the given product categories (bounded).
-	 *
-	 * Read straight from the term tables: this runs on `woocommerce_init`, which fires
-	 * BEFORE WooCommerce registers its taxonomies, so a taxonomy-aware query (WP_Query
-	 * `tax_query`, `wc_get_products`) matches nothing at that point and category-tagged
-	 * products would never be asked for the acknowledgement.
-	 *
-	 * @param int[] $term_ids Product category term ids.
-	 * @return int[]
-	 */
-	private function product_ids_in_categories( array $term_ids ): array {
-		global $wpdb;
-		$term_ids = array_values( array_filter( array_map( 'intval', $term_ids ) ) );
-		if ( empty( $term_ids ) ) {
-			return array();
-		}
-		$placeholders = implode( ',', array_fill( 0, count( $term_ids ), '%d' ) );
-		$args         = array_merge( $term_ids, array( self::MAX_IDS ) );
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- placeholders are generated from the count of integer ids; result cached by the caller.
-		$ids = $wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT DISTINCT p.ID FROM {$wpdb->posts} p
-				INNER JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID
-				INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
-				WHERE p.post_type = 'product' AND p.post_status = 'publish'
-				AND tt.taxonomy = 'product_cat' AND tt.term_id IN ({$placeholders})
-				ORDER BY p.ID LIMIT %d",
-				$args
-			)
-		);
-		// phpcs:enable
-		return array_map( 'intval', (array) $ids );
-	}
-
-	/**
-	 * Variation ids of the given parent products (bounded).
-	 *
-	 * @param int[] $parent_ids Product ids (non-variable ids simply have no children).
-	 * @return int[]
-	 */
-	private function variation_ids( array $parent_ids ): array {
-		if ( empty( $parent_ids ) ) {
-			return array();
-		}
-		$ids = get_posts(
-			array(
-				'post_type'        => 'product_variation',
-				'post_status'      => 'publish',
-				'post_parent__in'  => array_slice( $parent_ids, 0, self::MAX_IDS ),
-				'fields'           => 'ids',
-				'posts_per_page'   => self::MAX_IDS,
-				'orderby'          => 'ID',
-				'no_found_rows'    => true,
-				'suppress_filters' => true,
-			)
-		);
-		return array_map( 'intval', (array) $ids );
-	}
-
-	/**
-	 * JSON-Schema fragment: cart.items array contains (or, inverted, does not
-	 * contain) one of the given product ids.
-	 *
-	 * @param int[] $enum    Product ids.
-	 * @param bool  $inverse When true, build the "does NOT contain" schema.
+	 * @param string $reason  Reason id.
+	 * @param bool   $inverse Build the "does NOT need it" schema.
 	 * @return array<string,mixed>
 	 */
-	private function cart_items_contains_schema( array $enum, bool $inverse ): array {
-		$items = $inverse
-			? array(
-				'type' => 'array',
-				'not'  => array( 'contains' => array( 'enum' => array_values( $enum ) ) ),
-			)
-			: array(
-				'type'     => 'array',
-				'contains' => array( 'enum' => array_values( $enum ) ),
-			);
-
-		return array(
-			'type'       => 'object',
-			'properties' => array(
-				'cart' => array(
-					'type'       => 'object',
-					'properties' => array(
-						'items' => $items,
-					),
-				),
-			),
-		);
-	}
-
-	/**
-	 * JSON-Schema fragment on the cart extension flag.
-	 *
-	 * With `$renewal` true it matches only when the flag is present and true (so a store
-	 * where the extension is missing never hides the field by mistake); with false it
-	 * matches unless the flag is present and true.
-	 *
-	 * @param bool $renewal Whether to match renewal carts.
-	 * @return array<string,mixed>
-	 */
-	private function cart_renewal_schema( bool $renewal ): array {
-		$flag = array(
+	private function cart_reason_schema( string $reason, bool $inverse ): array {
+		$has = array(
 			'type'       => 'object',
 			'properties' => array(
 				'cart' => array(
@@ -458,9 +289,12 @@ final class WooBlockCheckoutConsent {
 								self::EXT_NS => array(
 									'type'       => 'object',
 									'properties' => array(
-										'is_renewal' => array( 'const' => true ),
+										'reasons' => array(
+											'type'     => 'array',
+											'contains' => array( 'const' => $reason ),
+										),
 									),
-									'required'   => array( 'is_renewal' ),
+									'required'   => array( 'reasons' ),
 								),
 							),
 							'required'   => array( self::EXT_NS ),
@@ -471,7 +305,7 @@ final class WooBlockCheckoutConsent {
 			),
 			'required'   => array( 'cart' ),
 		);
-		return $renewal ? $flag : array( 'not' => $flag );
+		return $inverse ? array( 'not' => $has ) : $has;
 	}
 
 	/**

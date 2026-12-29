@@ -315,6 +315,18 @@ final class WooCheckoutConsent {
 	}
 
 	/**
+	 * The conditional exemption reasons that apply to the CURRENT cart (empty for a renewal).
+	 *
+	 * Shared with the block checkout, which exposes it through the Store API cart so the
+	 * required-checkbox rules follow the real cart instead of an enumerated product list.
+	 *
+	 * @return string[] Reason ids.
+	 */
+	public static function cart_conditional_reasons(): array {
+		return array_map( 'strval', array_keys( ( new self() )->cart_conditional_detail() ) );
+	}
+
+	/**
 	 * Conditional-exempt items in the current cart: reason id => product ids.
 	 *
 	 * @return array<string,int[]>

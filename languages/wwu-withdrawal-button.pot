@@ -2726,6 +2726,6 @@ msgstr ""
 msgid "Withdrawal Button: \"services fully performed\" marks removed."
 msgstr ""
 
-#: src/Frontend/WooBlockCheckoutConsent.php:129
-msgid "Whether the cart is a subscription renewal."
+#: src/Frontend/WooBlockCheckoutConsent.php:111
+msgid "Exemption reasons whose acknowledgement this cart needs."
 msgstr ""

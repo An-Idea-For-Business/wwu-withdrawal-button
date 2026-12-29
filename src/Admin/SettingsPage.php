@@ -1321,8 +1321,6 @@ final class SettingsPage {
 		$exclusions['auto_detect_virtual'] = Sanitizer::bool( wp_unslash( $_POST['exempt_auto_detect'] ?? '' ) );
 		unset( $exclusions['excluded_product_ids'], $exclusions['excluded_category_ids'] );
 		update_option( 'webwakeupwdb_exclusions', $exclusions );
-		// The block-checkout field gating caches the conditional product ids; refresh it.
-		\WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::flush_cache();
 
 		// Timestamp provider.
 		$timestamp = (array) get_option( 'webwakeupwdb_timestamp', array() );

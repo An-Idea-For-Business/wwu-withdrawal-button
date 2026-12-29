@@ -457,27 +457,31 @@ final class SmokeTests {
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
 			$tests[] = $this->assert( 'exemption_variations.wc_parent_tag_matches', null !== $norm && '59_c' === $resolver::reason_for_item( $line, $norm ), 'A parent-id-tagged exemption matches the variation line of a real order.' );
 
-			// Block checkout: the Store API cart carries the VARIATION id, so the gating
-			// enumeration must include variation ids.
+			// Block checkout: the reasons are resolved from the REAL cart (variation id, parent, category),
+			// so there is no id enumeration, cap or cache to go stale.
 			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_o' => array( 'products' => array(), 'categories' => array( $cat_id ) ) ) ) );
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
-			\WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::flush_cache();
-			$block = new \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent();
-			$m     = new \ReflectionMethod( $block, 'conditional_reason_product_ids' );
-			$m->setAccessible( true );
-			$map     = (array) $m->invoke( $block );
-			$gated   = array_map( 'intval', (array) ( $map['59_o'] ?? array() ) );
-			$tests[] = $this->assert( 'exemption_variations.block_gating_has_variation', in_array( $variation_id, $gated, true ) && in_array( $parent_id, $gated, true ), 'Block-checkout field gating lists the parent and its variation id (got ' . wp_json_encode( $gated ) . ').' );
+			wc_load_cart();
+			WC()->cart->empty_cart();
+			WC()->cart->add_to_cart( $parent_id, 1, $variation_id, array( 'attribute_plan' => 'Monthly' ) );
+			$ext = \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::cart_extension_data();
+			WC()->cart->empty_cart();
+			$tests[] = $this->assert( 'exemption_variations.block_cart_reasons_from_real_cart', array( '59_o' ) === $ext['reasons'], 'The block checkout cart extension reports the reason of a category-tagged variation in the real cart (got ' . wp_json_encode( $ext ) . ').' );
+			$tests[] = $this->assert( 'exemption_variations.block_cart_reasons_empty_cart', array() === \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::cart_extension_data()['reasons'], 'An empty cart needs no acknowledgement.' );
 
-			// The field is registered on `woocommerce_init`, BEFORE WooCommerce registers its
-			// taxonomies, so category members are read from the term tables (no taxonomy query).
-			$pm = new \ReflectionMethod( $block, 'product_ids_in_categories' );
-			$pm->setAccessible( true );
-			$by_sql = array_map( 'intval', (array) $pm->invoke( $block, array( $cat_id ) ) );
-			$tests[] = $this->assert( 'exemption_variations.block_category_members_from_term_tables', in_array( $parent_id, $by_sql, true ), 'Category members are read straight from the term tables (independent of the taxonomy being registered; got ' . wp_json_encode( $by_sql ) . ').' );
+			// Explicit variation tag beats its parent in the checkout too (same effective reason as the capture).
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array(
+				'59_a' => array( 'products' => array( $parent_id ), 'categories' => array() ),
+				'59_o' => array( 'products' => array( $variation_id ), 'categories' => array() ),
+			) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			WC()->cart->add_to_cart( $parent_id, 1, $variation_id, array( 'attribute_plan' => 'Monthly' ) );
+			$ext = \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::cart_extension_data();
+			WC()->cart->empty_cart();
+			$tests[] = $this->assert( 'exemption_variations.block_cart_variation_beats_parent', array( '59_o' ) === $ext['reasons'], 'A variation tagged on its own and its tagged parent give ONE reason (the variation\'s), not both (got ' . wp_json_encode( $ext ) . ').' );
 
-			// Renewal flag exposed to the field rules: false for a normal cart.
-			$tests[] = $this->assert( 'exemption_variations.block_cart_extension_not_renewal', array( 'is_renewal' => false ) === \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::cart_extension_data(), 'The Store API cart extension reports a normal cart as not a renewal.' );
+			$schema = wp_json_encode( ( new \ReflectionMethod( \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::class, 'cart_reason_schema' ) )->invoke( new \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent(), '59_o', false ) );
+			$tests[] = $this->assert( 'exemption_variations.block_schema_has_no_product_ids', 1 !== preg_match( '/\d{3,}/', (string) $schema ) && false !== strpos( (string) $schema, '"const":"59_o"' ), 'The field rules carry the reason, never a product-id list (no 1000-id cap).' );
 		} catch ( \Throwable $e ) {
 			$tests[] = $this->assert( 'exemption_variations.wc_exception', false, get_class( $e ) . ': ' . $e->getMessage() );
 		} finally {
@@ -493,7 +497,6 @@ final class SmokeTests {
 				update_option( 'webwakeupwdb_exclusions', $saved );
 			}
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
-			\WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::flush_cache();
 		}
 
 		return $tests;
