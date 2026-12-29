@@ -124,6 +124,7 @@ final class Plugin {
 		if ( null !== $services->platforms->get( 'woocommerce' ) ) {
 			( new OrderStatus() )->register();
 			( new \WebWakeUpWdb\WithdrawalButton\Platform\WooCommerce\ServicePerformedAction() )->register();
+			\WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::register();
 			( new WooMyAccount() )->register();
 			( new \WebWakeUpWdb\WithdrawalButton\Mail\OrderEmailLink() )->register();
 

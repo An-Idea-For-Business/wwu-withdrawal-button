@@ -642,7 +642,7 @@ final class SmokeTests {
 			$attribute->set_variation( true );
 			$parent = new \WC_Product_Variable();
 			$parent->set_name( 'WWU smoke subscription' );
-			$parent->set_virtual( true );
+			// The parent is NOT virtual (WooCommerce never makes a variable parent virtual): only its variations are.
 			$parent->set_attributes( array( $attribute ) );
 			$parent->set_category_ids( array( $cat ) );
 			$parent_id = $parent->save();
@@ -698,9 +698,29 @@ final class SmokeTests {
 
 			// Goods-only wording follows what the store sells.
 			\WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::flush();
-			$existing = wc_get_products( array( 'limit' => -1, 'return' => 'ids', 'status' => 'publish', 'virtual' => false, 'downloadable' => false ) );
-			$tests[]  = $this->assert( 'service_checkout.store_services_only', empty( $existing ) ? ! \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods() : true, 'A store whose products are all virtual is detected as selling no goods.' );
-			if ( empty( $existing ) ) {
+			$others = get_posts( array( 'post_type' => array( 'product', 'product_variation' ), 'post_status' => 'any', 'fields' => 'ids', 'posts_per_page' => 50, 'post__not_in' => array( $parent_id, $variation_id ) ) );
+			if ( empty( $others ) ) {
+				$tests[] = $this->assert( 'service_checkout.store_virtual_variations_only', ! \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods(), 'A non-virtual variable PARENT with only virtual variations is not goods.' );
+
+				// Grouped parent (never virtual) with a virtual child, and an external product: neither is goods.
+				$child = new \WC_Product_Simple();
+				$child->set_name( 'WWU smoke child' );
+				$child->set_virtual( true );
+				$child->set_regular_price( '3' );
+				$child->save();
+				$cleanup[] = $child;
+				$group = new \WC_Product_Grouped();
+				$group->set_name( 'WWU smoke group' );
+				$group->set_children( array( $child->get_id() ) );
+				$group->save();
+				$cleanup[] = $group;
+				$ext = new \WC_Product_External();
+				$ext->set_name( 'WWU smoke external' );
+				$ext->set_product_url( 'https://example.com/' );
+				$ext->save();
+				$cleanup[] = $ext;
+				$tests[] = $this->assert( 'service_checkout.store_grouped_external_ignored', ! \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods(), 'A grouped parent and an external product do not make the store a goods store (cache flushed by the save hooks).' );
+
 				$refund = '';
 				foreach ( \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::build( 'en' )->sections() as $section ) {
 					if ( 'refund' === $section['id'] ) {
@@ -710,16 +730,33 @@ final class SmokeTests {
 				$tests[] = $this->assert( 'service_checkout.policy_no_goods_wording', false === stripos( $refund, 'goods' ) && false !== stripos( $refund, 'proportionate' ), 'The refund section of a services-only store does not talk about returning goods.' );
 				$guidance = \WebWakeUpWdb\WithdrawalButton\Frontend\Template::render( 'partials/consumer-guidance.php' );
 				$tests[]  = $this->assert( 'service_checkout.guidance_no_goods_wording', false === stripos( $guidance, 'send them back' ) && false === stripos( $guidance, 'received the goods' ), 'The "how it works" box of a services-only store has no goods wording.' );
+
+				// A draft physical product is not for sale; publishing it flips the answer (no manual flush: the status hook does it).
+				$phys = new \WC_Product_Simple();
+				$phys->set_name( 'WWU smoke physical' );
+				$phys->set_regular_price( '5' );
+				$phys->set_status( 'draft' );
+				$phys->save();
+				$cleanup[] = $phys;
+				$tests[] = $this->assert( 'service_checkout.store_draft_ignored', ! \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods(), 'A draft physical product does not count.' );
+				$phys->set_status( 'publish' );
+				$phys->save();
+				$tests[] = $this->assert( 'service_checkout.store_with_goods', \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods(), 'Publishing a shippable product switches the goods wording back on without a manual flush.' );
+				$guidance = \WebWakeUpWdb\WithdrawalButton\Frontend\Template::render( 'partials/consumer-guidance.php' );
+				$tests[]  = $this->assert( 'service_checkout.guidance_goods_wording', false !== stripos( $guidance, 'send them back' ), 'A store with goods keeps the return wording.' );
+				$phys->delete( true );
+
+				// A physical variation of a published variable parent counts as goods.
+				$variation2 = new \WC_Product_Variation();
+				$variation2->set_parent_id( $parent_id );
+				$variation2->set_attributes( array( 'plan' => 'Yearly' ) );
+				$variation2->set_regular_price( '9' );
+				$variation2->save();
+				$cleanup[] = $variation2;
+				$tests[] = $this->assert( 'service_checkout.store_physical_variation', \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods(), 'A shippable variation makes the store a goods store.' );
+			} else {
+				$tests[] = array( 'name' => 'service_checkout.store_profile', 'status' => 'skip', 'output' => 'Catalogue not empty - store profile checks skipped.' );
 			}
-			$phys = new \WC_Product_Simple();
-			$phys->set_name( 'WWU smoke physical' );
-			$phys->set_regular_price( '5' );
-			$phys->save();
-			$cleanup[] = $phys;
-			\WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::flush();
-			$tests[] = $this->assert( 'service_checkout.store_with_goods', \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods(), 'Adding a shippable product switches the goods wording back on.' );
-			$guidance = \WebWakeUpWdb\WithdrawalButton\Frontend\Template::render( 'partials/consumer-guidance.php' );
-			$tests[]  = $this->assert( 'service_checkout.guidance_goods_wording', false !== stripos( $guidance, 'send them back' ), 'A store with goods keeps the return wording.' );
 		} catch ( \Throwable $e ) {
 			$tests[] = $this->assert( 'service_checkout.exception', false, get_class( $e ) . ': ' . $e->getMessage() );
 		} finally {
