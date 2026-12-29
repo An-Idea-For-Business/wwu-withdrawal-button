@@ -1,21 +1,8 @@
 <?php
 /**
- * Whether a service sold under the "service fully performed" exception (Art. 59(1)(a)
- * Codice del Consumo / Art. 16(1)(a) Dir. 2011/83/EU) has actually been performed in full.
- *
- * The consumer loses the right of withdrawal under that exception only when BOTH hold:
- * the consumer gave prior express consent and acknowledged the loss of the right (captured
- * at checkout), AND the service has been fully performed. The consent alone is not
- * enough — until the performance is complete the withdrawal period keeps running and the
- * trader may only charge a proportionate amount (Art. 14(3) CRD). Order status is not proof
- * of performance (WooCommerce completes virtual orders on payment), so the plugin never
- * guesses: performance is an explicit signal.
- *
- * Two ways to give that signal:
- *  - the merchant marks the order (WooCommerce: order action "Mark service as fully
- *    performed"; any platform: {@see self::mark()}), stored as order meta;
- *  - an integration answers the `webwakeupwdb_service_performed` filter (e.g. a booking
- *    or subscription plugin that knows the service has ended).
+ * A consented service (Art. 59(1)(a)) loses withdrawal eligibility only after
+ * full performance. Payment or completion of a virtual order is insufficient.
+ * Each native order item has its own timestamp or an explicit integration signal.
  *
  * @package WebWakeUpWdb\WithdrawalButton
  */
@@ -36,141 +23,138 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class ServicePerformance {
 
-	/**
-	 * Order meta key (written through the platform adapter, which adds the plugin prefix).
-	 *
-	 * The value is a JSON object mapping a line's product id (the variation id for a
-	 * variation) to the ISO date it was marked, e.g. {"123":"2026-12-29T10:00:00+00:00"};
-	 * the key "*" marks every line of the order. A plain non-JSON value (an ISO date
-	 * written by hand or by an integration) is read as "*".
-	 *
-	 * @var string
-	 */
-	public const META = 'service_performed';
+	/** Order meta suffix followed by the native order-item ID. */
+	public const PREFIX = 'service_performed_';
 
 	/**
-	 * Key meaning "every service line of the order".
+	 * Lines the merchant can mark, keyed by native order-item ID.
 	 *
-	 * @var string
+	 * @param NormalizedOrder $order Order.
+	 * @return array
 	 */
-	public const ALL = '*';
-
-	/**
-	 * Read the stored marks of an order.
-	 *
-	 * @param string $platform  Platform key.
-	 * @param string $order_ref Order reference.
-	 * @return array<string,string> Line key => ISO date.
-	 */
-	public static function marks( string $platform, string $order_ref ): array {
-		$adapter = Services::instance()->platforms->get( $platform );
-		if ( null === $adapter ) {
-			return array();
-		}
-		$raw = trim( (string) $adapter->get_meta( $order_ref, self::META ) );
-		if ( '' === $raw ) {
-			return array();
-		}
-		$decoded = json_decode( $raw, true );
-		if ( is_array( $decoded ) ) {
-			$marks = array();
-			foreach ( $decoded as $key => $date ) {
-				if ( is_scalar( $date ) && '' !== (string) $date ) {
-					$marks[ (string) $key ] = (string) $date;
-				}
+	public static function lines( NormalizedOrder $order ): array {
+		$lines = array();
+		$ev    = new ArticleFiftyNineEvaluator();
+		foreach ( $order->items as $item ) {
+			$id = (int) ( $item['line_id'] ?? 0 );
+			if ( $id > 0 && '59_a' === ExemptionResolver::reason_for_item( $item, $order ) && $ev->consent_captured( $order, $item, '59_a' ) ) {
+				$lines[ $id ] = $item;
 			}
-			return $marks;
 		}
-		return array( self::ALL => $raw );
+		return $lines;
 	}
 
 	/**
-	 * Whether the service of this order line has been fully performed.
+	 * Read one independent mark, optionally replacing it before reading back.
 	 *
-	 * Defaults to false (fail-safe toward the consumer's right): the item stays
-	 * withdrawable until the merchant or an integration says otherwise.
+	 * @param NormalizedOrder $order Order.
+	 * @param int             $id    Native line ID.
+	 * @param string|null     $date  ISO timestamp, empty to clear, null to read only.
+	 * @return mixed Raw stored value, null on failure.
+	 */
+	private static function value( NormalizedOrder $order, int $id, ?string $date = null ) {
+		$ref = $order->order_ref;
+		$key = self::PREFIX . $id;
+		if ( 'woocommerce' === $order->platform && function_exists( 'wc_get_order' ) ) {
+			// The adapter caches the order it writes. Force a data-store read even with HPOS.
+			$native = wc_get_order( (int) $ref );
+			if ( ! $native ) {
+				return null;
+			}
+			$key = WEBWAKEUPWDB_META_PREFIX . $key;
+			if ( null !== $date ) {
+				if ( '' === $date ) {
+					$native->delete_meta_data( $key );
+				} else {
+					$native->update_meta_data( $key, $date );
+				}
+				$native->save_meta_data();
+				$native->read_meta_data( true );
+			}
+			return $native->get_meta( $key, true, 'edit' );
+		}
+		if ( 'fluentcart' === $order->platform ) {
+			// The adapter packs its fields in one option. Keep independent writers on separate rows.
+			$key = 'webwakeupwdb_fc_' . $ref . '_' . $key;
+			if ( null !== $date ) {
+				if ( '' === $date ) {
+					delete_option( $key );
+				} else {
+					update_option( $key, $date, false );
+				}
+				wp_cache_delete( $key, 'options' );
+			}
+			return get_option( $key, '' );
+		}
+		$adapter = Services::instance()->platforms->get( $order->platform );
+		if ( ! $adapter ) {
+			return null;
+		}
+		if ( null !== $date ) {
+			$adapter->set_meta( $ref, $key, $date );
+		}
+		return $adapter->get_meta( $ref, $key );
+	}
+
+	/**
+	 * Check the calendar date as well as the ISO format. PHP normalises impossible dates.
 	 *
-	 * @param NormalizedOrder     $order Order.
-	 * @param array<string,mixed> $item  Line item being evaluated.
+	 * @param NormalizedOrder $order Order.
+	 * @param int             $id    Native line ID.
+	 * @return bool
+	 */
+	public static function marked( NormalizedOrder $order, int $id ): bool {
+		$date = $id > 0 ? self::value( $order, $id ) : null;
+		return is_string( $date )
+			&& preg_match( '/^(\d{4})-(\d{2})-(\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/D', $date, $parts )
+			&& checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] );
+	}
+
+	/**
+	 * Whether the stored date or an integration confirms performance.
+	 *
+	 * @param NormalizedOrder $order Order.
+	 * @param array           $item  Normalized line.
 	 * @return bool
 	 */
 	public static function is_performed( NormalizedOrder $order, array $item ): bool {
-		$marks     = self::marks( $order->platform, $order->order_ref );
-		$performed = isset( $marks[ self::ALL ] )
-			|| ( isset( $item['product_id'] ) && isset( $marks[ (string) $item['product_id'] ] ) )
-			|| ( ! empty( $item['parent_id'] ) && isset( $marks[ (string) $item['parent_id'] ] ) );
-
-		/**
-		 * Whether the service of an order line has been fully performed.
-		 *
-		 * Return true to let a consented Art. 59(1)(a) exemption take effect (the
-		 * withdrawal function is hidden for that line); return false to keep it. To keep
-		 * the pre-1.5.0 behaviour (hide as soon as consent exists) return true always.
-		 *
-		 * @param bool            $performed Stored mark (order meta), false when none.
-		 * @param NormalizedOrder $order     Order.
-		 * @param array           $item      Normalized line item.
-		 */
-		return (bool) apply_filters( 'webwakeupwdb_service_performed', $performed, $order, $item );
+		return (bool) apply_filters( 'webwakeupwdb_service_performed', self::marked( $order, (int) ( $item['line_id'] ?? 0 ) ), $order, $item );
 	}
 
 	/**
-	 * Record that a service line (or every service line) of an order has been fully
-	 * performed, or clear the mark.
+	 * Mark or clear one consented service, or each such line when no ID is supplied.
 	 *
-	 * @param string $platform   Platform key ('woocommerce', 'fluentcart', 'edd').
-	 * @param string $order_ref  Platform order reference.
-	 * @param bool   $performed  True to mark, false to clear the mark.
-	 * @param string $line       Line product id (variation id for a variation), or
-	 *                           {@see self::ALL} for every line. Clearing ALL wipes every mark.
-	 * @return bool Whether the change was persisted (false for an unknown order or a failed write).
+	 * @param string          $platform  Platform key.
+	 * @param string          $order_ref Order reference.
+	 * @param bool            $performed True to mark, false to clear.
+	 * @param int|string|null $line      Native order-item ID.
+	 * @return bool Whether every requested change was confirmed in storage.
 	 */
-	public static function mark( string $platform, string $order_ref, bool $performed = true, string $line = self::ALL ): bool {
+	public static function mark( string $platform, string $order_ref, bool $performed = true, $line = null ): bool {
+		if ( null !== $line && ! is_int( $line ) && ! is_string( $line ) ) {
+			return false;
+		}
 		$adapter = Services::instance()->platforms->get( $platform );
-		if ( null === $adapter ) {
+		$order   = $adapter ? $adapter->get_order( $order_ref ) : null;
+		$lines   = $order ? self::lines( $order ) : array();
+		if ( ! $lines || ( null !== $line && ! isset( $lines[ $line ] ) ) ) {
 			return false;
 		}
-		if ( null === $adapter->get_order( $order_ref ) ) {
-			return false; // Unknown or deleted order: nothing is written, nothing is announced.
+		$ok = true;
+		foreach ( null === $line ? array_keys( $lines ) : array( (int) $line ) as $id ) {
+			$date = $performed ? gmdate( 'c' ) : '';
+			if ( self::value( $order, $id, $date ) !== $date ) {
+				$ok = false;
+				continue;
+			}
+			$note = $performed
+				/* translators: %d: order item ID. */
+				? __( 'Withdrawal Button: service on line #%d marked as fully performed (Art. 59(1)(a)).', 'wwu-withdrawal-button' )
+				/* translators: %d: order item ID. */
+				: __( 'Withdrawal Button: "service fully performed" mark removed from line #%d.', 'wwu-withdrawal-button' );
+			$adapter->add_note( $order_ref, sprintf( $note, $id ) );
+			do_action( 'webwakeupwdb_service_performed_marked', $platform, $order_ref, $performed, (string) $id );
 		}
-		$marks = self::marks( $platform, $order_ref );
-		if ( $performed ) {
-			$marks[ $line ] = gmdate( 'c' );
-		} elseif ( self::ALL === $line ) {
-			$marks = array();
-		} else {
-			unset( $marks[ $line ] );
-		}
-		$adapter->set_meta( $order_ref, self::META, empty( $marks ) ? '' : (string) wp_json_encode( $marks ) );
-		// Read back: the adapters' setters return nothing, so persistence is confirmed here.
-		$stored = self::marks( $platform, $order_ref );
-		if ( $performed ? ! isset( $stored[ $line ] ) : ( self::ALL === $line ? ! empty( $stored ) : isset( $stored[ $line ] ) ) ) {
-			return false;
-		}
-		$adapter->add_note(
-			$order_ref,
-			self::ALL === $line
-				? ( $performed
-					? __( 'Withdrawal Button: services marked as fully performed (Art. 59(1)(a)).', 'wwu-withdrawal-button' )
-					: __( 'Withdrawal Button: "services fully performed" marks removed.', 'wwu-withdrawal-button' ) )
-				: sprintf(
-					/* translators: 1: product id, 2: marked / mark removed. */
-					$performed
-						? __( 'Withdrawal Button: service of product #%s marked as fully performed (Art. 59(1)(a)).', 'wwu-withdrawal-button' )
-						: __( 'Withdrawal Button: "service fully performed" mark of product #%s removed.', 'wwu-withdrawal-button' ),
-					$line
-				)
-		);
-
-		/**
-		 * Fires after a "service fully performed" mark of an order changed.
-		 *
-		 * @param string $platform  Platform key.
-		 * @param string $order_ref Platform order reference.
-		 * @param bool   $performed Whether the line (or the order) is now marked as performed.
-		 * @param string $line      Line product id, or "*" for the whole order.
-		 */
-		do_action( 'webwakeupwdb_service_performed_marked', $platform, $order_ref, $performed, $line );
-		return true;
+		return $ok;
 	}
 }

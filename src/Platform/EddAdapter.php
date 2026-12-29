@@ -472,6 +472,7 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware, OrderEmail
 					}
 				}
 				$items[] = array(
+					'line_id'      => (int) $this->attr( $it, 'id' ),
 					'product_id'   => $pid,
 					'name'         => (string) ( $this->attr( $it, 'product_name' ) ?? $this->attr( $it, 'name' ) ?? '' ),
 					'qty'          => (int) ( $this->attr( $it, 'quantity' ) ?? 1 ),

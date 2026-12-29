@@ -20,6 +20,10 @@ if ( ! ( defined( 'WWU_WB_INTEGRATION_ALLOW' ) && WWU_WB_INTEGRATION_ALLOW ) && 
 require_once __DIR__ . '/class-wwu-wb-integration.php';
 
 $suite  = isset( $args[0] ) ? (string) $args[0] : 'all';
+if ( 'all' !== $suite && ! isset( WWU_WB_Integration::SUITES[ $suite ] ) ) {
+	echo "Unknown integration suite.\n";
+	exit( 2 );
+}
 $report = ( new WWU_WB_Integration() )->run( $suite );
 
 echo 'summary: ' . wp_json_encode( $report['summary'] ) . "\n";

@@ -58,10 +58,27 @@ final class WooCheckoutConsent {
 	 * @return void
 	 */
 	public function register(): void {
+		// Subscriptions 9.4.2 applies this after every copy-type-specific data filter.
+		add_filter( 'wc_subscriptions_object_data', array( $this, 'exclude_order_evidence' ), PHP_INT_MAX );
 		add_action( 'woocommerce_review_order_before_submit', array( $this, 'render_fields' ) );
 		add_action( 'woocommerce_checkout_process', array( $this, 'validate_fields' ) );
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'attach_consent' ), 10, 2 );
 		add_action( 'woocommerce_checkout_order_processed', array( $this, 'record_evidence' ), 20, 3 );
+	}
+
+	/**
+	 * Keep plugin metadata and Additional Checkout Fields on the originating order.
+	 *
+	 * @param array $data Order properties and metadata keyed by name.
+	 * @return array
+	 */
+	public function exclude_order_evidence( array $data ): array {
+		foreach ( array_keys( $data ) as $key ) {
+			if ( 0 === strpos( (string) $key, WEBWAKEUPWDB_META_PREFIX ) || preg_match( '#^_wc_(other|billing|shipping|additional)/webwakeupwdb/#', (string) $key ) ) {
+				unset( $data[ $key ] );
+			}
+		}
+		return $data;
 	}
 
 	/**

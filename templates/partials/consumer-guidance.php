@@ -71,7 +71,7 @@ if ( '' !== trim( $custom ) ) {
 					<li><?php esc_html_e( 'We refund the payments you made for the order within 14 days, using the same payment method you used.', 'wwu-withdrawal-button' ); ?></li>
 				<?php endif; ?>
 				<?php if ( $services ) : ?>
-					<li><?php esc_html_e( 'For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us.', 'wwu-withdrawal-button' ); ?></li>
+					<li><?php esc_html_e( 'For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us you were withdrawing.', 'wwu-withdrawal-button' ); ?></li>
 				<?php endif; ?>
 				<li><?php esc_html_e( 'Some items cannot be withdrawn by law (for example, sealed items unsealed after delivery, event tickets for a specific date, or digital content you agreed to start immediately). If that applies, we will let you know.', 'wwu-withdrawal-button' ); ?></li>
 			</ul>

@@ -174,6 +174,8 @@ final class ComplianzDocuments {
 		 * @param bool                $article Detected state.
 		 * @param array<string,mixed> $opts    The companion's saved terms options.
 		 */
+		$article = (bool) apply_filters( 'webwakeupwdb_complianz_terms_native_withdrawal', $article, $opts );
+		// The article-specific override has final say.
 		$article = (bool) apply_filters( 'webwakeupwdb_complianz_terms_have_withdrawal_article', $article, $opts );
 
 		return array(
@@ -181,6 +183,16 @@ final class ComplianzDocuments {
 			'mode'    => $article ? $mode : '',
 			'link'    => $link,
 		);
+	}
+
+	/**
+	 * Whether the native article already handles withdrawal.
+	 *
+	 * @deprecated Use terms_withdrawal_state() to distinguish both native modes.
+	 * @return bool
+	 */
+	public static function terms_have_native_withdrawal_link(): bool {
+		return self::terms_withdrawal_state()['article'];
 	}
 
 	/**

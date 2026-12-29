@@ -23,8 +23,8 @@
  *
  * Classic and block checkouts are mutually exclusive per order, and both paths share
  * the `_webwakeupwdb_consent`/`consent_logged` order meta + the idempotency guard, so there
- * is never a double capture. If the API is unavailable (WC < 9.9 or shortcode
- * checkout) this class no-ops and the classic path / fail-safe applies.
+ * is never a double capture. The final Store API request is validated independently
+ * of the conditional field registration and extension data.
  *
  * @package WebWakeUpWdb\WithdrawalButton
  *
@@ -35,6 +35,8 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Frontend;
 
+use Automattic\WooCommerce\StoreApi\Exceptions\RouteException;
+use WebWakeUpWdb\WithdrawalButton\Debug\Debug;
 use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Core\Settings;
 use WebWakeUpWdb\WithdrawalButton\Domain\ConsentText;
@@ -68,12 +70,13 @@ final class WooBlockCheckoutConsent {
 	private const EXT_NS = 'webwakeupwdb';
 
 	/**
-	 * Register hooks. No-op when the Additional Checkout Fields API (with the
-	 * conditional JSON-Schema support, WC 9.9.0+) is unavailable.
+	 * Always validate Store API submissions. Conditional field display requires WC 9.9+.
 	 *
 	 * @return void
 	 */
 	public function register(): void {
+		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( $this, 'validate' ), 10, 2 );
+		add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'capture' ), 20, 1 );
 		if ( ! function_exists( 'woocommerce_register_additional_checkout_field' ) ) {
 			return;
 		}
@@ -82,7 +85,6 @@ final class WooBlockCheckoutConsent {
 		}
 		add_action( 'woocommerce_init', array( $this, 'register_cart_extension' ), 5 );
 		add_action( 'woocommerce_init', array( $this, 'register_fields' ) );
-		add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'capture' ), 20, 1 );
 	}
 
 	/**
@@ -100,7 +102,7 @@ final class WooBlockCheckoutConsent {
 			return;
 		}
 		try {
-			woocommerce_store_api_register_endpoint_data(
+			$result = woocommerce_store_api_register_endpoint_data(
 				array(
 					'endpoint'        => 'cart',
 					'namespace'       => self::EXT_NS,
@@ -119,8 +121,11 @@ final class WooBlockCheckoutConsent {
 					'schema_type'     => ARRAY_A,
 				)
 			);
+			if ( is_wp_error( $result ) ) {
+				Debug::warn( 'checkout', 'cart_extension_failed', array( 'code' => $result->get_error_code() ) );
+			}
 		} catch ( \Throwable $e ) {
-			unset( $e ); // Already registered or Store API unavailable.
+			Debug::warn( 'checkout', 'cart_extension_failed', array( 'exception' => get_class( $e ) ) );
 		}
 	}
 
@@ -165,6 +170,41 @@ final class WooBlockCheckoutConsent {
 					'error_message' => __( 'Please confirm the required acknowledgement to proceed.', 'wwu-withdrawal-button' ),
 				)
 			);
+		}
+	}
+
+	/**
+	 * Validate the current submission even if the cart extension hid a required field.
+	 * Draft updates share this hook. Only the final POST requires acknowledgement.
+	 *
+	 * @param \WC_Order        $order   Checkout order.
+	 * @param \WP_REST_Request $request Store API request.
+	 * @throws RouteException When an acknowledgement is missing.
+	 */
+	public function validate( $order, $request ): void {
+		if ( 'POST' !== $request->get_method() ) {
+			return;
+		}
+		// Paying an existing order (/checkout/<id>) fires the same hook, but the cart is not what is being bought.
+		if ( isset( $request->get_url_params()['id'] ) ) {
+			return;
+		}
+		$fields = (array) $request->get_param( 'additional_fields' );
+		$keys   = array();
+		foreach ( WooCheckoutConsent::cart_conditional_reasons() as $reason ) {
+			$key = self::NS . '/' . $this->field_name( $reason );
+			if ( ! in_array( $fields[ $key ] ?? null, array( true, 1, '1', 'true' ), true ) ) {
+				throw new RouteException(
+					'webwakeupwdb_missing_acknowledgement',
+					esc_html__( 'Please tick the required withdrawal acknowledgement to place your order. If you cannot see the checkbox, refresh the page or contact the store.', 'wwu-withdrawal-button' ),
+					400
+				);
+			}
+			$keys[] = $key;
+		}
+		// A hidden field can be omitted from WooCommerce's contextual persistence.
+		foreach ( $keys as $key ) {
+			$order->update_meta_data( '_wc_other/' . $key, '1' );
 		}
 	}
 

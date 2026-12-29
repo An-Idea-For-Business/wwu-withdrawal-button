@@ -39,10 +39,9 @@ final class DebugTestsRoute extends AbstractRoute {
 				'permission_callback' => Authentication::require_debug_audience(),
 				'args'                => array(
 					'suite' => array(
-						'type'              => 'string',
-						'required'          => false,
-						'default'           => 'all',
-						'sanitize_callback' => 'sanitize_key',
+						'type'     => 'string',
+						'required' => true,
+						'enum'     => array_merge( array( 'all' ), SmokeTests::suite_names() ),
 					),
 				),
 			)
@@ -53,10 +52,13 @@ final class DebugTestsRoute extends AbstractRoute {
 	 * Run the requested suite(s).
 	 *
 	 * @param \WP_REST_Request $request Request.
-	 * @return \WP_REST_Response
+	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public function handle( \WP_REST_Request $request ): \WP_REST_Response {
-		$suite  = (string) $request->get_param( 'suite' );
+	public function handle( \WP_REST_Request $request ) {
+		$suite = $request->get_param( 'suite' );
+		if ( 'all' !== $suite && ! in_array( $suite, SmokeTests::suite_names(), true ) ) {
+			return $this->error( 'webwakeupwdb_invalid_suite', __( 'Unknown test suite.', 'wwu-withdrawal-button' ) );
+		}
 		$report = ( new SmokeTests() )->run( $suite );
 		return $this->success( $report );
 	}

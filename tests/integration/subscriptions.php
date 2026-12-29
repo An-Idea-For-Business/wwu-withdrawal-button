@@ -206,6 +206,92 @@ if ( ! function_exists( 'wcs_create_subscription' ) || ! class_exists( Services:
 		$withdraw( $ref );
 		$check( 'cancelled' === $status( $subs[0] ), 'An already cancelled subscription raises no error', wp_json_encode( $results( $ref ) ) );
 
+		// R3-04. Run the real copier, including its fallback copy_order path for switches.
+		wc_load_cart();
+		list( $ref, $subs ) = $create( array( $club ), array( array( $club ) ) );
+		$original = wc_get_order( $ref );
+		$sub      = wcs_get_subscription( $subs[0] );
+		$prefix   = WEBWAKEUPWDB_META_PREFIX;
+		$field    = 'webwakeupwdb/c59a';
+		$old      = '2001-01-01T00:00:00+00:00';
+		$keys     = array( $prefix . 'consent', $prefix . 'consent_logged', $prefix . 'consent_confirmation_sent', $prefix . 'service_performed_12', $prefix . 'withdrawn', '_wc_other/' . $field );
+		$seed     = static function ( $target ) use ( $keys, $old ) {
+			foreach ( $keys as $key ) {
+				$target->update_meta_data( $key, $old );
+			}
+			$target->update_meta_data( '_wc_other/example/keep', 'keep' );
+			$target->save();
+		};
+		$clean = static function ( $target ) use ( $keys ) {
+			$target->read_meta_data( true );
+			foreach ( $keys as $key ) {
+				if ( $target->meta_exists( $key ) ) {
+					return false;
+				}
+			}
+			return 'keep' === $target->get_meta( '_wc_other/example/keep' );
+		};
+		$seed( $original );
+		wcs_copy_order_meta( $original, $sub, 'subscription' );
+		$check( $clean( $sub ), 'Subscription excludes all order evidence and preserves unrelated fields' );
+		$seed( $sub );
+		foreach ( array( 'switch_order', 'resubscribe_order' ) as $type ) {
+			$target = wc_create_order();
+			wcs_copy_order_meta( $sub, $target, $type );
+			$check( $clean( $target ), $type . ' excludes all plugin fields' );
+		}
+
+		$tag = static fn() => array( 'by_reason' => array( '59_a' => array( 'products' => array( $club->get_id() ) ) ) );
+		add_filter( 'pre_option_webwakeupwdb_exclusions', $tag );
+		$classic = new \WebWakeUpWdb\WithdrawalButton\Frontend\WooCheckoutConsent();
+		$blocks  = new \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent();
+		foreach ( array( 'default', 'classic', 'blocks' ) as $mode ) {
+			$renewal = wcs_create_renewal_order( $sub );
+			if ( is_wp_error( $renewal ) ) {
+				throw new RuntimeException( esc_html( $renewal->get_error_message() ) );
+			}
+			$check( $clean( $renewal ), $mode . ' renewal starts without inherited evidence' );
+			$id     = $renewal->get_id();
+			$cart   = static fn() => array( array( 'data' => $club, 'product_id' => $club->get_id(), 'subscription_renewal' => array( 'renewal_order_id' => $id, 'subscription_id' => $sub->get_id() ) ) );
+			$option = static fn() => array( 'treat_renewals_as_withdrawable' => 'default' !== $mode );
+			add_filter( 'woocommerce_get_cart_contents', $cart, 99 );
+			add_filter( 'pre_option_webwakeupwdb_settings', $option, 99 );
+			Settings::flush();
+			try {
+				$renewal->set_billing_email( 'buyer@example.org' );
+				$renewal->save();
+				$request = new WP_REST_Request( 'POST', '/wc/store/v1/checkout' );
+				if ( 'classic' === $mode ) {
+					$_POST['webwakeupwdb_consent'] = array( '59_a' => '1' );
+					$classic->attach_consent( $renewal );
+					$renewal->save();
+					$classic->record_evidence( $id, array(), $renewal );
+					$classic->record_evidence( $id, array(), $renewal );
+				} else {
+					$request->set_param( 'additional_fields', 'default' === $mode ? array() : array( $field => true ) );
+					$blocks->validate( $renewal, $request );
+					$renewal->save();
+					$blocks->capture( $renewal );
+					$blocks->capture( $renewal );
+				}
+				$renewal->read_meta_data( true );
+				$events = array_count_values( wp_list_pluck( $log->for_order( 'woocommerce', (string) $id ), 'event' ) );
+				if ( 'default' === $mode ) {
+					$check( $clean( $renewal ) && empty( $events['exemption_consent'] ), 'Default renewal has no fresh consent' );
+				} else {
+					$entry = $renewal->get_meta( $prefix . 'consent' )[0] ?? array();
+					$check( '59_a' === ( $entry['reason_id'] ?? '' ) && ! empty( $entry['consented_at'] ) && $old !== $entry['consented_at'] && $renewal->get_meta( $prefix . 'consent_logged' ) && $renewal->get_meta( $prefix . 'consent_confirmation_sent' ) && 1 === ( $events['exemption_consent'] ?? 0 ) && 1 === ( $events['exemption_confirmation_sent'] ?? 0 ), $mode . ' renewal records and confirms its own acknowledgement once' );
+				}
+			} finally {
+				unset( $_POST['webwakeupwdb_consent'] );
+				remove_filter( 'woocommerce_get_cart_contents', $cart, 99 );
+				remove_filter( 'pre_option_webwakeupwdb_settings', $option, 99 );
+				Settings::flush();
+			}
+		}
+		remove_filter( 'pre_option_webwakeupwdb_exclusions', $tag );
+		Settings::flush();
+
 		$check( 0 === $log->verify_chain(), 'The evidence chain is intact' );
 	} catch ( Throwable $error ) {
 		$check( false, $error->getMessage() . ' at ' . basename( $error->getFile() ) . ':' . $error->getLine() );

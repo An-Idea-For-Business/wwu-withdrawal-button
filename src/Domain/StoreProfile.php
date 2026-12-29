@@ -51,6 +51,14 @@ final class StoreProfile {
 			set_transient( self::CACHE, $regime, 6 * HOUR_IN_SECONDS );
 		}
 
+		// Preserve mixed when the legacy filter leaves the goods flag unchanged.
+		// A changed flag selects the legacy binary wording. The regime filter has final say.
+		$goods    = 'services' !== $regime;
+		$override = (bool) apply_filters( 'webwakeupwdb_store_sells_goods', $goods );
+		if ( $override !== $goods ) {
+			$regime = $override ? 'goods' : 'services';
+		}
+
 		/**
 		 * The store regime ('goods', 'services' or 'mixed'): selects which consumer
 		 * guidance is shown (return of goods; proportionate payment for services).
@@ -67,13 +75,7 @@ final class StoreProfile {
 	 * @return bool
 	 */
 	public static function sells_goods(): bool {
-		/**
-		 * Whether the store sells shippable goods (kept for compatibility; prefer the
-		 * `webwakeupwdb_store_regime` filter).
-		 *
-		 * @param bool $goods Detected value.
-		 */
-		return (bool) apply_filters( 'webwakeupwdb_store_sells_goods', 'services' !== self::regime() );
+		return 'services' !== self::regime();
 	}
 
 	/**
@@ -128,7 +130,7 @@ final class StoreProfile {
 	 * @return void
 	 */
 	public static function register(): void {
-		foreach ( array( 'save_post_product', 'save_post_product_variation', 'deleted_post', 'trashed_post', 'untrashed_post' ) as $hook ) {
+		foreach ( array( 'save_post_product', 'save_post_product_variation', 'woocommerce_update_product', 'woocommerce_update_product_variation', 'deleted_post', 'trashed_post', 'untrashed_post' ) as $hook ) {
 			add_action( $hook, array( self::class, 'flush' ) );
 		}
 		add_action( 'transition_post_status', array( self::class, 'on_status_change' ), 10, 3 );
@@ -179,8 +181,7 @@ final class StoreProfile {
 	 * bundles...) and the variations: a variable or grouped PARENT is never virtual
 	 * itself even when everything under it is, and an external product is sold
 	 * elsewhere, so none of those three is asked. The shipping requirement decides, not
-	 * the downloadable flag (a physical product can ship with a download). Bounded:
-	 * stops at the first hit. Fail-safe: true when the candidates cannot be settled.
+	 * the downloadable flag (a physical product can ship with a download). Stop at the first hit.
 	 *
 	 * @param bool $virtual True to look for virtual units, false for shippable ones.
 	 * @return bool
@@ -237,23 +238,30 @@ final class StoreProfile {
 			return true;
 		}
 
-		// Variations: the sellable units of variable products. A variation whose parent
-		// is not published is not for sale; a handful of candidates are checked.
-		$limit      = 25;
-		$variations = get_posts(
-			array_merge(
-				$base,
-				array(
-					'post_type'      => 'product_variation',
-					'posts_per_page' => $limit,
-				)
-			)
+		// An empty price hides a variation. Zero is a valid price.
+		$base['meta_query']     = array(
+			$meta,
+			array(
+				'key'     => '_price',
+				'value'   => '',
+				'compare' => '!=',
+			),
 		);
-		foreach ( $variations as $variation_id ) {
-			if ( 'publish' === get_post_status( (int) wp_get_post_parent_id( (int) $variation_id ) ) ) {
-				return true;
+		$base['post_type']      = 'product_variation';
+		$base['posts_per_page'] = 200;
+		$base['orderby']        = 'ID';
+		$base['paged']          = 1;
+		do {
+			$variations = get_posts( $base );
+			foreach ( $variations as $variation_id ) {
+				$parent = wp_get_post_parent_id( (int) $variation_id );
+				if ( $parent && 'publish' === get_post_status( $parent ) ) {
+					return true;
+				}
 			}
-		}
-		return count( $variations ) >= $limit; // Could not settle on the first page: fail-safe.
+			++$base['paged'];
+			$more = count( $variations ) === $base['posts_per_page'];
+		} while ( $more );
+		return false;
 	}
 }

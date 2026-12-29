@@ -54,7 +54,7 @@ final class NormalizedOrder {
 	/** @var \DateTimeImmutable|null Completed/delivered date. */
 	public $completed;
 
-	/** @var array<int,array<string,mixed>> Line items. */
+	/** @var array<int,array<string,mixed>> Line items with native order-item IDs (line_id). */
 	public $items;
 
 	/** @var bool Whether a VAT/business number was provided. */
