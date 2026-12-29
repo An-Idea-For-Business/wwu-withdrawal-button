@@ -448,7 +448,7 @@ final class WebWakeUpWdb_Test_Subscription {
 			$jobs  = array();
 			$ref   = $create();
 			$block = static function ( $sql ) use ( $mode ) {
-				if ( 'lock' === $mode && false !== strpos( $sql, "GET_LOCK('webwakeupwdb_log_append'" ) ) {
+				if ( 'lock' === $mode && false !== strpos( $sql, "GET_LOCK('" . \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::lock_name() . "'" ) ) {
 					return 'SELECT 0';
 				}
 				if ( 'insert' === $mode && 0 === strpos( $sql, 'INSERT INTO `' . LogTable::name() . '`' ) ) {

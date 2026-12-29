@@ -64,6 +64,7 @@ final class WWU_WB_Integration {
 		'fluentcart_lines'     => 'suite_fluentcart_lines',
 		'platform_compat'      => 'suite_platform_compat',
 		'capped_lookup'        => 'suite_capped_lookup',
+		'css_parser'           => 'suite_css_parser',
 	);
 
 	/**
@@ -583,7 +584,11 @@ final class WWU_WB_Integration {
 			WC()->cart->empty_cart();
 			$tests[] = $this->assert( 'exemption_variations.block_cart_variation_beats_parent', array( '59_o' ) === $ext['reasons'], 'A variation tagged on its own and its tagged parent give ONE reason (the variation\'s), not both (got ' . wp_json_encode( $ext ) . ').' );
 
-			$schema = wp_json_encode( ( new \ReflectionMethod( \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::class, 'cart_reason_schema' ) )->invoke( new \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent(), '59_o', false ) );
+			$rules = new \ReflectionMethod( \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::class, 'cart_reason_schema' );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$rules->setAccessible( true );
+			}
+			$schema = wp_json_encode( $rules->invoke( new \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent(), '59_o', false ) );
 			$tests[] = $this->assert( 'exemption_variations.block_schema_has_no_product_ids', 1 !== preg_match( '/\d{3,}/', (string) $schema ) && false !== strpos( (string) $schema, '"const":"59_o"' ), 'The field rules carry the reason, never a product-id list (no 1000-id cap).' );
 		} catch ( \Throwable $e ) {
 			$tests[] = $this->assert( 'exemption_variations.wc_exception', false, get_class( $e ) . ': ' . $e->getMessage() );
@@ -989,6 +994,9 @@ final class WWU_WB_Integration {
 			$html = $render();
 			$tests[] = $this->assert( 'service_checkout.classic_field_total_zero', 0.0 === (float) WC()->cart->get_total( 'edit' ) && false !== strpos( $html, 'webwakeupwdb_consent[59_a]' ), 'The checkbox is still shown when a coupon brings the order total to 0 (free first period).' );
 
+			// Before WooCommerce 9.9 the block checkout cannot show the checkbox: it must not be required either.
+			$has_fields = version_compare( WC_VERSION, '9.9.0', '>=' );
+
 			// POST through the Store API with the empty data Woo returns after a callback failure.
 			// Stop before payment even if validation regresses.
 			$stop = static function () {
@@ -1004,7 +1012,7 @@ final class WWU_WB_Integration {
 					'country' => 'IT', 'address_1' => 'Via Test 1', 'city' => 'Roma', 'state' => 'RM', 'postcode' => '00100', 'phone' => '0612345678',
 				) );
 				$response = rest_do_request( $post );
-				$tests[] = $this->assert( 'blocks.store_api', 400 === $response->get_status() && 'webwakeupwdb_missing_acknowledgement' === ( $response->get_data()['code'] ?? '' ), 'Missing acknowledgement must reach the customer as a checkout error: ' . ( $response->get_data()['code'] ?? 'no error' ) );
+				$tests[] = $this->assert( 'blocks.store_api', 400 === $response->get_status() && ( $has_fields ? 'webwakeupwdb_missing_acknowledgement' : 'unexpected_checkout' ) === ( $response->get_data()['code'] ?? '' ), 'Missing acknowledgement must reach the customer as a checkout error: ' . ( $response->get_data()['code'] ?? 'no error' ) );
 			} finally {
 				remove_action( 'woocommerce_store_api_checkout_update_order_from_request', $stop, 999 );
 				( new \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent() )->register_cart_extension();
@@ -1028,8 +1036,8 @@ final class WWU_WB_Integration {
 					return false;
 				}
 			};
-			$tests[] = $this->assert( 'blocks.missing_extension', ! $submit( array() ) && ! $draft_order->get_meta( WEBWAKEUPWDB_META_PREFIX . 'consent' ), 'Missing extension and stale saved checkbox cannot bypass validation.' );
-			$tests[] = $this->assert( 'blocks.wrong_extension', ! $submit( array( $field => 'false' ), array( 'webwakeupwdb' => array( 'reasons' => array() ) ) ), 'False and misleading extension data rejected.' );
+			$tests[] = ! $has_fields ? $this->skip( 'blocks.missing_extension', 'Needs WooCommerce 9.9.' ) : $this->assert( 'blocks.missing_extension', ! $submit( array() ) && ! $draft_order->get_meta( WEBWAKEUPWDB_META_PREFIX . 'consent' ), 'Missing extension and stale saved checkbox cannot bypass validation.' );
+			$tests[] = ! $has_fields ? $this->skip( 'blocks.wrong_extension', 'Needs WooCommerce 9.9.' ) : $this->assert( 'blocks.wrong_extension', ! $submit( array( $field => 'false' ), array( 'webwakeupwdb' => array( 'reasons' => array() ) ) ), 'False and misleading extension data rejected.' );
 			$tests[] = $this->assert( 'blocks.draft', $submit( array(), array(), 'PUT' ), 'Draft edits are allowed.' );
 			$existing = new WP_REST_Request( 'POST', '/wc/store/v1/checkout/123' );
 			$existing->set_url_params( array( 'id' => '123' ) );
@@ -1041,7 +1049,7 @@ final class WWU_WB_Integration {
 			}
 			$tests[] = $this->assert( 'blocks.pay_existing_order', $paid, 'Paying an existing order is not blocked by a product left in the cart.' );
 			$draft_order->delete_meta_data( '_wc_other/' . $field );
-			$tests[] = $this->assert( 'blocks.valid', $submit( array( $field => true ) ) && '1' === $draft_order->get_meta( '_wc_other/' . $field ), 'Explicit acknowledgement is available for capture.' );
+			$tests[] = ! $has_fields ? $this->skip( 'blocks.valid', 'Needs WooCommerce 9.9.' ) : $this->assert( 'blocks.valid', $submit( array( $field => true ) ) && '1' === $draft_order->get_meta( '_wc_other/' . $field ), 'Explicit acknowledgement is available for capture.' );
 
 			$before = wc_notice_count( 'error' );
 			$classic->validate_fields();
@@ -1056,7 +1064,7 @@ final class WWU_WB_Integration {
 			add_filter( 'pre_option_webwakeupwdb_settings', $opt_in );
 			Settings::flush();
 			try {
-				$tests[] = $this->assert( 'blocks.renewal_opt_in', ! $submit( array() ), 'Opted-in renewal requires its own acknowledgement.' );
+				$tests[] = ! $has_fields ? $this->skip( 'blocks.renewal_opt_in', 'Needs WooCommerce 9.9.' ) : $this->assert( 'blocks.renewal_opt_in', ! $submit( array() ), 'Opted-in renewal requires its own acknowledgement.' );
 			} finally {
 				remove_filter( 'pre_option_webwakeupwdb_settings', $opt_in );
 				Settings::flush();
@@ -2368,9 +2376,9 @@ final class WWU_WB_Integration {
 		// (c) the event cannot be written: another session holds the append lock.
 		$ids  = $mk( 2 );
 		$lock = new \mysqli( DB_HOST, DB_USER, DB_PASSWORD, DB_NAME );
-		$lock->query( "SELECT GET_LOCK('webwakeupwdb_log_append', 1)" );
+		$lock->query( "SELECT GET_LOCK('" . $repo::lock_name() . "', 1)" );
 		$done = $job->run( $cutoff, 10 );
-		$lock->query( "SELECT RELEASE_LOCK('webwakeupwdb_log_append')" );
+		$lock->query( "SELECT RELEASE_LOCK('" . $repo::lock_name() . "')" );
 		$lock->close();
 		$still = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE id IN ( %d, %d ) AND erased_by = 0 AND payload_json <> ''", $ids[0], $ids[1] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$tests[] = $this->assert( 'erase.interrupt_event_fails', 0 === $done && 2 === $still && 0 === $repo->verify_chain(), 'When the event cannot be stored nothing is blanked and the chain is intact.' );
@@ -2527,7 +2535,7 @@ final class WWU_WB_Integration {
 			}
 			return $mode;
 		};
-		add_filter( 'pre_wp_mail', $count, 10, 2 );
+		add_filter( 'pre_wp_mail', $count, PHP_INT_MAX, 2 );
 		$d = new \WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher();
 
 		$mode = false;
@@ -2549,7 +2557,7 @@ final class WWU_WB_Integration {
 		\WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher::requeue();
 		$tests[] = $this->assert( 'receipt.marker_cleared', false === get_option( 'webwakeupwdb_receipt_wait_' . $uid, false ) && false === wp_next_scheduled( $hook, array( $uid, 'woocommerce', $ref, 2 ) ), 'The outstanding marker is gone once it is delivered, so activation does not schedule it again.' );
 
-		remove_filter( 'pre_wp_mail', $count, 10 );
+		remove_filter( 'pre_wp_mail', $count, PHP_INT_MAX );
 		wp_unschedule_hook( $hook );
 		$order->delete( true );
 		return $tests;
@@ -3018,5 +3026,33 @@ final class WWU_WB_Integration {
 			$adapter->flush();
 		}
 		return $tests;
+	}
+
+	/**
+	 * WooCommerce up to 10.3 styles its emails with an unprefixed Sabberworm 8. When the
+	 * plugin renders a PDF first, our copy is the one WooCommerce gets, so both must offer
+	 * what its email styler relies on: rules that turn into text.
+	 *
+	 * @return array
+	 */
+	private function suite_css_parser(): array {
+		if ( ! \WebWakeUpWdb\WithdrawalButton\DurableMedium\PdfBuilder::is_available() ) {
+			return array( $this->skip( 'css_parser', 'The PDF library is not installed.' ) );
+		}
+		$text  = '';
+		$error = '';
+		try {
+			$parser = new \Sabberworm\CSS\Parser( 'p{color:red}' );
+			if ( 0 !== strpos( (string) ( new ReflectionClass( $parser ) )->getFileName(), realpath( WEBWAKEUPWDB_PATH ) ) ) {
+				return array( $this->skip( 'css_parser', 'Another plugin loaded its own copy first.' ) );
+			}
+			$css = $parser->parse();
+			foreach ( $css->getAllDeclarationBlocks() as $block ) {
+				$text .= implode( ' ', $block->getRules() );
+			}
+		} catch ( \Throwable $e ) {
+			$error = $e->getMessage();
+		}
+		return array( $this->assert( 'css_parser.rules_are_text', false !== strpos( $text, 'color: red' ), 'An order email sent after a receipt PDF can still be styled. ' . $error ) );
 	}
 }

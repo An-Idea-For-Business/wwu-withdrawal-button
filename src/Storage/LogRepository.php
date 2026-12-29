@@ -35,13 +35,6 @@ final class LogRepository {
 	public const RETRY_HOOK = 'webwakeupwdb_retry_evidence';
 
 	/**
-	 * Named chain lock.
-	 *
-	 * @var string
-	 */
-	private const LOCK = 'webwakeupwdb_log_append';
-
-	/**
 	 * Append a row to the immutable log.
 	 *
 	 * @param array $row {
@@ -145,6 +138,18 @@ final class LogRepository {
 	}
 
 	/**
+	 * Name of the lock that serialises appends to this site's log.
+	 *
+	 * Lock names belong to the whole database server, so the name includes the
+	 * database and the table prefix: two shops on one server never wait for each other.
+	 *
+	 * @return string
+	 */
+	public static function lock_name(): string {
+		return 'webwakeupwdb_' . md5( DB_NAME . '|' . LogTable::name() );
+	}
+
+	/**
 	 * Insert one event under the chain lock.
 	 *
 	 * @param array $row Evidence fields.
@@ -160,7 +165,7 @@ final class LogRepository {
 		// Acquire the append lock so prev_hash reflects the real latest row.
 		// If the lock cannot be acquired we MUST abort: appending without it could
 		// compute prev_hash against a stale latest row and corrupt the chain.
-		$got_lock = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::LOCK, 5 ) );
+		$got_lock = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::lock_name(), 5 ) );
 		if ( 1 !== $got_lock ) {
 			Debug::error( 'log', 'append_lock_failed', array( 'event' => (string) ( $row['event'] ?? '' ) ) );
 			return 0;
@@ -219,7 +224,7 @@ final class LogRepository {
 			$id = $ok ? (int) $wpdb->insert_id : 0;
 		} finally {
 			if ( 1 === $got_lock ) {
-				$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::LOCK ) );
+				$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::lock_name() ) );
 			}
 		}
 
