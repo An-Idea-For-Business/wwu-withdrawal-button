@@ -154,8 +154,8 @@ final class WooBlockCheckoutConsent {
 			return;
 		}
 		$normalized = $adapter->get_order( (string) $order_id );
-		if ( null === $normalized ) {
-			return;
+		if ( null === $normalized || $normalized->is_renewal ) {
+			return; // A renewal is not a new contract: no request / consent is recorded.
 		}
 
 		// Re-derive the order's conditional-exempt items (this path DOES resolve

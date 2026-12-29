@@ -1865,10 +1865,6 @@ msgstr "Registrazioni del diritto di recesso"
 msgid "I request immediate access to this digital content and I acknowledge that, once the download or streaming has begun, I lose my right of withdrawal."
 msgstr "Richiedo l'accesso immediato a questo contenuto digitale e riconosco che, una volta avviato il download o la riproduzione in streaming, perdo il mio diritto di recesso."
 
-#: src/Domain/ConsentText.php:63
-msgid "I request that this service begins immediately and I acknowledge that, once it has been fully performed, I lose my right of withdrawal."
-msgstr "Richiedo che il servizio venga avviato immediatamente e riconosco che, una volta eseguito integralmente, perdo il mio diritto di recesso."
-
 #: src/Domain/ExceptionTypes.php:129
 msgid "e.g. a product you have assessed individually → tag it here and the button is hidden for it."
 msgstr "es. un prodotto valutato individualmente → taggalo qui e il pulsante verrà nascosto."
@@ -1932,10 +1928,6 @@ msgstr "Legacy / generico. Preferisci un motivo specifico di seguito affinché l
 #: src/Domain/ExceptionTypes.php:64
 msgid "Service fully performed"
 msgstr "Servizio completamente eseguito"
-
-#: src/Domain/ExceptionTypes.php:64
-msgid "Only once the service is FULLY performed AND the consumer gave prior express consent and acknowledged losing the right. Partial performance → the right still applies (pro-rata payment)."
-msgstr "Solo quando il servizio è COMPLETAMENTE eseguito E il consumatore ha dato consenso espresso anticipato e ha riconosciuto di perdere il diritto. Esecuzione parziale → il diritto si applica ancora (pagamento pro-rata)."
 
 #: src/Domain/ExceptionTypes.php:65
 msgid "Digital content with immediate access"
@@ -2677,3 +2669,39 @@ msgstr "Recesso: segna i servizi come interamente eseguiti"
 #: src/Domain/ExceptionTypes.php
 msgid "e.g. a one-off consulting call → after the buyer's consent the button stays until you mark the order as fully performed; then it is hidden."
 msgstr "es. una consulenza una tantum → dopo il consenso dell'acquirente il pulsante resta finché non segni l'ordine come interamente eseguito; poi viene nascosto."
+
+#: src/Domain/ExceptionTypes.php:64
+msgid "For services and subscriptions. Adds a required checkout checkbox: the consumer asks for the service to start during the withdrawal period and acknowledges the proportionate payment if they withdraw. The right is lost only once the service is FULLY performed: the withdrawal button stays for the whole period until you mark the order as fully performed. Not for digital content (use \"Digital content with immediate access\")."
+msgstr "Per servizi e abbonamenti. Aggiunge una casella obbligatoria al checkout: il consumatore chiede che il servizio inizi durante il periodo di recesso e riconosce l'importo proporzionale dovuto se recede. Il diritto si perde solo quando il servizio è INTERAMENTE eseguito: il pulsante di recesso resta per tutto il periodo finché non segni l'ordine come interamente eseguito. Non per i contenuti digitali (usa «Contenuto digitale con accesso immediato»)."
+
+#: src/Mail/ExemptionConfirmation.php:191
+msgid "For the following service(s) you asked for performance to start during the withdrawal period:"
+msgstr "Per i seguenti servizi hai chiesto che l'esecuzione iniziasse durante il periodo di recesso:"
+
+#: src/Domain/ConsentText.php:63
+msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will pay a proportionate amount for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
+msgstr "Chiedo espressamente che questo servizio abbia inizio durante il periodo di recesso. Capisco che, se recedo, verserò un importo proporzionale a quanto è stato fornito fino al momento in cui ti informo del recesso, e che perdo il diritto di recesso solo quando il servizio sarà stato interamente eseguito."
+
+#: src/Legal/PolicyBuilder.php:145
+msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. If you asked for a service to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us you were withdrawing."
+msgstr "Se recedi, ti rimborsiamo i pagamenti ricevuti senza indebito ritardo e comunque entro 14 giorni dal giorno in cui siamo informati della tua decisione. Utilizziamo lo stesso mezzo di pagamento da te usato, senza alcun costo per te. Se hai chiesto che un servizio iniziasse durante il periodo di recesso, versi un importo proporzionale a quanto è stato fornito fino al momento in cui ci hai comunicato il recesso."
+
+#: templates/partials/consumer-guidance.php:68
+msgid "We refund the payments you made for the order within 14 days, using the same payment method you used. For a service you asked to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us."
+msgstr "Ti rimborsiamo i pagamenti effettuati per l'ordine entro 14 giorni, con lo stesso metodo di pagamento che hai usato. Per un servizio di cui hai chiesto l'inizio durante il periodo di recesso, versi un importo proporzionale a quanto è stato fornito fino al momento in cui ce lo hai comunicato."
+
+#: src/Mail/ExemptionConfirmation.php:193
+msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you pay a proportionate amount for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
+msgstr "Puoi comunque recedere per tutto il periodo di recesso: usa il pulsante di recesso nella tua area ordini. Se recedi, versi un importo proporzionale a quanto è stato fornito fino al momento in cui ci hai informati del recesso (art. 57, comma 3, Codice del consumo / art. 14, par. 3, Direttiva 2011/83/UE). Perdi il diritto di recesso per questi servizi solo quando sono stati interamente eseguiti (art. 59, comma 1, lett. a, Codice del consumo / art. 16, lett. a, Direttiva 2011/83/UE)."
+
+#: src/Legal/PolicyBuilder.php:184
+msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you pay a proportionate amount for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
+msgstr "Puoi recedere per tutto il periodo di recesso, anche se hai chiesto che il servizio iniziasse. Se recedi versi un importo proporzionale a quanto è stato fornito; il diritto si perde solo quando il servizio è stato interamente eseguito, e solo se hai dato il tuo consenso espresso e la presa d'atto al checkout."
+
+#: src/Legal/PolicyBuilder.php:116
+msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract."
+msgstr "Hai %d giorni per recedere da questo contratto senza dover fornire alcuna motivazione. Il periodo decorre dalla conclusione del contratto."
+
+#: templates/partials/consumer-guidance.php:60
+msgid "You have %d days to withdraw — counted from the day the contract was concluded."
+msgstr "Hai %d giorni per recedere, contati dal giorno della conclusione del contratto."

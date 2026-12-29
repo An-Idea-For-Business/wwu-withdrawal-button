@@ -1865,10 +1865,6 @@ msgstr "Enregistrements du droit de rétractation"
 msgid "I request immediate access to this digital content and I acknowledge that, once the download or streaming has begun, I lose my right of withdrawal."
 msgstr "Je demande l'accès immédiat à ce contenu numérique et je reconnais que, dès que le téléchargement ou la diffusion en continu a commencé, je perds mon droit de rétractation."
 
-#: src/Domain/ConsentText.php:63
-msgid "I request that this service begins immediately and I acknowledge that, once it has been fully performed, I lose my right of withdrawal."
-msgstr "Je demande que ce service commence immédiatement et je reconnais que, une fois qu'il a été pleinement exécuté, je perds mon droit de rétractation."
-
 #: src/Domain/ExceptionTypes.php:129
 msgid "e.g. a product you have assessed individually → tag it here and the button is hidden for it."
 msgstr "ex. un produit que vous avez évalué individuellement → balisez-le ici et le bouton est masqué pour lui."
@@ -1932,10 +1928,6 @@ msgstr "Hérité / fourre-tout. Préférez une raison spécifique ci-dessous pou
 #: src/Domain/ExceptionTypes.php:64
 msgid "Service fully performed"
 msgstr "Service entièrement exécuté"
-
-#: src/Domain/ExceptionTypes.php:64
-msgid "Only once the service is FULLY performed AND the consumer gave prior express consent and acknowledged losing the right. Partial performance → the right still applies (pro-rata payment)."
-msgstr "Uniquement lorsque le service est ENTIÈREMENT exécuté ET que le consommateur a donné son consentement exprès préalable et reconnu la perte du droit. Exécution partielle → le droit s’applique toujours (paiement au prorata)."
 
 #: src/Domain/ExceptionTypes.php:65
 msgid "Digital content with immediate access"
@@ -2677,3 +2669,39 @@ msgstr "Rétractation : marquer les services comme entièrement exécutés"
 #: src/Domain/ExceptionTypes.php
 msgid "e.g. a one-off consulting call → after the buyer's consent the button stays until you mark the order as fully performed; then it is hidden."
 msgstr "p. ex. une consultation ponctuelle → après le consentement de l'acheteur, le bouton reste tant que vous n'avez pas marqué la commande comme entièrement exécutée ; il est alors masqué."
+
+#: src/Domain/ExceptionTypes.php:64
+msgid "For services and subscriptions. Adds a required checkout checkbox: the consumer asks for the service to start during the withdrawal period and acknowledges the proportionate payment if they withdraw. The right is lost only once the service is FULLY performed: the withdrawal button stays for the whole period until you mark the order as fully performed. Not for digital content (use \"Digital content with immediate access\")."
+msgstr "Pour les services et abonnements. Ajoute une case obligatoire au paiement : le consommateur demande que le service commence pendant le délai de rétractation et reconnaît le montant proportionnel dû s'il se rétracte. Le droit n'est perdu qu'une fois le service ENTIÈREMENT exécuté : le bouton de rétractation reste affiché pendant tout le délai tant que vous n'avez pas marqué la commande comme entièrement exécutée. Pas pour le contenu numérique (utilisez « Contenu numérique à accès immédiat »)."
+
+#: src/Mail/ExemptionConfirmation.php:191
+msgid "For the following service(s) you asked for performance to start during the withdrawal period:"
+msgstr "Pour les services suivants, vous avez demandé que l'exécution commence pendant le délai de rétractation :"
+
+#: src/Domain/ConsentText.php:63
+msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will pay a proportionate amount for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
+msgstr "Je demande expressément que ce service commence pendant le délai de rétractation. Je comprends que, si je me rétracte, je paierai un montant proportionnel à ce qui a été fourni jusqu'au moment où je vous informe de ma rétractation, et que je ne perds mon droit de rétractation qu'une fois le service entièrement exécuté."
+
+#: src/Legal/PolicyBuilder.php:145
+msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. If you asked for a service to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us you were withdrawing."
+msgstr "Si vous vous rétractez, nous vous remboursons les paiements reçus sans retard excessif et au plus tard 14 jours à compter du jour où nous sommes informés de votre décision. Nous utilisons le même moyen de paiement que vous, sans frais pour vous. Si vous avez demandé qu'un service commence pendant le délai de rétractation, vous payez un montant proportionnel à ce qui a été fourni jusqu'à ce que vous nous informiez de votre rétractation."
+
+#: templates/partials/consumer-guidance.php:68
+msgid "We refund the payments you made for the order within 14 days, using the same payment method you used. For a service you asked to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us."
+msgstr "Nous vous remboursons les paiements effectués pour la commande dans un délai de 14 jours, avec le même moyen de paiement que vous avez utilisé. Pour un service dont vous avez demandé le début pendant le délai de rétractation, vous payez un montant proportionnel à ce qui a été fourni jusqu'à ce que vous nous le communiquiez."
+
+#: src/Mail/ExemptionConfirmation.php:193
+msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you pay a proportionate amount for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
+msgstr "Vous pouvez toujours vous rétracter pendant tout le délai de rétractation : utilisez le bouton de rétractation dans votre espace commandes. Si vous vous rétractez, vous payez un montant proportionnel à ce qui a été fourni jusqu'à ce que vous nous informiez de votre rétractation (art. 57, al. 3, Codice del Consumo / art. 14, par. 3, directive 2011/83/UE). Vous ne perdez le droit de rétractation pour ces services qu'une fois qu'ils ont été entièrement exécutés (art. 59, al. 1, let. a, Codice del Consumo / art. 16, point a, directive 2011/83/UE)."
+
+#: src/Legal/PolicyBuilder.php:184
+msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you pay a proportionate amount for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
+msgstr "Vous pouvez vous rétracter pendant tout le délai de rétractation, même si vous avez demandé que le service commence. Si vous vous rétractez, vous payez un montant proportionnel à ce qui a été fourni ; le droit n'est perdu qu'une fois le service entièrement exécuté, et seulement si vous avez donné votre consentement préalable exprès et votre reconnaissance lors du paiement."
+
+#: src/Legal/PolicyBuilder.php:116
+msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract."
+msgstr "Vous disposez de %d jours pour vous rétracter de ce contrat sans donner de motif. Le délai court à compter de la conclusion du contrat."
+
+#: templates/partials/consumer-guidance.php:60
+msgid "You have %d days to withdraw — counted from the day the contract was concluded."
+msgstr "Vous avez %d jours pour vous rétracter, à compter du jour de la conclusion du contrat."

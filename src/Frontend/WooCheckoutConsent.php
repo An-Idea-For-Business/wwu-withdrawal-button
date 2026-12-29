@@ -340,6 +340,10 @@ final class WooCheckoutConsent {
 		}
 
 		foreach ( WC()->cart->get_cart() as $cart_item ) {
+			// A subscription renewal in the cart is not a new contract: no request / consent.
+			if ( isset( $cart_item['subscription_renewal'] ) ) {
+				continue;
+			}
 			$product = ( isset( $cart_item['data'] ) && $cart_item['data'] instanceof \WC_Product ) ? $cart_item['data'] : null;
 			$pid     = $product ? (int) $product->get_id() : (int) ( $cart_item['product_id'] ?? 0 );
 			if ( $pid <= 0 ) {

@@ -1865,10 +1865,6 @@ msgstr "Registros del derecho de desistimiento"
 msgid "I request immediate access to this digital content and I acknowledge that, once the download or streaming has begun, I lose my right of withdrawal."
 msgstr "Solicito el acceso inmediato a este contenido digital y reconozco que, una vez iniciada la descarga o la transmisión en streaming, pierdo mi derecho de desistimiento."
 
-#: src/Domain/ConsentText.php:63
-msgid "I request that this service begins immediately and I acknowledge that, once it has been fully performed, I lose my right of withdrawal."
-msgstr "Solicito que este servicio comience de inmediato y reconozco que, una vez que haya sido completamente ejecutado, pierdo mi derecho de desistimiento."
-
 #: src/Domain/ExceptionTypes.php:129
 msgid "e.g. a product you have assessed individually → tag it here and the button is hidden for it."
 msgstr "ej. un producto que ha evaluado individualmente → etiqúetelo aquí y el botón se ocultará."
@@ -1932,10 +1928,6 @@ msgstr "Heredado / genérico. Prefiera un motivo específico a continuación par
 #: src/Domain/ExceptionTypes.php:64
 msgid "Service fully performed"
 msgstr "Servicio completamente prestado"
-
-#: src/Domain/ExceptionTypes.php:64
-msgid "Only once the service is FULLY performed AND the consumer gave prior express consent and acknowledged losing the right. Partial performance → the right still applies (pro-rata payment)."
-msgstr "Solo cuando el servicio está COMPLETAMENTE prestado Y el consumidor dio consentimiento expreso previo y reconoció la pérdida del derecho. Prestación parcial → el derecho sigue aplicándose (pago proporcional)."
 
 #: src/Domain/ExceptionTypes.php:65
 msgid "Digital content with immediate access"
@@ -2677,3 +2669,39 @@ msgstr "Desistimiento: marcar los servicios como totalmente prestados"
 #: src/Domain/ExceptionTypes.php
 msgid "e.g. a one-off consulting call → after the buyer's consent the button stays until you mark the order as fully performed; then it is hidden."
 msgstr "p. ej. una consultoría puntual → tras el consentimiento del comprador el botón permanece hasta que marques el pedido como totalmente prestado; entonces se oculta."
+
+#: src/Domain/ExceptionTypes.php:64
+msgid "For services and subscriptions. Adds a required checkout checkbox: the consumer asks for the service to start during the withdrawal period and acknowledges the proportionate payment if they withdraw. The right is lost only once the service is FULLY performed: the withdrawal button stays for the whole period until you mark the order as fully performed. Not for digital content (use \"Digital content with immediate access\")."
+msgstr "Para servicios y suscripciones. Añade una casilla obligatoria en el checkout: el consumidor pide que el servicio empiece durante el periodo de desistimiento y reconoce el importe proporcional que pagará si desiste. El derecho se pierde solo cuando el servicio se ha ejecutado POR COMPLETO: el botón de desistimiento se mantiene durante todo el periodo hasta que marques el pedido como totalmente prestado. No para contenido digital (usa «Contenido digital con acceso inmediato»)."
+
+#: src/Mail/ExemptionConfirmation.php:191
+msgid "For the following service(s) you asked for performance to start during the withdrawal period:"
+msgstr "Para los siguientes servicios pediste que la prestación comenzara durante el periodo de desistimiento:"
+
+#: src/Domain/ConsentText.php:63
+msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will pay a proportionate amount for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
+msgstr "Pido expresamente que este servicio comience durante el periodo de desistimiento. Entiendo que, si desisto, pagaré un importe proporcional a lo prestado hasta el momento en que os comunique mi desistimiento, y que solo pierdo mi derecho de desistimiento cuando el servicio se haya ejecutado por completo."
+
+#: src/Legal/PolicyBuilder.php:145
+msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. If you asked for a service to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us you were withdrawing."
+msgstr "Si desistes, te reembolsamos los pagos recibidos sin demora indebida y como máximo 14 días después del día en que se nos informe de tu decisión. Usamos el mismo medio de pago que utilizaste, sin coste para ti. Si pediste que un servicio empezara durante el periodo de desistimiento, pagas un importe proporcional a lo prestado hasta que nos comunicaste el desistimiento."
+
+#: templates/partials/consumer-guidance.php:68
+msgid "We refund the payments you made for the order within 14 days, using the same payment method you used. For a service you asked to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us."
+msgstr "Te reembolsamos los pagos realizados por el pedido en un plazo de 14 días, con el mismo método de pago que usaste. Por un servicio cuyo inicio pediste durante el periodo de desistimiento, pagas un importe proporcional a lo prestado hasta que nos lo comunicaste."
+
+#: src/Mail/ExemptionConfirmation.php:193
+msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you pay a proportionate amount for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
+msgstr "Puedes desistir durante todo el periodo de desistimiento: usa el botón de desistimiento en tu área de pedidos. Si desistes, pagas un importe proporcional a lo prestado hasta el momento en que nos informaste de tu desistimiento (art. 57.3 del Codice del Consumo / art. 14.3 de la Directiva 2011/83/UE). Solo pierdes el derecho de desistimiento de estos servicios cuando se hayan ejecutado por completo (art. 59.1.a del Codice del Consumo / art. 16.a de la Directiva 2011/83/UE)."
+
+#: src/Legal/PolicyBuilder.php:184
+msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you pay a proportionate amount for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
+msgstr "Puedes desistir durante todo el periodo de desistimiento, también si pediste que el servicio empezara. Si desistes pagas un importe proporcional a lo prestado; el derecho se pierde solo cuando el servicio se ha ejecutado por completo, y solo si diste tu consentimiento expreso previo y tu reconocimiento en el checkout."
+
+#: src/Legal/PolicyBuilder.php:116
+msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract."
+msgstr "Tienes %d días para desistir de este contrato sin necesidad de indicar el motivo. El plazo comienza a contar desde la celebración del contrato."
+
+#: templates/partials/consumer-guidance.php:60
+msgid "You have %d days to withdraw — counted from the day the contract was concluded."
+msgstr "Tienes %d días para desistir, contados desde el día de la celebración del contrato."

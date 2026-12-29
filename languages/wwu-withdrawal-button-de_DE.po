@@ -1865,10 +1865,6 @@ msgstr "Widerrufsdatensätze"
 msgid "I request immediate access to this digital content and I acknowledge that, once the download or streaming has begun, I lose my right of withdrawal."
 msgstr "Ich beantrage sofortigen Zugang zu diesem digitalen Inhalt und erkenne an, dass ich mit Beginn des Downloads oder des Streamings mein Widerrufsrecht verliere."
 
-#: src/Domain/ConsentText.php:63
-msgid "I request that this service begins immediately and I acknowledge that, once it has been fully performed, I lose my right of withdrawal."
-msgstr "Ich beantrage, dass diese Dienstleistung sofort beginnt, und erkenne an, dass ich mein Widerrufsrecht verliere, sobald sie vollständig erbracht wurde."
-
 #: src/Domain/ExceptionTypes.php:129
 msgid "e.g. a product you have assessed individually → tag it here and the button is hidden for it."
 msgstr "z.B. ein Produkt, das Sie individuell bewertet haben → markieren Sie es hier und die Schaltfläche wird dafür verborgen."
@@ -1932,10 +1928,6 @@ msgstr "Veraltet / Sammelkategorie. Bevorzugen Sie einen spezifischen Grund unte
 #: src/Domain/ExceptionTypes.php:64
 msgid "Service fully performed"
 msgstr "Vollständig erbrachte Dienstleistung"
-
-#: src/Domain/ExceptionTypes.php:64
-msgid "Only once the service is FULLY performed AND the consumer gave prior express consent and acknowledged losing the right. Partial performance → the right still applies (pro-rata payment)."
-msgstr "Erst wenn die Dienstleistung VOLLSTÄNDIG erbracht wurde UND der Verbraucher vorherige ausdrückliche Einwilligung gegeben und den Rechtsverlust anerkannt hat. Teilleistung → das Recht gilt weiterhin (anteilige Zahlung)."
 
 #: src/Domain/ExceptionTypes.php:65
 msgid "Digital content with immediate access"
@@ -2677,3 +2669,39 @@ msgstr "Widerruf: Dienstleistungen als vollständig erbracht markieren"
 #: src/Domain/ExceptionTypes.php
 msgid "e.g. a one-off consulting call → after the buyer's consent the button stays until you mark the order as fully performed; then it is hidden."
 msgstr "z. B. eine einmalige Beratung → nach der Einwilligung des Käufers bleibt die Schaltfläche bestehen, bis Sie die Bestellung als vollständig erbracht markieren; dann wird sie ausgeblendet."
+
+#: src/Domain/ExceptionTypes.php:64
+msgid "For services and subscriptions. Adds a required checkout checkbox: the consumer asks for the service to start during the withdrawal period and acknowledges the proportionate payment if they withdraw. The right is lost only once the service is FULLY performed: the withdrawal button stays for the whole period until you mark the order as fully performed. Not for digital content (use \"Digital content with immediate access\")."
+msgstr "Für Dienstleistungen und Abonnements. Fügt im Checkout ein Pflichtkästchen hinzu: Der Verbraucher verlangt den Beginn der Leistung während der Widerrufsfrist und erkennt die anteilige Zahlung im Widerrufsfall an. Das Recht erlischt erst, wenn die Dienstleistung VOLLSTÄNDIG erbracht ist: Die Widerrufsschaltfläche bleibt während der gesamten Frist sichtbar, bis Sie die Bestellung als vollständig erbracht markieren. Nicht für digitale Inhalte (dafür „Digitale Inhalte mit sofortigem Zugang“ verwenden)."
+
+#: src/Mail/ExemptionConfirmation.php:191
+msgid "For the following service(s) you asked for performance to start during the withdrawal period:"
+msgstr "Für die folgenden Dienstleistungen haben Sie verlangt, dass die Leistung während der Widerrufsfrist beginnt:"
+
+#: src/Domain/ConsentText.php:63
+msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will pay a proportionate amount for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
+msgstr "Ich verlange ausdrücklich, dass diese Dienstleistung während der Widerrufsfrist beginnt. Mir ist bewusst, dass ich im Widerrufsfall einen anteiligen Betrag für das bis zu meiner Mitteilung des Widerrufs Geleistete zahle und dass ich mein Widerrufsrecht erst verliere, wenn die Dienstleistung vollständig erbracht ist."
+
+#: src/Legal/PolicyBuilder.php:145
+msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. If you asked for a service to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us you were withdrawing."
+msgstr "Wenn Sie widerrufen, erstatten wir Ihnen die erhaltenen Zahlungen unverzüglich und spätestens 14 Tage ab dem Tag, an dem wir von Ihrem Entschluss erfahren. Wir verwenden dasselbe Zahlungsmittel wie Sie, für Sie kostenlos. Haben Sie verlangt, dass eine Dienstleistung während der Widerrufsfrist beginnt, zahlen Sie einen anteiligen Betrag für das bis zu Ihrer Widerrufsmitteilung Geleistete."
+
+#: templates/partials/consumer-guidance.php:68
+msgid "We refund the payments you made for the order within 14 days, using the same payment method you used. For a service you asked to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us."
+msgstr "Wir erstatten Ihnen die für die Bestellung geleisteten Zahlungen innerhalb von 14 Tagen über dasselbe Zahlungsmittel, das Sie verwendet haben. Für eine Dienstleistung, deren Beginn während der Widerrufsfrist Sie verlangt haben, zahlen Sie einen anteiligen Betrag für das bis zu Ihrer Mitteilung Geleistete."
+
+#: src/Mail/ExemptionConfirmation.php:193
+msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you pay a proportionate amount for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
+msgstr "Sie können während der gesamten Widerrufsfrist weiterhin widerrufen: Nutzen Sie die Widerrufsschaltfläche in Ihrem Bestellbereich. Wenn Sie widerrufen, zahlen Sie einen anteiligen Betrag für das bis zu Ihrer Widerrufsmitteilung Geleistete (Art. 57 Abs. 3 Codice del Consumo / Art. 14 Abs. 3 Richtlinie 2011/83/EU). Das Widerrufsrecht für diese Dienstleistungen erlischt erst, wenn sie vollständig erbracht sind (Art. 59 Abs. 1 Buchst. a Codice del Consumo / Art. 16 Buchst. a Richtlinie 2011/83/EU)."
+
+#: src/Legal/PolicyBuilder.php:184
+msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you pay a proportionate amount for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
+msgstr "Sie können während der gesamten Widerrufsfrist widerrufen, auch wenn Sie den Beginn der Dienstleistung verlangt haben. Wenn Sie widerrufen, zahlen Sie einen anteiligen Betrag für das Geleistete; das Recht erlischt erst, wenn die Dienstleistung vollständig erbracht ist, und nur, wenn Sie im Checkout Ihre ausdrückliche vorherige Zustimmung und Kenntnisnahme erklärt haben."
+
+#: src/Legal/PolicyBuilder.php:116
+msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract."
+msgstr "Sie haben %d Tage Zeit, ohne Angabe von Gründen von diesem Vertrag zurückzutreten. Die Frist beginnt mit dem Vertragsabschluss."
+
+#: templates/partials/consumer-guidance.php:60
+msgid "You have %d days to withdraw — counted from the day the contract was concluded."
+msgstr "Sie haben %d Tage Zeit zum Widerruf, gerechnet ab dem Tag des Vertragsabschlusses."

@@ -581,6 +581,27 @@ The action `webwakeupwdb_service_performed_marked( string $platform, string $ord
 
 ---
 
+### `webwakeupwdb_store_sells_goods`
+
+| | |
+|---|---|
+| **Type** | `filter` |
+| **Fire site** | `src/Domain/StoreProfile.php` |
+
+**Signature**
+
+```php
+apply_filters( 'webwakeupwdb_store_sells_goods', bool $goods )
+```
+
+**Purpose.** Whether the store sells shippable goods. When false the public notice and the "how it works" box drop the goods-only wording (send the goods back, the period runs from receiving the goods, delivery costs). Detected from the active platform (WooCommerce: any published product that is neither virtual nor downloadable; EDD alone: false; FluentCart: true) and cached for six hours.
+
+```php
+add_filter( 'webwakeupwdb_store_sells_goods', '__return_false' ); // services only
+```
+
+---
+
 ### `webwakeupwdb_excluded_product_ids`
 
 | | |
@@ -1324,6 +1345,7 @@ add_action(
 | `webwakeupwdb_rate_limit_window_seconds` | filter | Change the guest rate-limit sliding window duration. |
 | `webwakeupwdb_template_path` | filter | Override a frontend template file path. |
 | `webwakeupwdb_service_performed` | filter | Say whether a consented "service fully performed" (Art. 59(1)(a)) line has been performed in full. |
+| `webwakeupwdb_store_sells_goods` | filter | Say whether the store sells shippable goods (drops goods-only wording when false). |
 | `webwakeupwdb_timestamp_provider` | filter | Swap in a custom timestamping provider implementation. |
 | `webwakeupwdb_webhook_payload` | filter | Filter the outbound automations webhook payload before signing/sending. |
 | `webwakeupwdb_withdrawal_window_days` | filter | Change the statutory withdrawal period (default: 14 days). |

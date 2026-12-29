@@ -56,6 +56,7 @@ final class SmokeTests {
 		'complianz_docs'      => 'suite_complianz_docs',
 		'exemption_variations' => 'suite_exemption_variations',
 		'service_performed'   => 'suite_service_performed',
+		'service_checkout'    => 'suite_service_checkout',
 	);
 
 	/**
@@ -584,6 +585,147 @@ final class SmokeTests {
 				update_option( 'webwakeupwdb_exclusions', $saved );
 			}
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+		}
+
+		return $tests;
+	}
+
+	/**
+	 * Suite: the services / subscriptions checkout request (59_a) and goods-only wording.
+	 *
+	 * @return array
+	 */
+	private function suite_service_checkout(): array {
+		$tests = array();
+
+		// Wording: the request + proportionate payment + right lost only when fully performed.
+		$text = \WebWakeUpWdb\WithdrawalButton\Domain\ConsentText::for_reason( '59_a' );
+		$tests[] = $this->assert( 'service_checkout.text_proportionate', false !== stripos( $text, 'proportionate amount' ), 'The service checkbox text mentions the proportionate payment.' );
+		$tests[] = $this->assert( 'service_checkout.text_fully_performed', false !== stripos( $text, 'fully performed' ) && false === stripos( $text, 'immediate' ), 'It says the right is lost only once fully performed and does not claim loss on immediate access.' );
+		$mail = \WebWakeUpWdb\WithdrawalButton\Mail\ExemptionConfirmation::preview_html( '59_a' );
+		$tests[] = $this->assert( 'service_checkout.mail_service', false !== strpos( $mail, 'whole withdrawal period' ) && false === strpos( $mail, 'once performance has begun' ), 'The durable-medium confirmation for a service keeps the right during the period (not "once performance has begun").' );
+		$mail_o = \WebWakeUpWdb\WithdrawalButton\Mail\ExemptionConfirmation::preview_html( '59_o' );
+		$tests[] = $this->assert( 'service_checkout.mail_digital_unchanged', false !== strpos( $mail_o, 'once performance has begun' ), 'The digital-content confirmation keeps its wording.' );
+
+		if ( ! class_exists( '\WC_Product_Variable' ) || ! function_exists( 'wc_load_cart' ) ) {
+			$tests[] = array( 'name' => 'service_checkout.woocommerce', 'status' => 'skip', 'output' => 'WooCommerce not active - cart checks skipped.' );
+			return $tests;
+		}
+
+		$cleanup = array();
+		$saved   = get_option( 'webwakeupwdb_exclusions' );
+		try {
+			wc_load_cart();
+			WC()->cart->empty_cart();
+
+			$term = wp_insert_term( 'WWU smoke svc ' . wp_generate_password( 6, false ), 'product_cat' );
+			$cat  = (int) $term['term_id'];
+
+			$attribute = new \WC_Product_Attribute();
+			$attribute->set_name( 'Plan' );
+			$attribute->set_options( array( 'Monthly' ) );
+			$attribute->set_visible( true );
+			$attribute->set_variation( true );
+			$parent = new \WC_Product_Variable();
+			$parent->set_name( 'WWU smoke subscription' );
+			$parent->set_virtual( true );
+			$parent->set_attributes( array( $attribute ) );
+			$parent->set_category_ids( array( $cat ) );
+			$parent_id = $parent->save();
+			$cleanup[] = $parent;
+			$variation = new \WC_Product_Variation();
+			$variation->set_parent_id( $parent_id );
+			$variation->set_attributes( array( 'plan' => 'Monthly' ) );
+			$variation->set_virtual( true );
+			$variation->set_regular_price( '19' );
+			$variation_id = $variation->save();
+			\WC_Product_Variable::sync( $parent_id );
+
+			$coupon = new \WC_Coupon();
+			$coupon->set_code( 'wwusmoke100' );
+			$coupon->set_discount_type( 'percent' );
+			$coupon->set_amount( 100 );
+			$coupon->save();
+			$cleanup[] = $coupon;
+
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_a' => array( 'products' => array(), 'categories' => array( $cat ) ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+
+			$classic = new \WebWakeUpWdb\WithdrawalButton\Frontend\WooCheckoutConsent();
+			$render  = static function () use ( $classic ) {
+				ob_start();
+				$classic->render_fields();
+				return (string) ob_get_clean();
+			};
+
+			WC()->cart->add_to_cart( $parent_id, 1, $variation_id, array( 'attribute_plan' => 'Monthly' ) );
+			$html = $render();
+			$tests[] = $this->assert( 'service_checkout.classic_field_variation_by_category', false !== strpos( $html, 'webwakeupwdb_consent[59_a]' ), 'Classic checkout shows the required checkbox for a variable product tagged by category.' );
+
+			WC()->cart->apply_coupon( 'wwusmoke100' );
+			WC()->cart->calculate_totals();
+			$html = $render();
+			$tests[] = $this->assert( 'service_checkout.classic_field_total_zero', 0.0 === (float) WC()->cart->get_total( 'edit' ) && false !== strpos( $html, 'webwakeupwdb_consent[59_a]' ), 'The checkbox is still shown when a coupon brings the order total to 0 (free first period).' );
+
+			$before = wc_notice_count( 'error' );
+			$classic->validate_fields();
+			$tests[] = $this->assert( 'service_checkout.classic_required', wc_notice_count( 'error' ) > $before, 'Checkout is refused while the checkbox is not ticked.' );
+			wc_clear_notices();
+
+			WC()->cart->empty_cart();
+			WC()->cart->add_to_cart( $parent_id, 1, $variation_id, array( 'attribute_plan' => 'Monthly' ), array( 'subscription_renewal' => array( 'renewal_order_id' => 1 ) ) );
+			$tests[] = $this->assert( 'service_checkout.renewal_no_field', '' === trim( $render() ), 'A renewal in the cart does not ask for the request.' );
+			WC()->cart->empty_cart();
+
+			// Renewal order: no button (existing gate) and no consent needed.
+			$resolver = new \WebWakeUpWdb\WithdrawalButton\Domain\ApplicabilityResolver();
+			$renewal  = $this->fake_order( 'IT', 'completed', false, array( array( 'product_id' => $variation_id, 'parent_id' => $parent_id, 'name' => 'R', 'qty' => 1, 'virtual' => true, 'downloadable' => false, 'type' => 'variation', 'category_ids' => array( $cat ) ) ), null, true, 'sub-1' );
+			$tests[] = $this->assert( 'service_checkout.renewal_no_button', ! $resolver->decide( $renewal )->show, 'A renewal order does not offer the withdrawal button.' );
+
+			// Goods-only wording follows what the store sells.
+			\WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::flush();
+			$existing = wc_get_products( array( 'limit' => -1, 'return' => 'ids', 'status' => 'publish', 'virtual' => false, 'downloadable' => false ) );
+			$tests[]  = $this->assert( 'service_checkout.store_services_only', empty( $existing ) ? ! \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods() : true, 'A store whose products are all virtual is detected as selling no goods.' );
+			if ( empty( $existing ) ) {
+				$refund = '';
+				foreach ( \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::build( 'en' )->sections() as $section ) {
+					if ( 'refund' === $section['id'] ) {
+						$refund = $section['body_html'];
+					}
+				}
+				$tests[] = $this->assert( 'service_checkout.policy_no_goods_wording', false === stripos( $refund, 'goods' ) && false !== stripos( $refund, 'proportionate' ), 'The refund section of a services-only store does not talk about returning goods.' );
+				$guidance = \WebWakeUpWdb\WithdrawalButton\Frontend\Template::render( 'partials/consumer-guidance.php' );
+				$tests[]  = $this->assert( 'service_checkout.guidance_no_goods_wording', false === stripos( $guidance, 'send them back' ) && false === stripos( $guidance, 'received the goods' ), 'The "how it works" box of a services-only store has no goods wording.' );
+			}
+			$phys = new \WC_Product_Simple();
+			$phys->set_name( 'WWU smoke physical' );
+			$phys->set_regular_price( '5' );
+			$phys->save();
+			$cleanup[] = $phys;
+			\WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::flush();
+			$tests[] = $this->assert( 'service_checkout.store_with_goods', \WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::sells_goods(), 'Adding a shippable product switches the goods wording back on.' );
+			$guidance = \WebWakeUpWdb\WithdrawalButton\Frontend\Template::render( 'partials/consumer-guidance.php' );
+			$tests[]  = $this->assert( 'service_checkout.guidance_goods_wording', false !== stripos( $guidance, 'send them back' ), 'A store with goods keeps the return wording.' );
+		} catch ( \Throwable $e ) {
+			$tests[] = $this->assert( 'service_checkout.exception', false, get_class( $e ) . ': ' . $e->getMessage() );
+		} finally {
+			if ( function_exists( 'WC' ) && WC()->cart ) {
+				WC()->cart->empty_cart();
+				WC()->cart->remove_coupons();
+			}
+			foreach ( array_reverse( $cleanup ) as $obj ) {
+				$obj->delete( true );
+			}
+			if ( isset( $cat ) ) {
+				wp_delete_term( $cat, 'product_cat' );
+			}
+			if ( false === $saved ) {
+				delete_option( 'webwakeupwdb_exclusions' );
+			} else {
+				update_option( 'webwakeupwdb_exclusions', $saved );
+			}
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			\WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::flush();
 		}
 
 		return $tests;
