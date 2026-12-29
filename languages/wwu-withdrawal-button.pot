@@ -2648,3 +2648,11 @@ msgstr ""
 #: wwu-withdrawal-button.php:172
 msgid "WWU Withdrawal Button requires PHP %1$s or higher. You are running PHP %2$s."
 msgstr ""
+
+#: src/Legal/PolicyBuilder.php:162
+msgid "Other products excluded by the seller"
+msgstr ""
+
+#: src/Admin/SettingsPage.php:189
+msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
+msgstr ""
