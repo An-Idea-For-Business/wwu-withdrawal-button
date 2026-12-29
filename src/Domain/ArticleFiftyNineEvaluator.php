@@ -15,6 +15,7 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Domain;
 
+use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Platform\NormalizedOrder;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -82,24 +83,54 @@ final class ArticleFiftyNineEvaluator {
 					if ( ExceptionTypes::CONSENT_SERVICE_PERFORMED === ( $def['consent_kind'] ?? '' ) ) {
 						return ! ServicePerformance::is_performed( $order, $item );
 					}
+					// Digital content (Art. 16(m)): the exemption needs the durable-medium
+					// confirmation too. A recorded failure ('0') keeps the button; orders
+					// without the meta (older ones, other flows) behave as before.
+					if ( ExceptionTypes::CONSENT_DIGITAL_IMMEDIATE === ( $def['consent_kind'] ?? '' ) ) {
+						return ! $this->digital_conditions_met( $order, $item );
+					}
 					return false;
 				}
 				return false;
 			}
 		}
 
-		// Legacy crude auto-detect (default OFF since alpha.24): delivered virtual/
-		// downloadable content on a completed order. Kept for back-compat; the proper
-		// path is tagging '59_o' and capturing consent.
-		$settings = (array) \WebWakeUpWdb\WithdrawalButton\Core\Settings::get( 'webwakeupwdb_exclusions' );
-		if ( ! empty( $settings['auto_detect_virtual'] ) ) {
-			$is_digital = ! empty( $item['virtual'] ) || ! empty( $item['downloadable'] );
-			if ( $is_digital && 'completed' === $order->status ) {
-				return false;
-			}
-		}
+		// The legacy `auto_detect_virtual` heuristic (a completed virtual/downloadable order is
+		// exempt) no longer removes the right: a completed order is no proof of consent or of
+		// performance (Art. 16(a)/(m)). The stored option is ignored; the settings page says so.
 
 		return true;
+	}
+
+	/**
+	 * Whether the extra conditions of a digital-content exemption (Art. 16(m)) hold.
+	 *
+	 * 1. The durable-medium confirmation was not recorded as failed
+	 *    (`consent_confirmation_sent` = '0'); no meta at all means "unknown", kept as before.
+	 * 2. The filter `webwakeupwdb_digital_performance_begun` (default true) lets an
+	 *    integration that knows whether the download or stream really began say no.
+	 *
+	 * @param NormalizedOrder     $order Order.
+	 * @param array<string,mixed> $item  Line item.
+	 * @return bool True when the exemption applies.
+	 */
+	private function digital_conditions_met( NormalizedOrder $order, array $item ): bool {
+		$adapter = Services::instance()->platforms->get( $order->platform );
+		if ( null !== $adapter && '0' === (string) $adapter->get_meta( $order->order_ref, 'consent_confirmation_sent' ) ) {
+			return false;
+		}
+
+		/**
+		 * Whether performance of a digital-content line has begun (Art. 16(m)).
+		 *
+		 * The plugin does not track downloads or streaming; an integration that does can
+		 * return false to keep the withdrawal function until access really started.
+		 *
+		 * @param bool            $begun Default true (the consented line is treated as begun).
+		 * @param NormalizedOrder $order Order.
+		 * @param array           $item  Normalized line item.
+		 */
+		return (bool) apply_filters( 'webwakeupwdb_digital_performance_begun', true, $order, $item );
 	}
 
 	/**

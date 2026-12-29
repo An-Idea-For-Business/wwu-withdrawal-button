@@ -616,6 +616,47 @@ final class SmokeTests {
 			$resolver = new \WebWakeUpWdb\WithdrawalButton\Domain\ApplicabilityResolver();
 			$tests[]  = $this->assert( 'service_performed.wc_applicability_shows', $resolver->decide( $state() )->show, 'ApplicabilityResolver shows the function for the consented-but-not-performed order.' );
 
+			// Digital content (59_o): a recorded confirmation failure keeps the button; legacy auto-detect ON hides nothing.
+			$digital_product = new \WC_Product_Simple();
+			$digital_product->set_name( 'WWU smoke ebook' );
+			$digital_product->set_virtual( true );
+			$digital_product->set_downloadable( true );
+			$digital_product->set_regular_price( '9' );
+			$did       = $digital_product->save();
+			$cleanup[] = $digital_product;
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_o' => array( 'products' => array( $did ), 'categories' => array() ) ), 'auto_detect_virtual' => true ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			$dig = wc_create_order();
+			$dig->add_product( wc_get_product( $did ), 1 );
+			$dig->set_billing_email( 'buyer@example.com' );
+			$dig->set_billing_country( 'IT' );
+			$dig->set_status( 'completed' );
+			$dig->update_meta_data( WEBWAKEUPWDB_META_PREFIX . 'consent', array( array( 'product_id' => $did, 'reason_id' => '59_o', 'consent_kind' => 'digital_immediate' ) ) );
+			$dig->save();
+			$cleanup[] = $dig;
+			$dref   = (string) $dig->get_id();
+			$dstate = static function () use ( $adapter, $dref ) {
+				return $adapter->get_order( $dref );
+			};
+			$tests[] = $this->assert( 'digital.consent_without_confirmation_meta_exempts', ! $ev->has_withdrawable_item( $dstate() ), 'Consent and no confirmation meta (older order): exempt as before.' );
+			$adapter->set_meta( $dref, 'consent_confirmation_sent', gmdate( 'c' ) );
+			$tests[] = $this->assert( 'digital.consent_and_confirmation_exempts', ! $ev->has_withdrawable_item( $dstate() ), 'Consent and a sent confirmation: exempt.' );
+			$adapter->set_meta( $dref, 'consent_confirmation_sent', '0' );
+			$tests[] = $this->assert( 'digital.failed_confirmation_keeps_button', $ev->has_withdrawable_item( $dstate() ), 'A recorded confirmation failure keeps the button (Art. 16(m) needs the durable-medium confirmation).' );
+			$adapter->set_meta( $dref, 'consent_confirmation_sent', gmdate( 'c' ) );
+			$not_begun = static function () {
+				return false;
+			};
+			add_filter( 'webwakeupwdb_digital_performance_begun', $not_begun );
+			$tests[] = $this->assert( 'digital.performance_filter_keeps_button', $ev->has_withdrawable_item( $dstate() ), 'The documented filter can say performance has not begun: the button stays.' );
+			remove_filter( 'webwakeupwdb_digital_performance_begun', $not_begun );
+			// Legacy auto-detect ON with an UNTAGGED completed virtual order: still withdrawable.
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array(), 'auto_detect_virtual' => true ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			$tests[] = $this->assert( 'digital.legacy_auto_detect_ignored', $ev->has_withdrawable_item( $dstate() ), 'With the legacy auto-detect option ON, a completed untagged digital order keeps the right.' );
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_a' => array( 'products' => array( $pid ), 'categories' => array() ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+
 			// Plain (non-JSON) date written by hand or an integration: whole order.
 			$adapter->set_meta( $ref, 'service_performed', '2026-01-01T00:00:00+00:00' );
 			$tests[] = $this->assert( 'service_performed.legacy_plain_date_is_whole_order', ! $ev->has_withdrawable_item( $state() ), 'A plain ISO date in the meta is read as "whole order".' );
@@ -1085,12 +1126,11 @@ final class SmokeTests {
 		$tests[] = $this->assert( 'applicability.ch_not_mandatory', ! $d_ch->mandatory, 'CH consumer: not mandatory (reason: ' . $d_ch->reason . ').' );
 		$tests[] = $this->assert( 'applicability.b2b_excluded', ! $d_b2b->show, 'B2B (VAT) excluded (reason: ' . $d_b2b->reason . ').' );
 
-		// Digital auto-exclusion now defaults OFF (the right is the default; the
-		// digital exemption needs captured consent). A completed digital order is
-		// shown UNLESS the merchant has opted in. Invariant: shown iff auto-detect off.
+		// The legacy auto-detect option is ignored since 1.5.0 (a completed order is no
+		// proof of consent or performance): a completed digital order is always shown.
 		$exclusions = (array) \WebWakeUpWdb\WithdrawalButton\Core\Settings::get( 'webwakeupwdb_exclusions' );
 		$auto_on    = ! empty( $exclusions['auto_detect_virtual'] );
-		$tests[]    = $this->assert( 'applicability.digital_matches_auto_detect', $d_dig->show === ! $auto_on, 'Completed digital order shown iff auto-detect off (auto_detect=' . ( $auto_on ? 'on' : 'off' ) . ', show=' . ( $d_dig->show ? 'yes' : 'no' ) . ').' );
+		$tests[]    = $this->assert( 'applicability.digital_not_hidden_by_legacy_auto_detect', $d_dig->show, 'A completed digital order without a tagged reason is shown whatever the legacy auto-detect option says (auto_detect=' . ( $auto_on ? 'on' : 'off' ) . ').' );
 
 		// Deterministic exclusion via the webwakeupwdb_excluded_product_ids filter.
 		$excl_filter = static function ( $ids ) {

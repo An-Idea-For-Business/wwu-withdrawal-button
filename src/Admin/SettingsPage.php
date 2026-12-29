@@ -1158,7 +1158,11 @@ final class SettingsPage {
 		echo '<summary class="wwu-ui-accordion-header"><span>' . esc_html__( 'Advanced (legacy auto-detect + privacy)', 'wwu-withdrawal-button' ) . '</span></summary>';
 		echo '<div class="wwu-ui-accordion-body">';
 
-		echo '<p style="margin:0 0 10px;"><label><input type="checkbox" name="exempt_auto_detect" value="1" ' . checked( $auto, true, false ) . '> <strong>' . esc_html__( 'Auto-exclude delivered digital (legacy)', 'wwu-withdrawal-button' ) . '</strong></label><br><span class="description">' . esc_html__( 'Treat virtual/downloadable items on completed orders as exempt. OFF by default — the proper path is the "Digital content with immediate access" reason with consent capture.', 'wwu-withdrawal-button' ) . '</span></p>';
+		echo '<p style="margin:0 0 10px;"><label><input type="checkbox" name="exempt_auto_detect" value="1" ' . checked( $auto, true, false ) . '> <strong>' . esc_html__( 'Auto-exclude delivered digital (legacy, no longer applied)', 'wwu-withdrawal-button' ) . '</strong></label><br><span class="description">' . esc_html__( 'This option no longer removes the right of withdrawal: a completed order is no proof of the customer\'s consent or of performance. Use the "Digital content with immediate access" or "Service fully performed" reasons, which capture the consent.', 'wwu-withdrawal-button' ) . '</span>';
+		if ( $auto ) {
+			echo '<br><strong style="color:#b32d2e;">' . esc_html__( 'This option is still switched on in your settings but is ignored. Orders it used to hide now show the withdrawal function; tag your digital products and services instead.', 'wwu-withdrawal-button' ) . '</strong>';
+		}
+		echo '</p>';
 
 		echo '<p style="margin:0;"><label><input type="checkbox" name="consent_capture_ip" value="1" ' . checked( $capture_ip, true, false ) . '> <strong>' . esc_html__( 'Store consumer IP with the consent', 'wwu-withdrawal-button' ) . '</strong></label><br><span class="description">' . esc_html__( 'Record the IP address alongside each captured consent as corroborating evidence. Stored only on the order (anonymised automatically after the retention period), never in the immutable log. Turn off to minimise personal data — the agreed wording, its hash and the timestamp remain.', 'wwu-withdrawal-button' ) . '</span></p>';
 
