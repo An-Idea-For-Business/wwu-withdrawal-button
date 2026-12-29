@@ -103,7 +103,7 @@ final class WithdrawalService {
 			array(
 				'request_uid' => $request_uid,
 				'statement'   => $req->to_array(),
-				'lines'       => $scope->fingerprint(),
+				'lines'       => $scope->fingerprint( $req ),
 				'token_hash'  => wp_hash( $token ),
 				'expires'     => time() + ( 48 * HOUR_IN_SECONDS ),
 			)
@@ -151,8 +151,10 @@ final class WithdrawalService {
 			return new \WP_Error( 'webwakeupwdb_busy', __( 'Your withdrawal is already being registered. Please wait a few seconds and try again.', 'wwu-withdrawal-button' ), array( 'status' => 409 ) );
 		}
 		try {
+			// The order may have changed while waiting: judge it as it is now.
 			if ( method_exists( $adapter, 'refresh' ) ) {
 				$adapter->refresh( $order->order_ref );
+				$order = $adapter->get_order( $order->order_ref ) ?? $order;
 			}
 			$recorded = $this->record_confirmation( $adapter, $order, $req, $request_uid, $token );
 		} finally {
@@ -260,8 +262,10 @@ final class WithdrawalService {
 		$scope = new WithdrawalScope( $adapter, $order );
 		if ( $adapter->is_refunded( $order->order_ref ) || $req->order_ref !== $order->order_ref || ! $scope->normalize( $req )
 			|| ( isset( $pending['statement'] ) && $pending['statement'] !== $req->to_array() )
-			// "The whole order" is the order the consumer saw: a line added since then needs a new statement.
-			|| ( ! $req->products && isset( $pending['lines'] ) && $pending['lines'] !== $scope->fingerprint() ) ) {
+			// The statement is about the lines the consumer saw: one added or replaced since then needs a new statement.
+			|| ( isset( $pending['lines'] ) && $pending['lines'] !== $scope->fingerprint( $req ) )
+			// Nothing left is covered any more, e.g. the merchant excluded it in the meantime.
+			|| ( $scope->all_exempt && ! \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->applicability->decide( $order )->show ) ) {
 			return $this->invalid_selection();
 		}
 
@@ -297,6 +301,12 @@ final class WithdrawalService {
 				'ip_address'     => ClientInfo::ip(),
 			)
 		);
+
+		if ( $log_id < 0 ) {
+			// Another call confirmed this request first and is storing its state right now.
+			$first = (array) json_decode( (string) ( $this->log->find( $request_uid, 'confirmed' )['payload_json'] ?? '' ), true );
+			return $this->result( $adapter, $order, $request_uid, -$log_id, true, (string) ( $first['submitted_at'] ?? $submitted_at ), ! empty( $first['within_window'] ) );
+		}
 
 		// Persist the fallback and running totals together with the operational state.
 		$meta = array(

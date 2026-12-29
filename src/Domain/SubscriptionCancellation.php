@@ -38,8 +38,13 @@ final class SubscriptionCancellation {
 		}
 		$results = array();
 		foreach ( $targets as $id ) {
+			$in_time = self::within_period( $order, $contracts[ $id ] );
+			if ( null === $in_time ) {
+				$results[ $id ] = 'manual';
+				continue;
+			}
 			try {
-				$results[ $id ] = $cancel( $id, $within && self::within_period( $order, $contracts[ $id ] ) );
+				$results[ $id ] = $cancel( $id, $within && $in_time );
 			} catch ( \Throwable $error ) {
 				$results[ $id ] = 'failed';
 			}
@@ -54,20 +59,21 @@ final class SubscriptionCancellation {
 	 *
 	 * @param NormalizedOrder $order Original order.
 	 * @param array           $items Product ID/quantity pairs of the contract.
-	 * @return bool
+	 * @return bool|null Null when the contract holds a product this order did not sell, e.g. after a switch.
 	 */
-	private static function within_period( NormalizedOrder $order, array $items ): bool {
-		$ids   = array_column( $items, 0 );
+	private static function within_period( NormalizedOrder $order, array $items ): ?bool {
+		$ids = array_column( $items, 0 );
+		if ( ! $ids || array_diff( $ids, array_map( 'intval', array_column( $order->items, 'product_id' ) ) ) ) {
+			return null;
+		}
 		$lines = array();
 		foreach ( $order->items as $item ) {
 			if ( in_array( (int) $item['product_id'], $ids, true ) ) {
 				$lines[] = $item;
 			}
 		}
-		$own = clone $order;
-		if ( $lines ) {
-			$own->items = $lines;
-		}
+		$own        = clone $order;
+		$own->items = $lines;
 		$window = new WindowCalculator();
 		if ( ! $window->is_within_window( $own ) ) {
 			return false;

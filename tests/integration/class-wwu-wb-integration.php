@@ -2110,6 +2110,10 @@ final class WWU_WB_Integration {
 			$row = new \FluentCart\App\Models\Subscription();
 			$row->forceFill( array_merge( array( 'uuid' => wp_generate_uuid4(), 'customer_id' => $cust->id, 'parent_order_id' => $order->id, 'product_id' => 1, 'variation_id' => 1, 'item_name' => 'Plan', 'currency' => 'EUR', 'quantity' => 1, 'billing_interval' => 'month', 'recurring_amount' => 1000, 'recurring_total' => 1000, 'status' => 'active', 'collection_method' => 'manual', 'created_at' => current_time( 'mysql', true ), 'updated_at' => current_time( 'mysql', true ) ), $sub ) );
 			$row->save();
+			// The contract is for the product the order sold: without that line its period cannot be judged.
+			$item = new \FluentCart\App\Models\OrderItem();
+			$item->forceFill( array( 'order_id' => $order->id, 'post_id' => 1, 'object_id' => 1, 'title' => 'Plan', 'post_title' => 'Plan', 'quantity' => 1, 'unit_price' => 1000, 'subtotal' => 1000, 'line_total' => 1000, 'payment_type' => 'subscription', 'fulfillment_type' => 'digital' ) );
+			$item->save();
 			$ids[] = array( $order->id, $row->id );
 			return array( (string) $order->id, (int) $row->id );
 		};
@@ -2143,6 +2147,7 @@ final class WWU_WB_Integration {
 			$tests[] = $this->assert( 'fc_cancel.unknown_order', false === $adapter->cancel_subscription( '99999999' ), 'An order with no subscription returns false.' );
 		} finally {
 			foreach ( $ids as $pair ) {
+				\FluentCart\App\Models\OrderItem::query()->where( 'order_id', $pair[0] )->delete();
 				\FluentCart\App\Models\Subscription::query()->where( 'id', $pair[1] )->delete();
 				\FluentCart\App\Models\Order::query()->where( 'id', $pair[0] )->delete();
 			}

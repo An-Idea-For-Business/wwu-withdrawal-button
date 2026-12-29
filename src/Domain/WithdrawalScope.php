@@ -42,6 +42,13 @@ final class WithdrawalScope {
 	public $exempt = array();
 
 	/**
+	 * The remaining products are listed only to explain why none of them can be withdrawn.
+	 *
+	 * @var bool
+	 */
+	public $all_exempt = false;
+
+	/**
 	 * An explicit whole-order request also closes orders with unknown lines.
 	 *
 	 * @var bool
@@ -102,8 +109,9 @@ final class WithdrawalScope {
 			$this->exempt = array_values( array_unique( array_map( array( WithdrawalRequest::class, 'product_name' ), array_column( $exempt, 'name' ) ) ) );
 		}
 		// With nothing covered left the applicability decision hides the function and explains why.
-		$this->items     = $covered ? $covered : $exempt;
-		$this->exhausted = ! empty( $this->used ) && empty( $this->items );
+		$this->items      = $covered ? $covered : $exempt;
+		$this->all_exempt = ! $covered && $exempt;
+		$this->exhausted  = ! empty( $this->used ) && empty( $this->items );
 	}
 
 	/**
@@ -129,14 +137,24 @@ final class WithdrawalScope {
 	}
 
 	/**
-	 * Identify the lines on offer, to notice an order edited between the statement and its confirmation.
+	 * Identify the lines of a statement, to notice an order edited before its confirmation.
 	 *
+	 * "The whole order" is every line with its units; a selection is the lines it names, whose
+	 * units the statement carries itself.
+	 *
+	 * @param WithdrawalRequest $request Normalized statement.
 	 * @return string
 	 */
-	public function fingerprint(): string {
+	public function fingerprint( WithdrawalRequest $request ): string {
 		$lines = array();
 		foreach ( $this->items as $item ) {
-			$lines[] = array( (int) ( $item['line_id'] ?? 0 ), (int) ( $item['product_id'] ?? 0 ), (string) $item['name'], (int) $item['qty'] );
+			$line = array( (int) ( $item['line_id'] ?? 0 ), (int) ( $item['product_id'] ?? 0 ), (string) $item['name'] );
+			if ( ! $request->products ) {
+				$line[] = (int) $item['qty'];
+			} elseif ( ! in_array( WithdrawalRequest::product_name( (string) $item['name'] ), $request->products, true ) ) {
+				continue;
+			}
+			$lines[] = $line;
 		}
 		return md5( (string) wp_json_encode( $lines ) );
 	}

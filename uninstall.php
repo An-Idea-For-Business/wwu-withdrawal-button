@@ -76,11 +76,17 @@ function webwakeupwdb_uninstall_cleanup_site(): void {
 
 		// FluentCart per-order records (options).
 		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_fc\\_%' OR option_name LIKE 'webwakeupwdb\\_evidence\\_%'" );
-		// WooCommerce (posts storage and HPOS) and Easy Digital Downloads order meta.
-		$wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE '\\_webwakeupwdb\\_%'" );
-		foreach ( array( $wpdb->prefix . 'wc_orders_meta' => 'meta_key', $wpdb->prefix . 'edd_ordermeta' => 'meta_key' ) as $meta_table => $column ) {
+		// Order meta: WooCommerce (posts storage and HPOS, with the block checkout's own fields) and
+		// Easy Digital Downloads. Only keys that start with the plugin's prefix on that platform.
+		$woo_keys = "meta_key LIKE '\\_webwakeupwdb\\_%' OR meta_key LIKE '\\_wc\\_other/webwakeupwdb/%'";
+		$stores   = array(
+			$wpdb->postmeta                  => $woo_keys,
+			$wpdb->prefix . 'wc_orders_meta' => $woo_keys,
+			$wpdb->prefix . 'edd_ordermeta'  => "meta_key LIKE 'webwakeupwdb\\_%'",
+		);
+		foreach ( $stores as $meta_table => $keys ) {
 			if ( $meta_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $meta_table ) ) ) ) {
-				$wpdb->query( "DELETE FROM {$meta_table} WHERE {$column} LIKE '%webwakeupwdb\\_%'" );
+				$wpdb->query( "DELETE FROM {$meta_table} WHERE {$keys}" );
 			}
 		}
 		// phpcs:enable

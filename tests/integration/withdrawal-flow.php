@@ -295,6 +295,67 @@ final class WebWakeUpWdb_Test_Subscription {
 		$done = $flow->confirm( $adapter, $adapter->get_order( $edited ), $whole, $token['request_uid'], $token['confirm_token'] );
 		$check( ! is_wp_error( $done ) && ! $done['already'], 'The confirmation goes through once the order is free' );
 
+		// A selected line replaced by another product with the same name is not what the consumer chose.
+		$swap   = $create();
+		$pick   = $request( $swap, array( 'Plan A' ) );
+		$stale  = $adapter->get_order( $swap );
+		$token  = $flow->submit_statement( $adapter, $stale, $pick );
+		$native = wc_get_order( $swap );
+		foreach ( $native->get_items() as $id => $line ) {
+			if ( 'Plan A' === $line->get_name() ) {
+				$native->remove_item( $id );
+			}
+		}
+		$twin = new WC_Product_Simple();
+		$twin->set_name( 'Plan A' );
+		$twin->set_regular_price( '90' );
+		$twin->save();
+		$native->add_product( $twin, 1 );
+		$native->save();
+		// The caller read the order before the edit, as a request waiting for the lock does.
+		$check( is_wp_error( $flow->confirm( $adapter, $stale, $pick, $token['request_uid'], $token['confirm_token'] ) ) && ! $log->find( $token['request_uid'], 'confirmed' ), 'A replaced line needs a new statement, even for a caller holding the old order' );
+
+		// The merchant excludes everything between the two steps: the products listed to explain it cannot be confirmed.
+		$shut  = $create();
+		$pick  = $request( $shut, array( 'Plan A' ) );
+		$token = $flow->submit_statement( $adapter, $adapter->get_order( $shut ), $pick );
+		$rules = static fn() => array( 'by_reason' => array( '59_c' => array( 'products' => array_map( static fn( $product ) => $product->get_id(), $products ) ) ) );
+		add_filter( 'pre_option_webwakeupwdb_exclusions', $rules );
+		Settings::flush();
+		$closed = $flow->confirm( $adapter, $adapter->get_order( $shut ), $pick, $token['request_uid'], $token['confirm_token'] );
+		$check( ! $services->applicability->decide( $adapter->get_order( $shut ) )->show && is_wp_error( $closed ) && ! $log->find( $token['request_uid'], 'confirmed' ), 'An order that became exempt cannot be confirmed' );
+		remove_filter( 'pre_option_webwakeupwdb_exclusions', $rules );
+		Settings::flush();
+		$check( ! is_wp_error( $flow->confirm( $adapter, $adapter->get_order( $shut ), $pick, $token['request_uid'], $token['confirm_token'] ) ), 'The same statement is confirmed once the products are covered again' );
+
+		// A listener that confirms again while the first confirmation is being stored.
+		$loop  = $create();
+		$pick  = $request( $loop );
+		$token = $flow->submit_statement( $adapter, $adapter->get_order( $loop ), $pick );
+		$inner = null;
+		$again = static function ( $id, $event ) use ( &$inner, $flow, $adapter, $loop, $pick, $token ) {
+			if ( 'confirmed' === $event && null === $inner ) {
+				$inner = false;
+				$inner = $flow->confirm( $adapter, $adapter->get_order( $loop ), $pick, $token['request_uid'], $token['confirm_token'] );
+			}
+		};
+		add_action( 'webwakeupwdb_log_written', $again, 10, 2 );
+		$outer = $flow->confirm( $adapter, $adapter->get_order( $loop ), $pick, $token['request_uid'], $token['confirm_token'] );
+		remove_action( 'webwakeupwdb_log_written', $again, 10 );
+		$rows = array_filter( $log->for_order( 'woocommerce', $loop ), static fn( $row ) => 'confirmed' === $row['event'] );
+		$check( is_array( $inner ) && $inner['already'] && $inner['log_id'] === $outer['log_id'] && $inner['submitted_at'] === $outer['submitted_at'] && ! $outer['already'] && 1 === count( $rows ) && 1 === array_count_values( $sent )[ $token['request_uid'] ], 'One request is confirmed once even if the order lock does not hold' );
+
+		// After a switch the contract holds a product this order never sold: its period is unknown.
+		$moved    = $create();
+		$foreign  = new WC_Order_Item_Product();
+		$foreign->set_product_id( $twin->get_id() );
+		$foreign->set_quantity( 1 );
+		$switched = new WebWakeUpWdb_Test_Subscription( array( $foreign ) );
+		$GLOBALS['webwakeupwdb_test_subs'][ $moved ] = array( 401 => $switched );
+		$done  = $withdraw( $moved, $request( $moved ) );
+		$event = json_decode( $log->find( $done['request_uid'], 'subscription_cancelled' )['payload_json'], true );
+		$check( 'active' === $switched->get_status() && 'manual' === $event['result'], 'A contract that cannot be matched is left to the merchant' );
+
 		$other = $create();
 		$one   = new WebWakeUpWdb_Test_Subscription( array( $items[1] ) );
 		$two   = new WebWakeUpWdb_Test_Subscription( array( $items[1] ) );
@@ -340,7 +401,7 @@ final class WebWakeUpWdb_Test_Subscription {
 		$statement = $request( $old, array( 'Book' ) );
 		$token     = $flow->submit_statement( $adapter, $adapter->get_order( $old ), $statement );
 		$pending   = $adapter->get_meta( $old, 'pending' );
-		unset( $pending['statement'] );
+		unset( $pending['statement'], $pending['lines'] ); // As 1.4.2 stored it.
 		$adapter->set_meta( $old, 'pending', $pending );
 		$legacy = $flow->confirm( $adapter, $adapter->get_order( $old ), $request( $old, array( 'Plan A' ) ), $token['request_uid'], $token['confirm_token'] );
 		$check( array( 'Plan A' ) === $api->detail( $legacy['request_uid'] )['products'], 'Old pending record accepts validated confirmation fields' );
