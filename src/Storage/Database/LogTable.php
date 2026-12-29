@@ -102,6 +102,25 @@ final class LogTable {
 	}
 
 	/**
+	 * Whether the table has all the named indexes and columns, read from the database itself.
+	 *
+	 * Migrations use this to confirm their result instead of trusting dbDelta().
+	 *
+	 * @param string[] $indexes Index names.
+	 * @param string[] $columns Column names.
+	 * @return bool
+	 */
+	public static function has_schema( array $indexes, array $columns = array() ): bool {
+		global $wpdb;
+		$table = self::name();
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- table name is a constant-derived identifier.
+		$have_indexes = (array) $wpdb->get_col( "SHOW INDEX FROM {$table}", 2 );
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- table name is a constant-derived identifier.
+		$have_columns = (array) $wpdb->get_col( "SHOW COLUMNS FROM {$table}" );
+		return ! array_diff( $indexes, $have_indexes ) && ! array_diff( $columns, $have_columns );
+	}
+
+	/**
 	 * Drop the table. Called only from uninstall (never on deactivation).
 	 *
 	 * @return void

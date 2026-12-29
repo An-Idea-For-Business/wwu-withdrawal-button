@@ -26,10 +26,11 @@ final class Migration_7 {
 	/**
 	 * Apply the migration.
 	 *
-	 * @return void
+	 * @return bool False when the schema was not created, so the version is not advanced.
 	 */
-	public static function up(): void {
+	public static function up(): bool {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( LogTable::create_sql() );
+		return LogTable::has_schema( array( 'idx_erase' ), array( 'erased_at', 'erased_by' ) );
 	}
 }

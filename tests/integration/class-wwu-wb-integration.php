@@ -45,6 +45,7 @@ final class WWU_WB_Integration {
 		'log_verification'     => 'suite_log_verification',
 		'fluentcart_cancel'    => 'suite_fluentcart_cancel',
 		'log_erasure'          => 'suite_log_erasure',
+		'migration_failure'    => 'suite_migration_failure',
 	);
 
 	/**
@@ -1914,6 +1915,61 @@ final class WWU_WB_Integration {
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id > %d", $base ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		delete_transient( 'webwakeupwdb_chain_status' );
 		$order->delete( true );
+		return $tests;
+	}
+
+	/**
+	 * Suite: a schema step that did not take effect keeps the old version and is retried later (M13).
+	 *
+	 * @return array
+	 */
+	private function suite_migration_failure(): array {
+		global $wpdb;
+		$tests = array();
+		$table = \WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable::name();
+		$migr  = '\\WebWakeUpWdb\\WithdrawalButton\\Core\\Migrator';
+		$saved = get_option( $migr::OPTION_DB_VERSION );
+		$root  = new \mysqli( DB_HOST, DB_USER, DB_PASSWORD, DB_NAME );
+		$root->query( "CREATE USER IF NOT EXISTS 'wwulim'@'%' IDENTIFIED BY 'limpw'" );
+		$root->query( 'GRANT SELECT, INSERT, UPDATE, DELETE ON `' . DB_NAME . "`.* TO 'wwulim'@'%'" );
+		$has = static function ( string $index ) use ( $wpdb, $table ) {
+			return in_array( $index, (array) $wpdb->get_col( "SHOW INDEX FROM {$table}", 2 ), true ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		};
+		$rows = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		foreach ( array( 5, 6 ) as $from ) {
+			$wpdb->query( "ALTER TABLE {$table} DROP INDEX idx_erase" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$table} DROP COLUMN erased_at, DROP COLUMN erased_by" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			if ( 5 === $from ) {
+				$wpdb->query( "ALTER TABLE {$table} DROP INDEX idx_event" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			}
+			update_option( $migr::OPTION_DB_VERSION, (string) $from );
+			delete_transient( $migr::RETRY_LOCK );
+
+			// The database account may not alter tables.
+			$real            = $wpdb;
+			$limited         = new \wpdb( 'wwulim', 'limpw', DB_NAME, DB_HOST );
+			$limited->set_prefix( $real->base_prefix );
+			$limited->suppress_errors( true );
+			$GLOBALS['wpdb'] = $limited;
+			$t0              = microtime( true );
+			$migr::maybe_upgrade();
+			$GLOBALS['wpdb'] = $real;
+			wp_cache_flush();
+			$tests[] = $this->assert( 'migrate.fail_keeps_version_' . $from, (string) $from === (string) get_option( $migr::OPTION_DB_VERSION ) && is_array( get_option( $migr::OPTION_FAILED ) ), 'From schema ' . $from . ' with no ALTER right: the stored version stays ' . $from . ' and the failure is recorded.' );
+			$tests[] = $this->assert( 'migrate.fail_backoff_' . $from, false !== get_transient( $migr::RETRY_LOCK ), 'A retry lock keeps it from running on every page load.' );
+			$queries = $real->num_queries;
+			$migr::maybe_upgrade();
+			$tests[] = $this->assert( 'migrate.no_repeat_work_' . $from, $real->num_queries - $queries <= 3 && (string) $from === (string) get_option( $migr::OPTION_DB_VERSION ), 'While locked, a page load does no migration work (' . ( $real->num_queries - $queries ) . ' queries).' );
+
+			// The right is restored and the lock expires: the step succeeds.
+			delete_transient( $migr::RETRY_LOCK );
+			$migr::maybe_upgrade();
+			$tests[] = $this->assert( 'migrate.retry_succeeds_' . $from, (string) WEBWAKEUPWDB_SCHEMA_VERSION === (string) get_option( $migr::OPTION_DB_VERSION ) && $has( 'idx_event' ) && $has( 'idx_erase' ) && false === get_option( $migr::OPTION_FAILED, false ) && (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ) === $rows, 'Once allowed, the next try creates the indexes and columns, records the version, clears the failure and keeps the ' . $rows . ' rows.' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		$root->query( "DROP USER IF EXISTS 'wwulim'@'%'" );
+		$root->close();
+		false === $saved ? delete_option( $migr::OPTION_DB_VERSION ) : update_option( $migr::OPTION_DB_VERSION, $saved );
 		return $tests;
 	}
 
