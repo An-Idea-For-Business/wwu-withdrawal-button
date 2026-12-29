@@ -76,10 +76,14 @@ final class ConsentRetention {
 	 */
 	public function register(): void {
 		add_action( self::CRON_HOOK, array( $this, 'purge' ) );
+		// WordPress does not run the activation hook when a plugin is updated, so a site that
+		// came from a version with another hook name would never get the event. On `init`, because
+		// scheduling reads the intervals of every plugin, whose names are translated from there on.
+		add_action( 'init', array( self::class, 'schedule' ) );
 	}
 
 	/**
-	 * Schedule the daily sweep (idempotent). Called on activation.
+	 * Schedule the daily sweep (idempotent). Called on activation and on every load.
 	 *
 	 * @return void
 	 */
