@@ -48,24 +48,60 @@ function webwakeupwdb_uninstall_cleanup_site(): void {
 		delete_option( $option );
 	}
 
-	// FluentCart per-order operational meta options (webwakeupwdb_fc_*).
+	// Any other configuration option of the plugin (everything except the signing secret, the
+	// FluentCart per-order records and the work still waiting: evidence to write, receipts to send,
+	// order copies to erase. They follow the erase choice below).
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb_fc_%'" );
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_fc\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_evidence\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_receipt\\_wait\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_erase\\_copy\\_%' AND option_name <> 'webwakeupwdb_secret'" );
 
-	// Cron.
-	wp_clear_scheduled_hook( 'webwakeupwdb_complete_network_activation' );
-	wp_clear_scheduled_hook( 'webwakeupwdb_timestamp_upgrade' );
-	wp_clear_scheduled_hook( 'webwakeupwdb_consent_retention_purge' );
-	wp_clear_scheduled_hook( 'webwakeupwdb_deliver_webhook' );
+	// Cached values (they would expire on their own, but nothing would read them again).
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_webwakeupwdb\\_%' OR option_name LIKE '\\_transient\\_timeout\\_webwakeupwdb\\_%'" );
+
+	// Scheduled events: clear every instance whatever its arguments (webhook retries and the
+	// network provisioning batches carry arguments, which wp_clear_scheduled_hook() would not match).
+	foreach ( array( 'webwakeupwdb_complete_network_activation', 'webwakeupwdb_timestamp_upgrade', 'webwakeupwdb_consent_retention_purge', 'webwakeupwdb_deliver_webhook', 'webwakeupwdb_retry_evidence', 'webwakeupwdb_retry_receipt' ) as $hook ) {
+		wp_unschedule_hook( $hook );
+	}
 
 	if ( $erase_all ) {
-		// Irreversible: drop the evidence tables + secret only on explicit opt-in.
+		// Irreversible, only on explicit opt-in: ALL stored evidence goes. Evidence tables, the
+		// per-order records of every platform (consents, withdrawal state), the stored PDF
+		// receipts and the signing secret. Without the opt-in all of this is preserved.
 		$log_table = $wpdb->prefix . 'webwakeupwdb_log';
 		$ts_table  = $wpdb->prefix . 'webwakeupwdb_timestamps';
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		$wpdb->query( "DROP TABLE IF EXISTS {$log_table}" );
 		$wpdb->query( "DROP TABLE IF EXISTS {$ts_table}" );
+
+		// FluentCart per-order records and the waiting work (options).
+		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_fc\\_%' OR option_name LIKE 'webwakeupwdb\\_evidence\\_%' OR option_name LIKE 'webwakeupwdb\\_receipt\\_wait\\_%' OR option_name LIKE 'webwakeupwdb\\_erase\\_copy\\_%'" );
+		// Order meta: WooCommerce (posts storage and HPOS, with the block checkout's own fields) and
+		// Easy Digital Downloads. Only keys that start with the plugin's prefix on that platform.
+		$woo_keys = "meta_key LIKE '\\_webwakeupwdb\\_%' OR meta_key LIKE '\\_wc\\_other/webwakeupwdb/%'";
+		$stores   = array(
+			$wpdb->postmeta                  => $woo_keys,
+			$wpdb->prefix . 'wc_orders_meta' => $woo_keys,
+			$wpdb->prefix . 'edd_ordermeta'  => "meta_key LIKE 'webwakeupwdb\\_%'",
+		);
+		foreach ( $stores as $meta_table => $keys ) {
+			if ( $meta_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $meta_table ) ) ) ) {
+				$wpdb->query( "DELETE FROM {$meta_table} WHERE {$keys}" );
+			}
+		}
 		// phpcs:enable
+
+		// Stored PDF receipts.
+		$uploads = wp_upload_dir( null, false );
+		$dir     = trailingslashit( (string) ( $uploads['basedir'] ?? '' ) ) . 'webwakeupwdb/receipts';
+		if ( is_dir( $dir ) ) {
+			foreach ( (array) glob( $dir . '/*' ) as $file ) {
+				if ( is_file( $file ) ) {
+					wp_delete_file( $file );
+				}
+			}
+		}
+
 		delete_option( 'webwakeupwdb_secret' );
 	}
 }

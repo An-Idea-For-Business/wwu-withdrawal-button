@@ -141,14 +141,62 @@ final class OpenTimestampsProvider implements TimestampProvider {
 				continue;
 			}
 			if ( 200 === wp_remote_retrieve_response_code( $response ) ) {
-				return array(
-					'proof_blob'    => (string) wp_remote_retrieve_body( $response ),
-					'bitcoin_block' => null, // Block-height parse requires the .ots binary parser (deferred).
-				);
+				$blob   = (string) wp_remote_retrieve_body( $response );
+				$height = self::bitcoin_height( $blob );
+				if ( null !== $height ) {
+					return array(
+						'proof_blob'    => $blob,
+						'bitcoin_block' => $height,
+					);
+				}
+				// 200 without a Bitcoin attestation: the calendar only returned a pending or
+				// another-calendar attestation. Not confirmed: stay pending.
 			}
 			// 404 = still pending; try the next calendar / next cron tick.
 		}
 
 		return null;
+	}
+
+	/**
+	 * Bitcoin block height of the first Bitcoin attestation in an OpenTimestamps proof.
+	 *
+	 * Looks for the Bitcoin block-header attestation tag (05 88 96 0d 73 d7 19 01), then reads
+	 * its length-prefixed payload, a varint height. This only reads what the calendar says: it
+	 * does not walk the Merkle path or check the block header, so the result is "attested by
+	 * the calendar", not "independently verified". Returns null when there is no such attestation.
+	 *
+	 * @param string $blob Proof bytes returned by the calendar.
+	 * @return int|null
+	 */
+	public static function bitcoin_height( string $blob ): ?int {
+		$tag = "\x05\x88\x96\x0d\x73\xd7\x19\x01";
+		$pos = strpos( $blob, $tag );
+		if ( false === $pos ) {
+			return null;
+		}
+		$pos += strlen( $tag );
+		$len  = strlen( $blob );
+
+		// Payload length (varint), then the height (varint) inside the payload.
+		$read = static function ( int &$at ) use ( $blob, $len ): ?int {
+			$value = 0;
+			$shift = 0;
+			while ( $at < $len && $shift < 35 ) {
+				$byte   = ord( $blob[ $at++ ] );
+				$value |= ( $byte & 0x7f ) << $shift;
+				if ( 0 === ( $byte & 0x80 ) ) {
+					return $value;
+				}
+				$shift += 7;
+			}
+			return null;
+		};
+		$payload_len = $read( $pos );
+		if ( null === $payload_len || $payload_len < 1 || $pos + $payload_len > $len ) {
+			return null;
+		}
+		$height = $read( $pos );
+		return ( null !== $height && $height > 0 ) ? $height : null;
 	}
 }

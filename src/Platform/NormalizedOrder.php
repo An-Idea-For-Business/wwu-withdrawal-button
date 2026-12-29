@@ -54,7 +54,7 @@ final class NormalizedOrder {
 	/** @var \DateTimeImmutable|null Completed/delivered date. */
 	public $completed;
 
-	/** @var array<int,array<string,mixed>> Line items. */
+	/** @var array<int,array<string,mixed>> Line items with native order-item IDs (line_id). */
 	public $items;
 
 	/** @var bool Whether a VAT/business number was provided. */
@@ -136,7 +136,7 @@ final class NormalizedOrder {
 	 * 2011/83/EU — Art. 52 Cod. Consumo). WooCommerce rarely knows the real
 	 * delivery date, so we approximate:
 	 *
-	 *   - All-digital order (every item virtual/downloadable) → the ORDER date
+	 *   - All-digital order (no line ships) → the ORDER date
 	 *     (paid → created): the contract is concluded at purchase and is never
 	 *     deferred to a later fulfilment/completed date.
 	 *   - Otherwise (any tangible item, mixed cart, or unknown contents) →
@@ -158,7 +158,7 @@ final class NormalizedOrder {
 	}
 
 	/**
-	 * Whether every line item is digital (virtual or downloadable).
+	 * Whether every line is digital content or a service, i.e. nothing ships.
 	 *
 	 * Conservative by design: an empty or unknown item set returns false, so the
 	 * order is treated as physical and the prior window-start behaviour is
@@ -167,7 +167,7 @@ final class NormalizedOrder {
 	 *
 	 * @return bool
 	 */
-	private function is_all_digital(): bool {
+	public function is_all_digital(): bool {
 		if ( empty( $this->items ) || ! is_array( $this->items ) ) {
 			return false;
 		}
@@ -175,9 +175,8 @@ final class NormalizedOrder {
 			if ( ! is_array( $item ) ) {
 				return false;
 			}
-			$virtual      = ! empty( $item['virtual'] );
-			$downloadable = ! empty( $item['downloadable'] );
-			if ( ! $virtual && ! $downloadable ) {
+			// What ships decides, not the downloadable flag: a physical product can also offer a download.
+			if ( empty( $item['virtual'] ) ) {
 				return false;
 			}
 		}

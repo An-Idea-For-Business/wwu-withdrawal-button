@@ -61,7 +61,7 @@ final class ExceptionTypes {
 
 		$types = array(
 			'manual'      => self::def( 'manual', __( 'Manually excluded (no specific reason)', 'wwu-withdrawal-button' ), '', false, self::CONSENT_NONE, false, __( 'Legacy / catch-all. Prefer a specific reason below so the exemption is auditable.', 'wwu-withdrawal-button' ) ),
-			'59_a'        => self::def( '59_a', __( 'Service fully performed', 'wwu-withdrawal-button' ), 'Art. 16(1)(a) CRD / Art. 59(1)(a) CdC', true, self::CONSENT_SERVICE_PERFORMED, false, __( 'Only once the service is FULLY performed AND the consumer gave prior express consent and acknowledged losing the right. Partial performance → the right still applies (pro-rata payment).', 'wwu-withdrawal-button' ) ),
+			'59_a'        => self::def( '59_a', __( 'Service fully performed', 'wwu-withdrawal-button' ), 'Art. 16(1)(a) CRD / Art. 59(1)(a) CdC', true, self::CONSENT_SERVICE_PERFORMED, false, __( 'For services and subscriptions. Adds a required checkout checkbox: the consumer asks for the service to start during the withdrawal period and acknowledges the proportionate payment if they withdraw. The right is lost only once the service is FULLY performed: the withdrawal button stays for the whole period until you mark the order as fully performed. Not for digital content (use "Digital content with immediate access").', 'wwu-withdrawal-button' ) ),
 			'59_o'        => self::def( '59_o', __( 'Digital content with immediate access', 'wwu-withdrawal-button' ), 'Art. 16(1)(m) CRD / Art. 59(1)(o) CdC', true, self::CONSENT_DIGITAL_IMMEDIATE, false, __( 'Digital content not on a tangible medium (downloads/streaming). Exempt only with prior express consent, acknowledgement of losing the right, AND the trader\'s confirmation on a durable medium. If any condition fails, the right survives and the consumer owes nothing.', 'wwu-withdrawal-button' ) ),
 			'59_c'        => self::def( '59_c', __( 'Custom-made / clearly personalised', 'wwu-withdrawal-button' ), 'Art. 16(1)(c) CRD / Art. 59(1)(c) CdC', false, self::CONSENT_NONE, false, __( 'Goods made to the consumer\'s specifications or clearly personalised.', 'wwu-withdrawal-button' ) ),
 			'59_d'        => self::def( '59_d', __( 'Perishable / rapidly expiring goods', 'wwu-withdrawal-button' ), 'Art. 16(1)(d) CRD / Art. 59(1)(d) CdC', false, self::CONSENT_NONE, false, __( 'Goods liable to deteriorate or expire rapidly (e.g. fresh food).', 'wwu-withdrawal-button' ) ),
@@ -127,7 +127,7 @@ final class ExceptionTypes {
 	private static function examples(): array {
 		return array(
 			'manual' => __( 'e.g. a product you have assessed individually → tag it here and the button is hidden for it.', 'wwu-withdrawal-button' ),
-			'59_a'   => __( 'e.g. a one-off consulting call performed during the order → button hidden after the buyer consents AND the service is fully performed.', 'wwu-withdrawal-button' ),
+			'59_a'   => __( 'e.g. a one-off consulting call → after the buyer\'s consent the button stays until you mark the order as fully performed; then it is hidden.', 'wwu-withdrawal-button' ),
 			'59_o'   => __( 'e.g. an ebook or video the buyer downloads immediately → button hidden only after the buyer ticks the consent box at checkout.', 'wwu-withdrawal-button' ),
 			'59_c'   => __( 'e.g. a necklace engraved with the buyer\'s text → no withdrawal, button hidden.', 'wwu-withdrawal-button' ),
 			'59_d'   => __( 'e.g. a fresh-food box → no withdrawal, button hidden.', 'wwu-withdrawal-button' ),

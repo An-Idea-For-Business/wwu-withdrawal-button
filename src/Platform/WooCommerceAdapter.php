@@ -13,6 +13,9 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Platform;
 
+use WebWakeUpWdb\WithdrawalButton\Domain\SubscriptionCancellation;
+use WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -20,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * WooCommerce adapter.
  */
-final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
+final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware, OrderEmailLookup {
 
 	/**
 	 * Per-request cache of loaded orders.
@@ -41,6 +44,29 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
 	 */
 	public function is_active(): bool {
 		return class_exists( 'WooCommerce' ) && function_exists( 'wc_get_order' );
+	}
+
+	/**
+	 * Forget the orders loaded in this request.
+	 *
+	 * @return void
+	 */
+	public function flush(): void {
+		$this->cache = array();
+	}
+
+	/**
+	 * Read an order's stored data again, past the caches of this request.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return void
+	 */
+	public function refresh( string $order_ref ): void {
+		$this->flush();
+		$order = $this->load( $order_ref );
+		if ( $order ) {
+			$order->read_meta_data( true );
+		}
 	}
 
 	/**
@@ -170,11 +196,77 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
 	}
 
 	/**
+	 * Cancel only complete contracts covered by this statement.
+	 *
+	 * @param NormalizedOrder   $order   Original order.
+	 * @param WithdrawalRequest $request Confirmed statement.
+	 * @param bool              $within  Within the withdrawal window.
+	 * @return array Subscription ID to outcome.
+	 */
+	public function cancel_for_withdrawal( NormalizedOrder $order, WithdrawalRequest $request, bool $within ): array {
+		$native = $this->load( $order->order_ref );
+		// Only the subscriptions this order created: a renewal, a switch or a new start of an old one is the merchant's call.
+		$subs = $native && function_exists( 'wcs_get_subscriptions_for_order' )
+			? wcs_get_subscriptions_for_order( $native, array( 'order_type' => 'parent' ) ) : array();
+		if ( ! $subs ) {
+			return array( $order->subscription_ref => 'manual' );
+		}
+		$contracts = array();
+		foreach ( $subs as $id => $sub ) {
+			$contracts[ $id ] = array();
+			foreach ( $sub->get_items() as $item ) {
+				$variation          = (int) $item->get_variation_id();
+				$contracts[ $id ][] = array( $variation ? $variation : (int) $item->get_product_id(), (int) $item->get_quantity() );
+			}
+		}
+		return SubscriptionCancellation::apply(
+			$order,
+			$request,
+			$contracts,
+			$within,
+			static function ( $id, $in_time ) use ( $subs ) {
+				$sub    = $subs[ $id ];
+				$target = $in_time ? 'cancelled' : 'pending-cancel';
+				if ( ! $sub->can_be_updated_to( $target ) || 'cancelled' === $sub->get_status() ) {
+					return 'manual';
+				}
+				// WCS falls back to ending access now if no future term exists.
+				if ( 'pending-cancel' === $target && $sub->calculate_date( 'end_of_prepaid_term' ) <= gmdate( 'Y-m-d H:i:s' ) ) {
+					return 'manual';
+				}
+				$ok = $sub->update_status( $target, __( 'Subscription status changed following the withdrawal request.', 'wwu-withdrawal-button' ) );
+				return $ok && $target === $sub->get_status() ? $target : 'failed';
+			}
+		);
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function is_refunded( string $order_ref ): bool {
 		$order = $this->load( $order_ref );
-		return $order instanceof \WC_Order && (float) $order->get_total_refunded() > 0;
+		return $order && self::fully_refunded( $order );
+	}
+
+	/**
+	 * Use cumulative refunds, including manual full refunds marked by status.
+	 *
+	 * @param \WC_Order $order Native order.
+	 * @return bool
+	 */
+	public static function fully_refunded( \WC_Order $order ): bool {
+		return 'refunded' === $order->get_status() || ( (float) $order->get_total() > 0 && (float) $order->get_total_refunded() >= (float) $order->get_total() );
+	}
+
+	/**
+	 * Whether only part of the payment has been refunded.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return bool
+	 */
+	public function is_partially_refunded( string $order_ref ): bool {
+		$order = $this->load( $order_ref );
+		return $order && (float) $order->get_total_refunded() > 0 && ! self::fully_refunded( $order );
 	}
 
 	/**
@@ -285,16 +377,54 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
 			}
 			$product = $item->get_product();
 			$items[] = array(
+				'line_id'      => (int) $item->get_id(),
 				'product_id'   => $product ? $product->get_id() : 0,
 				'name'         => $item->get_name(),
 				'qty'          => (int) $item->get_quantity(),
 				'virtual'      => $product ? $product->is_virtual() : false,
 				'downloadable' => $product ? $product->is_downloadable() : false,
 				'type'         => $product ? $product->get_type() : '',
-				'category_ids' => $product ? (array) $product->get_category_ids() : array(),
+				'category_ids' => $product ? self::product_category_ids( $product ) : array(),
+				'parent_id'    => $product ? self::variation_parent_id( $product ) : 0,
 			);
 		}
 		return $items;
+	}
+
+	/**
+	 * The parent product id of a variation, or 0 for any other product.
+	 *
+	 * Lets an exemption tagged on the parent product match its variations; the
+	 * variation id itself stays the line's `product_id` (it is what stored consent
+	 * entries reference).
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return int
+	 */
+	public static function variation_parent_id( \WC_Product $product ): int {
+		return $product->is_type( 'variation' ) ? (int) $product->get_parent_id() : 0;
+	}
+
+	/**
+	 * The category term ids of a product, resolved through the parent for a variation.
+	 *
+	 * A variation carries no `product_cat` terms of its own (WooCommerce stores them
+	 * on the parent), so `WC_Product::get_category_ids()` is empty for it and a
+	 * category-tagged exemption would never match a variable product. Shared by the
+	 * order-items path here and the two checkout-consent classes (cart path).
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return int[]
+	 */
+	public static function product_category_ids( \WC_Product $product ): array {
+		$parent_id = self::variation_parent_id( $product );
+		if ( $parent_id > 0 ) {
+			$parent = wc_get_product( $parent_id );
+			if ( $parent instanceof \WC_Product ) {
+				$product = $parent;
+			}
+		}
+		return array_map( 'intval', (array) $product->get_category_ids() );
 	}
 
 	/**
@@ -339,5 +469,29 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
 		 * @param \WC_Order $order The order.
 		 */
 		return (bool) apply_filters( 'webwakeupwdb_order_has_vat_number', $found, $order );
+	}
+
+	/**
+	 * Order IDs placed with a billing email, newest first.
+	 *
+	 * @param string $email Billing email.
+	 * @param int    $limit Maximum number of IDs.
+	 * @return string[]
+	 */
+	public function find_order_refs_by_email( string $email, int $limit ): array {
+		if ( ! $this->is_active() || ! is_email( $email ) ) {
+			return array();
+		}
+		$ids = wc_get_orders(
+			array(
+				'billing_email' => $email,
+				'limit'         => max( 1, $limit ),
+				'orderby'       => 'date',
+				'order'         => 'DESC',
+				'return'        => 'ids',
+				'type'          => 'shop_order',
+			)
+		);
+		return array_map( 'strval', (array) $ids );
 	}
 }

@@ -119,10 +119,13 @@ final class Plugin {
 		$this->rest_api->register();
 
 		$services = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance();
+		$services->platforms->watch_changes();
 
 		// WooCommerce-specific surfaces (status + My Account) when WooCommerce is active.
 		if ( null !== $services->platforms->get( 'woocommerce' ) ) {
 			( new OrderStatus() )->register();
+			( new \WebWakeUpWdb\WithdrawalButton\Platform\WooCommerce\ServicePerformedAction() )->register();
+			\WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile::register();
 			( new WooMyAccount() )->register();
 			( new \WebWakeUpWdb\WithdrawalButton\Mail\OrderEmailLink() )->register();
 
@@ -177,9 +180,11 @@ final class Plugin {
 
 		// No-JavaScript fallback flow (admin-post handlers).
 		( new \WebWakeUpWdb\WithdrawalButton\Frontend\NoScriptFlow() )->register();
+		( new \WebWakeUpWdb\WithdrawalButton\Frontend\GuestLookupFallback() )->register();
 
 		// Durable-medium acknowledgement: listens on webwakeupwdb_withdrawal_confirmed.
 		( new ConfirmationDispatcher() )->register();
+		add_action( \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::RETRY_HOOK, array( new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository(), 'retry' ) );
 
 		// Trusted timestamping (OpenTimestamps) of the immutable-log hash.
 		( new TimestampService() )->register();

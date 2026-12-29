@@ -35,11 +35,12 @@ final class GuestAccess {
 	 * Mint an access token bound to an order + email for the current time bucket.
 	 *
 	 * @param string $order_ref Order reference.
-	 * @param string $email     Email.
+	 * @param string $email     Email of the order (never the confirmation address).
+	 * @param string $platform  Adapter key, so the same ID on two platforms never shares a token.
 	 * @return string
 	 */
-	public static function mint( string $order_ref, string $email ): string {
-		return self::token( $order_ref, $email, self::bucket() );
+	public static function mint( string $order_ref, string $email, string $platform = '' ): string {
+		return self::token( $order_ref, $email, self::bucket(), $platform );
 	}
 
 	/**
@@ -48,15 +49,20 @@ final class GuestAccess {
 	 * @param string $order_ref Order reference.
 	 * @param string $email     Email.
 	 * @param string $token     Token to verify.
+	 * @param string $platform  Adapter key the token was minted for.
 	 * @return bool
 	 */
-	public static function verify( string $order_ref, string $email, string $token ): bool {
+	public static function verify( string $order_ref, string $email, string $token, string $platform = '' ): bool {
 		if ( '' === $token ) {
 			return false;
 		}
 		$now = self::bucket();
 		foreach ( array( $now, $now - 1 ) as $bucket ) {
-			if ( hash_equals( self::token( $order_ref, $email, $bucket ), $token ) ) {
+			if ( hash_equals( self::token( $order_ref, $email, $bucket, $platform ), $token ) ) {
+				return true;
+			}
+			// 1.4.2 omitted the platform component entirely. Keep its original two buckets.
+			if ( '' === $platform && hash_equals( self::token( $order_ref, $email, $bucket, null ), $token ) ) {
 				return true;
 			}
 		}
@@ -84,14 +90,16 @@ final class GuestAccess {
 	/**
 	 * Compute the HMAC token for a bucket.
 	 *
-	 * @param string $order_ref Order reference.
-	 * @param string $email     Email.
-	 * @param int    $bucket    Time bucket.
+	 * @param string      $order_ref Order reference.
+	 * @param string      $email     Email.
+	 * @param int         $bucket    Time bucket.
+	 * @param string|null $platform  Adapter key, null for the 1.4.2 format.
 	 * @return string
 	 */
-	private static function token( string $order_ref, string $email, int $bucket ): string {
+	private static function token( string $order_ref, string $email, int $bucket, ?string $platform ): string {
 		$secret = \WebWakeUpWdb\WithdrawalButton\Security\Secret::get();
-		$data   = implode( '|', array( 'guest', $order_ref, strtolower( $email ), (string) $bucket ) );
+		$prefix = null === $platform ? 'guest' : 'guest|' . $platform;
+		$data   = implode( '|', array( $prefix, $order_ref, strtolower( $email ), (string) $bucket ) );
 		return substr( hash_hmac( 'sha256', $data, $secret ), 0, 40 );
 	}
 

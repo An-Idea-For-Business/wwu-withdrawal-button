@@ -108,12 +108,21 @@ final class WooMyAccount {
 			return;
 		}
 
-		$order_ref = isset( $_GET['webwakeupwdb_order'] ) ? sanitize_text_field( wp_unslash( $_GET['webwakeupwdb_order'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		// Older chooser links and shops without a public form page use this endpoint too.
+		$query     = wp_unslash( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing, ownership checked below.
+		$order_ref = sanitize_text_field( $query['webwakeupwdb_order'] ?? '' );
+		$platform  = sanitize_key( $query['webwakeupwdb_platform'] ?? 'woocommerce' );
 		$user_id   = get_current_user_id();
+		if ( '' !== $order_ref && 'woocommerce' !== $platform ) {
+			$adapter = Services::instance()->platforms->get( $platform );
+			if ( ! $adapter || ( 'fluentcart' === $platform && ! \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::should_render() ) ) {
+				return;
+			}
+		}
 
 		if ( '' !== $order_ref && $adapter->verify_owner( $order_ref, $user_id ) ) {
 			$order = $adapter->get_order( $order_ref );
-			if ( $order ) {
+			if ( $order && $this->should_show( $order ) ) {
 				echo $this->render_form( $order, $adapter ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- template escapes.
 				return;
 			}
@@ -139,7 +148,7 @@ final class WooMyAccount {
 			return $actions;
 		}
 		$actions['wwu_wb'] = array(
-			'url'  => WithdrawalUrl::resolve( $order->order_ref, (string) $wc_order->get_order_key() ),
+			'url'  => OrderAccess::with_platform( WithdrawalUrl::resolve( $order->order_ref, (string) $wc_order->get_order_key() ), 'woocommerce' ),
 			'name' => Services::instance()->labels->withdraw_label( $order->country, $this->locale( $order ) ),
 		);
 		return $actions;
@@ -161,12 +170,9 @@ final class WooMyAccount {
 			return;
 		}
 
-		// If a request already exists, show a localized status notice instead of the
-		// button (shared label — never the raw internal status).
-		$status_label = EligibleOrders::request_status_label( $adapter, $order->order_ref );
+		$status_label = EligibleOrders::request_status_label( $adapter, $order->order_ref, $order );
 		if ( '' !== $status_label ) {
 			echo '<p class="webwakeupwdb-status-notice">' . esc_html( $status_label ) . '</p>';
-			return;
 		}
 
 		/*
@@ -221,17 +227,21 @@ final class WooMyAccount {
 		$services = Services::instance();
 		$locale   = $this->locale( $order );
 		$user     = wp_get_current_user();
+		$scope    = new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order );
 		return Template::render(
 			'form/withdrawal-form.php',
 			array(
 				'order_ref'      => $order->order_ref,
+				'platform'       => $order->platform,
 				'order_number'   => $order->number,
 				'name'           => $user->exists() ? $user->display_name : '',
 				'email'          => $order->email,
 				'withdraw_label' => $services->labels->withdraw_label( $order->country, $locale ),
 				'confirm_label'  => $services->labels->confirm_label( $order->country, $locale ),
 				'days_remaining' => $services->window->days_remaining( $order ),
-				'items'          => $order->items,
+				'items'          => array_values( $scope->choices() ),
+				'exempt_items'   => $scope->exempt,
+				'guidance_order' => $order,
 			)
 		);
 	}
@@ -278,7 +288,7 @@ final class WooMyAccount {
 	 */
 	private function resolve_form_url( NormalizedOrder $order, $wc_order = null ): string {
 		$key = $wc_order instanceof \WC_Order ? (string) $wc_order->get_order_key() : null;
-		return WithdrawalUrl::resolve( $order->order_ref, $key );
+		return OrderAccess::with_platform( WithdrawalUrl::resolve( $order->order_ref, $key ), 'woocommerce' );
 	}
 
 	/**

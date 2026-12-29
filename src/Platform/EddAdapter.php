@@ -20,6 +20,9 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Platform;
 
+use WebWakeUpWdb\WithdrawalButton\Domain\SubscriptionCancellation;
+use WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -27,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * EDD adapter.
  */
-final class EddAdapter implements OrderDataSource, SubscriptionAware {
+final class EddAdapter implements OrderDataSource, SubscriptionAware, OrderEmailLookup {
 
 	/**
 	 * Per-request order cache.
@@ -61,10 +64,30 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware {
 	 */
 	public static function eligible_status( string $status ): string {
 		$status = strtolower( $status );
-		if ( 'complete' === $status || 'completed' === $status ) {
+		if ( in_array( $status, array( 'complete', 'completed', 'edd_subscription' ), true ) ) {
 			return 'completed';
 		}
 		return $status;
+	}
+
+	/**
+	 * Forget the orders loaded in this request.
+	 *
+	 * @return void
+	 */
+	public function flush(): void {
+		$this->cache = array();
+	}
+
+	/**
+	 * Read an order's stored data again, past the caches of this request.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return void
+	 */
+	public function refresh( string $order_ref ): void {
+		$this->flush();
+		wp_cache_delete( (int) $order_ref, 'edd_order_meta' );
 	}
 
 	/**
@@ -74,6 +97,10 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware {
 	 * @return object|null
 	 */
 	private function load( string $order_ref ) {
+		if ( ! ctype_digit( $order_ref ) || (int) $order_ref <= 0 || ltrim( $order_ref, '0' ) !== (string) (int) $order_ref ) {
+			return null;
+		}
+		$order_ref = (string) (int) $order_ref;
 		if ( array_key_exists( $order_ref, $this->cache ) ) {
 			return $this->cache[ $order_ref ];
 		}
@@ -118,10 +145,18 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware {
 		if ( ! $order ) {
 			return null;
 		}
+		// Evidence, tokens and operational metadata must all address the native ID.
+		$order_ref = (string) (int) ( $this->attr( $order, 'id' ) ?? $this->attr( $order, 'ID' ) );
+		if ( '0' === $order_ref ) {
+			return null;
+		}
 
 		$email   = (string) ( $this->attr( $order, 'email' ) ?? '' );
 		$user_id = (int) ( $this->attr( $order, 'user_id' ) ?? 0 );
-		$number  = (string) ( $this->attr( $order, 'order_number' ) ?? $this->attr( $order, 'number' ) ?? $order_ref );
+		$number  = is_object( $order ) && method_exists( $order, 'get_number' ) ? (string) $order->get_number() : (string) ( $this->attr( $order, 'order_number' ) ?? $this->attr( $order, 'number' ) ?? '' );
+		if ( '' === $number ) {
+			$number = $order_ref;
+		}
 		$status  = self::eligible_status( (string) ( $this->attr( $order, 'status' ) ?? '' ) );
 
 		$created   = $this->to_immutable( $this->attr( $order, 'date_created' ) );
@@ -283,12 +318,69 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware {
 	}
 
 	/**
+	 * Cancel only complete contracts covered by this statement.
+	 *
+	 * @param NormalizedOrder   $order   Original order.
+	 * @param WithdrawalRequest $request Confirmed statement.
+	 * @param bool              $within  Within the withdrawal window.
+	 * @return array Subscription ID to outcome.
+	 */
+	public function cancel_for_withdrawal( NormalizedOrder $order, WithdrawalRequest $request, bool $within ): array {
+		$db        = new \EDD_Subscriptions_DB();
+		$rows      = $db->get_subscriptions(
+			array(
+				'parent_payment_id' => (int) $order->order_ref,
+				'number'            => -1,
+			)
+		);
+		$contracts = array();
+		$subs      = array();
+		foreach ( (array) $rows as $row ) {
+			$id  = (int) ( $row->id ?? 0 );
+			$sub = new \EDD_Subscription( $id );
+			if ( ! $id || (int) ( $sub->id ?? 0 ) !== $id || (int) ( $sub->parent_payment_id ?? 0 ) !== (int) $order->order_ref ) {
+				return array( $order->subscription_ref => 'manual' );
+			}
+			$subs[ $id ]      = $sub;
+			$contracts[ $id ] = array( array( (int) ( $sub->product_id ?? 0 ), (int) ( $sub->quantity ?? 1 ) ) );
+		}
+		if ( ! $contracts ) {
+			return array( $order->subscription_ref => 'manual' );
+		}
+		return SubscriptionCancellation::apply(
+			$order,
+			$request,
+			$contracts,
+			$within,
+			static function ( $id, $in_time ) use ( $subs ) {
+				if ( ! $in_time || ! $subs[ $id ]->can_cancel() ) {
+					return 'manual';
+				}
+				$result = $subs[ $id ]->cancel();
+				return false === $result || is_wp_error( $result ) ? 'failed' : 'cancelled';
+			}
+		);
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function is_refunded( string $order_ref ): bool {
 		$order  = $this->load( $order_ref );
 		$status = $order ? strtolower( (string) ( $this->attr( $order, 'status' ) ?? '' ) ) : '';
-		return in_array( $status, array( 'refunded', 'partially_refunded' ), true );
+		return 'refunded' === $status;
+	}
+
+	/**
+	 * Whether only part of the payment has been refunded.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return bool
+	 */
+	public function is_partially_refunded( string $order_ref ): bool {
+		$order  = $this->load( $order_ref );
+		$status = $order ? strtolower( (string) $this->attr( $order, 'status' ) ) : '';
+		return in_array( $status, array( 'partially_refunded', 'partially-refunded' ), true );
 	}
 
 	/**
@@ -410,6 +502,7 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware {
 					}
 				}
 				$items[] = array(
+					'line_id'      => (int) $this->attr( $it, 'id' ),
 					'product_id'   => $pid,
 					'name'         => (string) ( $this->attr( $it, 'product_name' ) ?? $this->attr( $it, 'name' ) ?? '' ),
 					'qty'          => (int) ( $this->attr( $it, 'quantity' ) ?? 1 ),
@@ -459,5 +552,29 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware {
 		} catch ( \Throwable $e ) {
 			return null;
 		}
+	}
+
+	/**
+	 * Order IDs placed with an email, newest first.
+	 *
+	 * @param string $email Customer email.
+	 * @param int    $limit Maximum number of IDs.
+	 * @return string[]
+	 */
+	public function find_order_refs_by_email( string $email, int $limit ): array {
+		if ( ! function_exists( 'edd_get_orders' ) || ! is_email( $email ) ) {
+			return array();
+		}
+		$ids = edd_get_orders(
+			array(
+				'email'   => $email,
+				'type'    => 'sale',
+				'number'  => max( 1, $limit ),
+				'orderby' => 'date_created',
+				'order'   => 'DESC',
+				'fields'  => 'ids',
+			)
+		);
+		return array_map( 'strval', (array) $ids );
 	}
 }

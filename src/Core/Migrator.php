@@ -30,6 +30,27 @@ final class Migrator {
 	public const OPTION_DB_VERSION = 'webwakeupwdb_db_version';
 
 	/**
+	 * Option holding the step that could not be applied (shown as an admin notice).
+	 *
+	 * @var string
+	 */
+	public const OPTION_FAILED = 'webwakeupwdb_migration_failed';
+
+	/**
+	 * Transient that keeps a failed step from being retried on every page load.
+	 *
+	 * @var string
+	 */
+	public const RETRY_LOCK = 'webwakeupwdb_migration_retry';
+
+	/**
+	 * Seconds to wait before a failed step is tried again.
+	 *
+	 * @var int
+	 */
+	private const RETRY_AFTER = HOUR_IN_SECONDS;
+
+	/**
 	 * Run every migration in (from, to].
 	 *
 	 * @param int $from Currently installed schema version (0 on first install).
@@ -44,9 +65,18 @@ final class Migrator {
 			if ( ! class_exists( $class ) || ! method_exists( $class, 'up' ) ) {
 				continue;
 			}
-			call_user_func( array( $class, 'up' ) );
+			// A migration that checks its own result returns false when the schema is not what it
+			// needs (for example the database account may not alter the table). The stored version
+			// then stays where it is, so the step is tried again, and the administrator is told.
+			if ( false === call_user_func( array( $class, 'up' ) ) ) {
+				update_option( self::OPTION_FAILED, array( 'version' => $version, 'at' => gmdate( 'c' ) ), false );
+				set_transient( self::RETRY_LOCK, $version, self::RETRY_AFTER );
+				return;
+			}
 			update_option( self::OPTION_DB_VERSION, (string) $version, 'yes' );
 		}
+		delete_option( self::OPTION_FAILED );
+		delete_transient( self::RETRY_LOCK );
 	}
 
 	/**
@@ -63,7 +93,7 @@ final class Migrator {
 		$installed = (int) get_option( self::OPTION_DB_VERSION, 0 );
 		$target    = (int) WEBWAKEUPWDB_SCHEMA_VERSION;
 
-		if ( $installed < $target ) {
+		if ( $installed < $target && false === get_transient( self::RETRY_LOCK ) ) {
 			self::migrate( $installed, $target );
 		}
 	}

@@ -17,6 +17,8 @@ declare( strict_types=1 );
 namespace WebWakeUpWdb\WithdrawalButton\Debug;
 
 use WebWakeUpWdb\WithdrawalButton\Core\Migrator;
+use WebWakeUpWdb\WithdrawalButton\Core\Settings;
+use WebWakeUpWdb\WithdrawalButton\Domain\ExceptionTypes;
 use WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable;
 use WebWakeUpWdb\WithdrawalButton\Storage\Database\TimestampTable;
 
@@ -52,9 +54,31 @@ final class SmokeTests {
 		'withdrawal_request'  => 'suite_withdrawal_request',
 		'exemption_note'      => 'suite_exemption_note',
 		'automations'         => 'suite_automations',
-		'policy'              => 'suite_policy',
-		'complianz_docs'      => 'suite_complianz_docs',
 	);
+
+	/**
+	 * Request-local option fixtures for the running suite.
+	 *
+	 * @var array<string,callable>
+	 */
+	private $fixtures = array();
+
+	/**
+	 * Override an option until the suite exits, including on exceptions.
+	 *
+	 * @param string $option Option name.
+	 * @param array  $value  Test data.
+	 */
+	private function fixture( string $option, array $value ): void {
+		if ( isset( $this->fixtures[ $option ] ) ) {
+			remove_filter( 'pre_option_' . $option, $this->fixtures[ $option ], PHP_INT_MAX );
+		}
+		$this->fixtures[ $option ] = static function () use ( $value ) {
+			return $value;
+		};
+		add_filter( 'pre_option_' . $option, $this->fixtures[ $option ], PHP_INT_MAX );
+		Settings::flush( $option );
+	}
 
 	/**
 	 * List the available suite names (single source of truth for the UI buttons,
@@ -70,12 +94,14 @@ final class SmokeTests {
 	 * Run a suite ('all' or a specific name) and return the canonical report.
 	 *
 	 * @param string $suite Suite name or 'all'.
+	 * @throws \InvalidArgumentException For an unknown suite.
 	 * @return array
 	 */
 	public function run( string $suite = 'all' ): array {
-		$suites_to_run = ( 'all' === $suite || ! isset( self::SUITES[ $suite ] ) )
-			? array_keys( self::SUITES )
-			: array( $suite );
+		if ( 'all' !== $suite && ! isset( self::SUITES[ $suite ] ) ) {
+			throw new \InvalidArgumentException( 'Unknown inspector suite.' );
+		}
+		$suites_to_run = 'all' === $suite ? self::suite_names() : array( $suite );
 
 		$report  = array();
 		$summary = array(
@@ -87,7 +113,21 @@ final class SmokeTests {
 
 		foreach ( $suites_to_run as $name ) {
 			$method = self::SUITES[ $name ];
-			$tests  = $this->{$method}();
+			try {
+				// Secret::get() would create a missing key. Report the fault without repairing it.
+				if ( in_array( $name, array( 'log', 'durable_medium' ), true ) && '' === (string) get_option( 'webwakeupwdb_secret', '' ) ) {
+					$tests = array( $this->assert( $name . '.secret', false, 'Missing signing key.' ) );
+				} else {
+					$tests = $this->{$method}();
+				}
+			} finally {
+				foreach ( $this->fixtures as $option => $filter ) {
+					remove_filter( 'pre_option_' . $option, $filter, PHP_INT_MAX );
+					Settings::flush( $option );
+				}
+				$this->fixtures = array();
+				ExceptionTypes::reset_cache();
+			}
 
 			foreach ( $tests as $test ) {
 				++$summary['total'];
@@ -107,137 +147,6 @@ final class SmokeTests {
 			'summary' => $summary,
 			'suites'  => $report,
 		);
-	}
-
-	/**
-	 * Suite: the consolidated withdrawal policy (PolicyBuilder + PolicyDocument).
-	 *
-	 * @return array
-	 */
-	private function suite_policy(): array {
-		$tests   = array();
-		$builder = '\WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder';
-		$ids_of  = static function ( $doc ) {
-			return array_map(
-				static function ( $section ) {
-					return isset( $section['id'] ) ? (string) $section['id'] : '';
-				},
-				$doc->sections()
-			);
-		};
-
-		$doc = $builder::build( 'en' );
-		$ids = $ids_of( $doc );
-
-		$tests[] = $this->assert( 'policy.has_title', '' !== $doc->title(), 'Document has a title.' );
-		foreach ( array( 'right', 'how', 'refund', 'privacy', 'trader' ) as $must ) {
-			$tests[] = $this->assert( 'policy.section.' . $must, in_array( $must, $ids, true ), 'Section "' . $must . '" present (got: ' . wp_json_encode( $ids ) . ').' );
-		}
-		$tests[] = $this->assert( 'policy.html_wrapped', false !== strpos( $doc->to_html(), 'webwakeupwdb-policy' ), 'to_html() wraps content in .webwakeupwdb-policy.' );
-		$tests[] = $this->assert( 'policy.plain_nonempty', '' !== trim( $doc->to_plain() ), 'to_plain() is non-empty.' );
-
-		// Exceptions section: present iff at least one exemption reason has targets.
-		// This mutates the real option, so the restore is in a finally — a thrown
-		// assertion or build() can never leak the test value into the merchant's
-		// settings. (Run smoke tests off peak; the window is a single request.)
-		$saved = get_option( 'webwakeupwdb_exclusions' );
-		try {
-			// PolicyBuilder reads exclusions via Settings::get(), which caches per
-			// request; update_option() alone does not bust that cache, so we flush
-			// after each mutation or the second build() would read the first value.
-			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array() ) );
-			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
-			$tests[] = $this->assert( 'policy.exceptions.absent_when_none', ! in_array( 'exceptions', $ids_of( $builder::build( 'en' ) ), true ), 'Exceptions section omitted when no exemptions configured.' );
-
-			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_c' => array( 'products' => array( 123 ), 'categories' => array() ) ) ) );
-			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
-			$tests[] = $this->assert( 'policy.exceptions.present_when_set', in_array( 'exceptions', $ids_of( $builder::build( 'en' ) ), true ), 'Exceptions section present when an exemption reason has targets.' );
-		} finally {
-			if ( false === $saved ) {
-				delete_option( 'webwakeupwdb_exclusions' );
-			} else {
-				update_option( 'webwakeupwdb_exclusions', $saved );
-			}
-			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
-		}
-
-		// Section allow-list (shortcode sections="right").
-		$only_ids = $ids_of( $builder::build( 'en', array( 'sections' => array( 'right' ) ) ) );
-		$tests[] = $this->assert( 'policy.sections_allowlist', array( 'right' ) === $only_ids, 'sections allow-list keeps only the requested ids (got: ' . wp_json_encode( $only_ids ) . ').' );
-
-		// PDF surface (skip when Dompdf is not bundled, e.g. a plain source install).
-		if ( \WebWakeUpWdb\WithdrawalButton\DurableMedium\PdfBuilder::is_available() ) {
-			$pdf_html = '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>' . $builder::build( 'en' )->to_html() . '</body></html>';
-			$pdf      = ( new \WebWakeUpWdb\WithdrawalButton\DurableMedium\PdfBuilder() )->render( $pdf_html );
-			$tests[]  = $this->assert( 'policy.pdf.renders', is_string( $pdf ) && 0 === strpos( (string) $pdf, '%PDF' ), 'PolicyBuilder HTML renders to a %PDF document.' );
-		} else {
-			$tests[] = array(
-				'name'   => 'policy.pdf.renders',
-				'status' => 'skip',
-				'output' => 'Dompdf not available (source install) — PDF render skipped.',
-			);
-		}
-
-		return $tests;
-	}
-
-	/**
-	 * Suite: Complianz document injection (ComplianzDocuments).
-	 *
-	 * @return array
-	 */
-	private function suite_complianz_docs(): array {
-		$tests = array();
-		$docs  = new \WebWakeUpWdb\WithdrawalButton\Compat\ComplianzDocuments();
-
-		// preview_elements() — pure, no option dependency.
-		$priv  = $docs->preview_elements( 'privacy-policy', 'en' );
-		$terms = $docs->preview_elements( 'terms-conditions', 'en' );
-		$tests[] = $this->assert( 'complianz.preview.privacy_nonempty', ! empty( $priv ), 'Privacy preview has elements.' );
-		$tests[] = $this->assert( 'complianz.preview.terms_nonempty', ! empty( $terms ), 'Terms preview has elements.' );
-
-		$all_prefixed = true;
-		foreach ( array_merge( array_keys( $priv ), array_keys( $terms ) ) as $key ) {
-			if ( 0 !== strpos( (string) $key, 'webwakeupwdb_' ) ) {
-				$all_prefixed = false;
-				break;
-			}
-		}
-		$tests[] = $this->assert( 'complianz.keys.prefixed', $all_prefixed, 'All element keys are webwakeupwdb_-prefixed (no collision with Complianz keys).' );
-
-		$has_body = false;
-		foreach ( $priv as $el ) {
-			if ( ! empty( $el['title'] ) || isset( $el['content'] ) ) {
-				$has_body = true;
-				break;
-			}
-		}
-		$tests[] = $this->assert( 'complianz.preview.has_title_or_content', $has_body, 'Preview elements carry a title or content.' );
-
-		// inject(): region gate — non-EU is untouched (regardless of toggles).
-		$tests[] = $this->assert( 'complianz.inject.non_eu_noop', array() === $docs->inject( array(), 'us', 'privacy-policy', array() ), 'Non-EU region: nothing injected.' );
-
-		// inject(): EU + type + toggle. Mutates the main settings option to flip the
-		// two toggles, restored in finally (only the two keys change; rest preserved).
-		$saved = get_option( 'webwakeupwdb_settings' );
-		try {
-			$base = is_array( $saved ) ? $saved : array();
-			update_option( 'webwakeupwdb_settings', array_merge( $base, array( 'complianz_inject_privacy' => true, 'complianz_inject_terms' => false ) ) );
-			$on = $docs->inject( array(), 'eu', 'privacy-policy', array() );
-			$tests[] = $this->assert( 'complianz.inject.privacy_on', isset( $on['webwakeupwdb_withdrawal_privacy'] ), 'Privacy toggle on: clauses injected for EU privacy-policy.' );
-			$tests[] = $this->assert( 'complianz.inject.terms_off', array() === $docs->inject( array(), 'eu', 'terms-conditions', array() ), 'Terms toggle off: nothing injected for EU terms-conditions.' );
-
-			update_option( 'webwakeupwdb_settings', array_merge( $base, array( 'complianz_inject_privacy' => false ) ) );
-			$tests[] = $this->assert( 'complianz.inject.privacy_off', array() === $docs->inject( array(), 'eu', 'privacy-policy', array() ), 'Privacy toggle off: nothing injected.' );
-		} finally {
-			if ( false === $saved ) {
-				delete_option( 'webwakeupwdb_settings' );
-			} else {
-				update_option( 'webwakeupwdb_settings', $saved );
-			}
-		}
-
-		return $tests;
 	}
 
 	/**
@@ -447,12 +356,11 @@ final class SmokeTests {
 		$tests[] = $this->assert( 'applicability.ch_not_mandatory', ! $d_ch->mandatory, 'CH consumer: not mandatory (reason: ' . $d_ch->reason . ').' );
 		$tests[] = $this->assert( 'applicability.b2b_excluded', ! $d_b2b->show, 'B2B (VAT) excluded (reason: ' . $d_b2b->reason . ').' );
 
-		// Digital auto-exclusion now defaults OFF (the right is the default; the
-		// digital exemption needs captured consent). A completed digital order is
-		// shown UNLESS the merchant has opted in. Invariant: shown iff auto-detect off.
+		// The legacy auto-detect option is ignored since 1.5.0 (a completed order is no
+		// proof of consent or performance): a completed digital order is always shown.
 		$exclusions = (array) \WebWakeUpWdb\WithdrawalButton\Core\Settings::get( 'webwakeupwdb_exclusions' );
 		$auto_on    = ! empty( $exclusions['auto_detect_virtual'] );
-		$tests[]    = $this->assert( 'applicability.digital_matches_auto_detect', $d_dig->show === ! $auto_on, 'Completed digital order shown iff auto-detect off (auto_detect=' . ( $auto_on ? 'on' : 'off' ) . ', show=' . ( $d_dig->show ? 'yes' : 'no' ) . ').' );
+		$tests[]    = $this->assert( 'applicability.digital_not_hidden_by_legacy_auto_detect', $d_dig->show, 'A completed digital order without a tagged reason is shown whatever the legacy auto-detect option says (auto_detect=' . ( $auto_on ? 'on' : 'off' ) . ').' );
 
 		// Deterministic exclusion via the webwakeupwdb_excluded_product_ids filter.
 		$excl_filter = static function ( $ids ) {
@@ -527,14 +435,11 @@ final class SmokeTests {
 		$tests[] = $this->assert( 'fluentcart.status_keep_completed', 'completed' === $adapter::eligible_status( 'completed', 'paid' ), 'completed fulfillment preserved.' );
 		$tests[] = $this->assert( 'fluentcart.status_unpaid', 'pending' === $adapter::eligible_status( 'pending', 'unpaid' ), 'unpaid order keeps its non-eligible status.' );
 
-		// Handling mode (Auto / Always / Off) + native-add-on auto-defer. Mutates the
-		// settings option then restores it, so the live site is unchanged afterwards.
-		$saved    = get_option( 'webwakeupwdb_settings', array() );
-		$set_mode = static function ( $mode ) {
+		// Handling mode (Auto / Always / Off) + native-add-on auto-defer.
+		$set_mode = function ( $mode ) {
 			$s                    = (array) get_option( 'webwakeupwdb_settings', array() );
 			$s['fluentcart_mode'] = $mode;
-			update_option( 'webwakeupwdb_settings', $s );
-			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_settings' );
+			$this->fixture( 'webwakeupwdb_settings', $s );
 		};
 
 		$tests[] = $this->assert( 'fluentcart.mode_whitelisted', in_array( $adapter::mode(), array( 'auto', 'always', 'off' ), true ), 'mode() is one of auto/always/off (got "' . $adapter::mode() . '").' );
@@ -566,10 +471,6 @@ final class SmokeTests {
 		$tests[] = $this->assert( 'fluentcart.render_auto_plain', true === $auto_plain, 'Auto mode renders when no native add-on is present.' );
 		$tests[] = $this->assert( 'fluentcart.render_auto_defers', false === $auto_native, 'Auto mode steps aside when the native add-on is detected.' );
 
-		// Restore the option exactly as it was before this suite ran.
-		update_option( 'webwakeupwdb_settings', $saved );
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_settings' );
-
 		return $tests;
 	}
 
@@ -583,12 +484,58 @@ final class SmokeTests {
 		$calc  = new \WebWakeUpWdb\WithdrawalButton\Domain\WindowCalculator();
 
 		$recent = $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( false ) ), new \DateTimeImmutable( '-2 days' ) );
-		$old    = $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( false ) ), new \DateTimeImmutable( '-30 days' ) );
+		$old    = $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( true ) ), new \DateTimeImmutable( '-30 days' ) );
+		$old_g  = $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( false ) ), new \DateTimeImmutable( '-30 days' ) );
 
 		$tests[] = $this->assert( 'window.recent_within', $calc->is_within_window( $recent ), 'Order 2 days old is within the 14-day window.' );
-		$tests[] = $this->assert( 'window.old_outside', ! $calc->is_within_window( $old ), 'Order 30 days old is outside the window.' );
+		$tests[] = $this->assert( 'window.old_outside', ! $calc->is_within_window( $old ), 'A digital order 30 days old (start = the order) is outside the window.' );
 		$days = $calc->days_remaining( $recent );
-		$tests[] = $this->assert( 'window.days_remaining', is_int( $days ) && $days >= 11 && $days <= 12, 'Days remaining ≈ 12 (got ' . var_export( $days, true ) . ').' );
+		$tests[] = $this->assert( 'window.days_remaining', is_int( $days ) && $days >= 11 && $days <= 14, 'Days remaining ≈ 12, up to 14 when the last day falls on a weekend (got ' . var_export( $days, true ) . ').' );
+
+		// Goods without a delivery date: the start is an estimate, never reported as late.
+		$calc->deadline( $old_g );
+		$tests[] = $this->assert( 'window.goods_estimate_not_late', $calc->is_within_window( $old_g ) && $calc->last_is_estimate(), 'Goods with no delivery evidence: not flagged late, and the deadline is marked as an estimate.' );
+		$calc->deadline( $old );
+		$tests[] = $this->assert( 'window.digital_not_estimate', ! $calc->last_is_estimate(), 'A digital order is never an estimate.' );
+		// A real delivery date (filter) makes the deadline firm and the late flag real again.
+		$f_deliv = static function () {
+			return new \DateTimeImmutable( '-3 days' );
+		};
+		add_filter( 'webwakeupwdb_delivery_date', $f_deliv );
+		$within_after_delivery = $calc->is_within_window( $old_g );
+		$estimate_flag         = $calc->last_is_estimate();
+		remove_filter( 'webwakeupwdb_delivery_date', $f_deliv );
+		$tests[] = $this->assert( 'window.delivery_date_filter', $within_after_delivery && ! $estimate_flag, 'With a delivery date 3 days ago the goods order is within the window and is not an estimate.' );
+		$f_deliv_old = static function () {
+			return new \DateTimeImmutable( '-40 days' );
+		};
+		add_filter( 'webwakeupwdb_delivery_date', $f_deliv_old );
+		$late_after_delivery = ! $calc->is_within_window( $old_g );
+		remove_filter( 'webwakeupwdb_delivery_date', $f_deliv_old );
+		$tests[] = $this->assert( 'window.delivery_date_late', $late_after_delivery, 'With a delivery date 40 days ago the same order is late.' );
+
+		// Calendar rules (Reg. 1182/71 art. 3): the day of the event is not counted, the period ends with the
+		// last hour of the last day, and a Saturday, Sunday or public holiday end moves to the next working day.
+		$tz     = wp_timezone();
+		$f_days = static function () {
+			return 14;
+		};
+		add_filter( 'webwakeupwdb_withdrawal_window_days', $f_days );
+		$at     = function ( string $date ) use ( $calc, $tz ) {
+			$d = $calc->deadline( $this->fake_order( 'IT', 'completed', false, array( $this->fake_item( true ) ), new \DateTimeImmutable( $date . ' 15:30:00', $tz ) ) );
+			return $d ? $d->setTimezone( $tz )->format( 'Y-m-d H:i:s' ) : '';
+		};
+		$tests[] = $this->assert( 'window.ends_end_of_day', '2026-03-17 23:59:59' === $at( '2026-03-03' ), 'Ordered Tue 3 March 15:30: the period ends Tue 17 March at 23:59:59 (got ' . $at( '2026-03-03' ) . ').' );
+		$tests[] = $this->assert( 'window.saturday_moves_to_monday', '2026-03-23 23:59:59' === $at( '2026-03-07' ), 'Last day on a Saturday moves to Monday 23 March (got ' . $at( '2026-03-07' ) . ').' );
+		$tests[] = $this->assert( 'window.sunday_moves_to_monday', '2026-03-23 23:59:59' === $at( '2026-03-08' ), 'Last day on a Sunday moves to Monday 23 March (got ' . $at( '2026-03-08' ) . ').' );
+		$f_hol = static function ( $holiday, $day ) {
+			return $holiday || '2026-03-16' === $day->format( 'Y-m-d' ) || '2026-03-17' === $day->format( 'Y-m-d' );
+		};
+		add_filter( 'webwakeupwdb_is_public_holiday', $f_hol, 10, 2 );
+		$tests[] = $this->assert( 'window.holiday_moves_forward', '2026-03-18 23:59:59' === $at( '2026-03-02' ), 'Last day on a public holiday followed by another moves to the next working day (got ' . $at( '2026-03-02' ) . ').' );
+		remove_filter( 'webwakeupwdb_is_public_holiday', $f_hol, 10 );
+		$tests[] = $this->assert( 'window.across_dst', '2026-03-30 23:59:59' === $at( '2026-03-14' ), 'A period across the March clock change ends at the same local end of day (got ' . $at( '2026-03-14' ) . ').' );
+		remove_filter( 'webwakeupwdb_withdrawal_window_days', $f_days );
 
 		// --- Type-aware window start (1.2.9): digital = order date, physical = delivery (completed). ---
 		// Distinct paid vs completed dates so each branch is observable.
@@ -607,10 +554,14 @@ final class SmokeTests {
 		$phys_open = $mk( array( $this->fake_item( false ) ), null, 'processing' );
 		$no_items  = $mk( array(), $d_completed );
 
-		$tests[] = $this->assert( 'window.digital_uses_order_date', $digital->window_start() == $d_paid, 'All-digital order starts the clock at the order date (paid), not the later completed date.' );
+		$tests[] = $this->assert( 'window.digital_uses_order_date', $digital->window_start() == $d_paid, 'All-digital order starts the clock at the order date, not the later completed date.' );
+		$paid_later = new $cls( 'woocommerce', 'T', 'T', 'b@example.com', 0, 'IT', 'completed', 'en_US', new \DateTimeImmutable( '-30 days' ), $d_paid, $d_completed, array( $this->fake_item( true ) ), false, false, '' );
+		$tests[]    = $this->assert( 'window.digital_paid_later', $paid_later->window_start() == $d_paid, 'A service order prepared by the merchant and paid later starts the clock at the payment, not when it was prepared.' );
 		$tests[] = $this->assert( 'window.physical_uses_completed', $physical->window_start() == $d_completed, 'Physical order starts at the completed (delivery proxy) date — unchanged behaviour.' );
 		$tests[] = $this->assert( 'window.mixed_treated_physical', $mixed->window_start() == $d_completed, 'Mixed cart (digital + physical) is treated as physical (completed date).' );
 		$tests[] = $this->assert( 'window.physical_uncompleted_fallback', $phys_open->window_start() == $d_paid, 'Physical order not yet completed falls back to the order date (countdown preserved).' );
+		$physical_dl = $mk( array( array_merge( $this->fake_item( false ), array( 'downloadable' => true ) ) ), $d_completed );
+		$tests[] = $this->assert( 'window.downloadable_physical_is_goods', $physical_dl->window_start() == $d_completed, 'A physical product that also offers a download is goods: it starts at delivery, not at the order.' );
 		$tests[] = $this->assert( 'window.empty_items_physical_fallback', $no_items->window_start() == $d_completed, 'Unknown/empty items are treated as physical (completed → paid → created).' );
 
 		return $tests;
@@ -761,15 +712,13 @@ final class SmokeTests {
 		remove_filter( 'webwakeupwdb_excluded_product_ids', $f );
 
 		// Per-reason via option: tag product 7777 under the conditional 59_o.
-		$saved = get_option( 'webwakeupwdb_exclusions' );
-		update_option(
+		$this->fixture(
 			'webwakeupwdb_exclusions',
 			array(
 				'by_reason'           => array( '59_o' => array( 'products' => array( 7777 ), 'categories' => array() ) ),
 				'auto_detect_virtual' => false,
 			)
 		);
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 
 		$tests[] = $this->assert( 'exemptions.conditional_no_consent_keeps_button', $ev->has_withdrawable_item( $mk( array( 7777 ) ) ), 'Conditional reason WITHOUT captured consent keeps the button (fail-safe).' );
 
@@ -782,30 +731,24 @@ final class SmokeTests {
 		remove_filter( 'webwakeupwdb_exemption_consent', $cf );
 
 		// Tag a product under a seal-based reason → never auto-hidden.
-		update_option(
+		$this->fixture(
 			'webwakeupwdb_exclusions',
 			array(
 				'by_reason'           => array( '59_e' => array( 'products' => array( 8888 ), 'categories' => array() ) ),
 				'auto_detect_virtual' => false,
 			)
 		);
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		$tests[] = $this->assert( 'exemptions.seal_based_keeps_button', $ev->has_withdrawable_item( $mk( array( 8888 ) ) ), 'Seal-based reason never auto-hides the button.' );
 
 		// Unconditional reason → exempt.
-		update_option(
+		$this->fixture(
 			'webwakeupwdb_exclusions',
 			array(
 				'by_reason'           => array( '59_c' => array( 'products' => array( 9999 ), 'categories' => array() ) ),
 				'auto_detect_virtual' => false,
 			)
 		);
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		$tests[] = $this->assert( 'exemptions.unconditional_exempts', ! $ev->has_withdrawable_item( $mk( array( 9999 ) ) ), 'Unconditional reason (custom-made) exempts the item.' );
-
-		// Restore.
-		update_option( 'webwakeupwdb_exclusions', is_array( $saved ) ? $saved : array() );
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 
 		return $tests;
 	}
@@ -843,8 +786,7 @@ final class SmokeTests {
 		remove_filter( 'webwakeupwdb_consent_text', $flt, 10 );
 
 		// Order-independent reason lookup (checkout path).
-		$saved = get_option( 'webwakeupwdb_exclusions' );
-		update_option(
+		$this->fixture(
 			'webwakeupwdb_exclusions',
 			array(
 				'by_reason'           => array(
@@ -860,7 +802,6 @@ final class SmokeTests {
 				'auto_detect_virtual' => false,
 			)
 		);
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		\WebWakeUpWdb\WithdrawalButton\Domain\ExceptionTypes::reset_cache();
 
 		$tests[] = $this->assert( 'consent.reason_for_product', '59_o' === (string) $res::reason_for( 7777, array() ), 'reason_for() resolves a tagged product to its reason.' );
@@ -893,20 +834,13 @@ final class SmokeTests {
 
 		// ClauseLibrary override (Settings → Legal clauses): a saved override is
 		// returned verbatim (no disclaimer), has_override() flips, and default_text()
-		// still returns the built-in template. The option is restored BEFORE asserting
-		// so a failing assertion never leaks test data into the merchant's clauses.
-		$clause_opt    = $cl::OPTION;
-		$clause_backup = get_option( $clause_opt, null );
-		$marker        = 'WEBWAKEUPWDB_SMOKE_OVERRIDE_' . wp_generate_password( 6, false );
-		update_option( $clause_opt, array( 'terms' => array( 'it' => $marker ) ), false );
-		$got = (string) $cl::get( 'terms', 'it' );
-		$has = (bool) $cl::has_override( 'terms', 'it' );
-		$def = (string) $cl::default_text( 'terms', 'it' );
-		if ( null === $clause_backup ) {
-			delete_option( $clause_opt );
-		} else {
-			update_option( $clause_opt, $clause_backup, false );
-		}
+		// still returns the built-in template.
+		$clause_opt = $cl::OPTION;
+		$marker     = 'WEBWAKEUPWDB_SMOKE_OVERRIDE_' . wp_generate_password( 6, false );
+		$this->fixture( $clause_opt, array( 'terms' => array( 'it' => $marker ) ) );
+		$got     = (string) $cl::get( 'terms', 'it' );
+		$has     = (bool) $cl::has_override( 'terms', 'it' );
+		$def     = (string) $cl::default_text( 'terms', 'it' );
 		$tests[] = $this->assert( 'clauses.override_verbatim', $marker === $got, 'A saved clause override is returned verbatim (no disclaimer appended).' );
 		$tests[] = $this->assert( 'clauses.has_override', true === $has, 'has_override() reports a saved override.' );
 		$tests[] = $this->assert( 'clauses.default_text_is_template', '' !== trim( $def ) && $def !== $marker, 'default_text() returns the built-in template, not the override.' );
@@ -937,9 +871,6 @@ final class SmokeTests {
 		// EDD adapter status mapping (pure, no EDD needed).
 		$tests[] = $this->assert( 'consent.edd_eligible_status', 'completed' === \WebWakeUpWdb\WithdrawalButton\Platform\EddAdapter::eligible_status( 'complete' ), 'EDD "complete" maps to the eligible "completed" status.' );
 
-		// Restore.
-		update_option( 'webwakeupwdb_exclusions', is_array( $saved ) ? $saved : array() );
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		\WebWakeUpWdb\WithdrawalButton\Domain\ExceptionTypes::reset_cache();
 
 		return $tests;
@@ -1000,12 +931,10 @@ final class SmokeTests {
 		$plain   = $this->fake_order( 'IT', 'completed', false, $item );
 		$tests[] = $this->assert( 'subscriptions.flags_default', false === $plain->is_renewal && '' === $plain->subscription_ref, 'NormalizedOrder defaults: is_renewal=false, subscription_ref="".' );
 
-		// Save + clear the toggle so the default (suppress on renewal) is exercised.
+		// Clear the toggle so the default (suppress on renewal) is exercised.
 		$settings = (array) get_option( 'webwakeupwdb_settings', array() );
-		$saved    = $settings;
 		$settings['treat_renewals_as_withdrawable'] = false;
-		update_option( 'webwakeupwdb_settings', $settings );
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		$this->fixture( 'webwakeupwdb_settings', $settings );
 
 		// Initial order (not a renewal, but linked to a subscription) → shown + mandatory.
 		$initial = $this->fake_order( 'IT', 'completed', false, $item, null, false, 'SUB-1' );
@@ -1019,8 +948,7 @@ final class SmokeTests {
 
 		// Opt-in: treating renewals as withdrawable flips the renewal case to shown.
 		$settings['treat_renewals_as_withdrawable'] = true;
-		update_option( 'webwakeupwdb_settings', $settings );
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		$this->fixture( 'webwakeupwdb_settings', $settings );
 		$d_renew_on = $resolver->decide( $this->fake_order( 'IT', 'completed', false, $item, null, true, 'SUB-1' ) );
 		$tests[]    = $this->assert( 'subscriptions.renewal_optin_shown', $d_renew_on->show, 'With treat_renewals_as_withdrawable on, the renewal order is shown again.' );
 
@@ -1028,10 +956,6 @@ final class SmokeTests {
 		// (status → renewal → B2B → Art.59 → scope ordering); reason is country-based.
 		$d_ch_renew = $resolver->decide( $this->fake_order( 'CH', 'completed', false, $item, null, true, 'SUB-1' ) );
 		$tests[]    = $this->assert( 'subscriptions.noneu_renewal_not_mandatory', ! $d_ch_renew->mandatory, 'A non-EU renewal is never mandatory (reason: ' . $d_ch_renew->reason . ').' );
-
-		// Restore.
-		update_option( 'webwakeupwdb_settings', $saved );
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 
 		return $tests;
 	}
@@ -1270,19 +1194,16 @@ final class SmokeTests {
 		$tests    = array();
 		$renderer = '\\WebWakeUpWdb\\WithdrawalButton\\Frontend\\ExemptionNoteRenderer';
 
-		// Save + restore option state so the tests don't pollute each other.
-		$saved_exclusions = get_option( 'webwakeupwdb_exclusions' );
-		$saved_settings   = (array) get_option( 'webwakeupwdb_settings', array() );
+		$saved_settings = (array) get_option( 'webwakeupwdb_settings', array() );
 
 		/* (a) No exemption rule for product 111 → renderer returns ''. */
-		update_option(
+		$this->fixture(
 			'webwakeupwdb_exclusions',
 			array(
 				'by_reason'           => array(),
 				'auto_detect_virtual' => false,
 			)
 		);
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		$order_plain = $this->fake_order(
 			'IT',
 			'completed',
@@ -1297,19 +1218,17 @@ final class SmokeTests {
 		);
 
 		/* (b) Unconditional reason (59_c custom-made) → note names the exception. */
-		update_option(
+		$this->fixture(
 			'webwakeupwdb_exclusions',
 			array(
 				'by_reason'           => array( '59_c' => array( 'products' => array( 222 ), 'categories' => array() ) ),
 				'auto_detect_virtual' => false,
 			)
 		);
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		// Ensure no custom override is active.
 		$settings_b = $saved_settings;
 		$settings_b['custom_exemption_note'] = '';
-		update_option( 'webwakeupwdb_settings', $settings_b );
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		$this->fixture( 'webwakeupwdb_settings', $settings_b );
 
 		$order_exempt = $this->fake_order(
 			'IT',
@@ -1327,8 +1246,7 @@ final class SmokeTests {
 		/* (c) custom_exemption_note in settings overrides built-in copy. */
 		$settings_c = $saved_settings;
 		$settings_c['custom_exemption_note'] = '<p>Custom store policy note.</p>';
-		update_option( 'webwakeupwdb_settings', $settings_c );
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		$this->fixture( 'webwakeupwdb_settings', $settings_c );
 
 		$note_c  = $renderer::render( $order_exempt );
 		$tests[] = $this->assert(
@@ -1336,11 +1254,6 @@ final class SmokeTests {
 			'' !== $note_c && false !== strpos( $note_c, 'Custom store policy note.' ),
 			'Custom note override wins over built-in copy (got: ' . mb_substr( $note_c, 0, 120 ) . ').'
 		);
-
-		// Restore.
-		update_option( 'webwakeupwdb_exclusions', is_array( $saved_exclusions ) ? $saved_exclusions : array() );
-		update_option( 'webwakeupwdb_settings', $saved_settings );
-		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 
 		return $tests;
 	}

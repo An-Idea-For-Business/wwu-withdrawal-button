@@ -103,13 +103,14 @@ final class Assets {
 				'restUrl'   => esc_url_raw( rest_url( WEBWAKEUPWDB_REST_NAMESPACE . '/' ) ),
 				'restNonce' => wp_create_nonce( 'wp_rest' ),
 				'i18n'      => array(
-					'submitting'   => __( 'Submitting…', 'wwu-withdrawal-button' ),
-					'confirming'   => __( 'Confirming…', 'wwu-withdrawal-button' ),
-					'genericError' => __( 'Something went wrong. Please try again.', 'wwu-withdrawal-button' ),
-					'confirmed'    => __( 'Your withdrawal has been registered. We have emailed you a confirmation.', 'wwu-withdrawal-button' ),
-					'step2Intro'   => __( 'Please confirm your withdrawal. This is the final step.', 'wwu-withdrawal-button' ),
-					'lookupSubmit' => __( 'Find my order', 'wwu-withdrawal-button' ),
-					'lookupFailed' => __( 'If those details match an eligible order, you can continue. Please check your order number and email and try again.', 'wwu-withdrawal-button' ),
+					'submitting'     => __( 'Submitting…', 'wwu-withdrawal-button' ),
+					'confirming'     => __( 'Confirming…', 'wwu-withdrawal-button' ),
+					'genericError'   => __( 'Something went wrong. Please try again.', 'wwu-withdrawal-button' ),
+					'receiptPending' => __( 'Your withdrawal has been registered. Your confirmation email will follow.', 'wwu-withdrawal-button' ),
+					'confirmed'      => __( 'Your withdrawal has been registered. We have emailed you a confirmation.', 'wwu-withdrawal-button' ),
+					'step2Intro'     => __( 'Please confirm your withdrawal. This is the final step.', 'wwu-withdrawal-button' ),
+					'lookupSubmit'   => __( 'Find my order', 'wwu-withdrawal-button' ),
+					'lookupFailed'   => __( 'If those details match an eligible order, you can continue. Please check your order number and email and try again.', 'wwu-withdrawal-button' ),
 				),
 			)
 		);

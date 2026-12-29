@@ -185,6 +185,22 @@ final class SettingsPage {
 			echo '<label><input type="checkbox" name="complianz_inject_terms" value="1" ' . checked( $inject_terms, true, false ) . ' /> ';
 			echo esc_html__( 'Add the withdrawal article (and the online / Annex I-B modality) to my Complianz Terms & Conditions.', 'wwu-withdrawal-button' ) . '</label>';
 			echo $this->complianz_preview( $docs->preview_elements( 'terms-conditions', $lang ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside complianz_preview().
+			$tc = \WebWakeUpWdb\WithdrawalButton\Compat\ComplianzDocuments::terms_withdrawal_state();
+			if ( $tc['article'] ) {
+				$public_url = \WebWakeUpWdb\WithdrawalButton\Frontend\WithdrawalUrl::public_page_url();
+				echo '<div class="wwu-ui-notice warning" style="margin:8px 0;max-width:860px;"><p style="margin:0 0 6px;">'
+					. esc_html__( 'Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice).', 'wwu-withdrawal-button' ) . '</p>';
+				if ( 'own' === $tc['mode'] ) {
+					echo '<p style="margin:0;">' . esc_html__( 'It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:', 'wwu-withdrawal-button' ) . ' ';
+				} else {
+					echo '<p style="margin:0;">' . esc_html__( 'It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose "Link to my own withdrawal function" and paste this URL:', 'wwu-withdrawal-button' ) . ' ';
+				}
+				echo '' !== $public_url ? '<code>' . esc_html( $public_url ) . '</code>' : esc_html__( '(no public withdrawal page is set yet: create one first)', 'wwu-withdrawal-button' );
+				if ( 'own' === $tc['mode'] && '' !== $tc['link'] ) {
+					echo '<br>' . esc_html__( 'Link currently set in Complianz:', 'wwu-withdrawal-button' ) . ' <code>' . esc_html( $tc['link'] ) . '</code>';
+				}
+				echo '</p></div>';
+			}
 		} else {
 			echo '<label><input type="checkbox" disabled /> ';
 			echo esc_html__( 'Add the withdrawal article to my Complianz Terms & Conditions.', 'wwu-withdrawal-button' ) . '</label>';
@@ -614,7 +630,7 @@ final class SettingsPage {
 
 		echo '<tr><th scope="row">' . esc_html__( 'Evidence retention (years)', 'wwu-withdrawal-button' ) . '</th><td>';
 		echo '<input type="number" name="retention_years" min="1" max="30" value="' . esc_attr( (string) $retention ) . '" class="small-text" />';
-		echo '<p class="description">' . esc_html__( 'How long to keep the immutable log (default 10 — the contract limitation period).', 'wwu-withdrawal-button' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'After this many years (default 10, the contract limitation period) the plugin erases the personal data of each log entry: the withdrawal statement (name, email, reason), the customer email column and the full IP address. It also erases the IP stored with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders, and the stored PDF receipts. A record of the erasure stays in the log, so the log remains verifiable.', 'wwu-withdrawal-button' ) . '</p>';
 		echo '</td></tr>';
 
 		$rfc = wp_parse_args(
@@ -1142,7 +1158,11 @@ final class SettingsPage {
 		echo '<summary class="wwu-ui-accordion-header"><span>' . esc_html__( 'Advanced (legacy auto-detect + privacy)', 'wwu-withdrawal-button' ) . '</span></summary>';
 		echo '<div class="wwu-ui-accordion-body">';
 
-		echo '<p style="margin:0 0 10px;"><label><input type="checkbox" name="exempt_auto_detect" value="1" ' . checked( $auto, true, false ) . '> <strong>' . esc_html__( 'Auto-exclude delivered digital (legacy)', 'wwu-withdrawal-button' ) . '</strong></label><br><span class="description">' . esc_html__( 'Treat virtual/downloadable items on completed orders as exempt. OFF by default — the proper path is the "Digital content with immediate access" reason with consent capture.', 'wwu-withdrawal-button' ) . '</span></p>';
+		echo '<p style="margin:0 0 10px;"><label><input type="checkbox" name="exempt_auto_detect" value="1" ' . checked( $auto, true, false ) . '> <strong>' . esc_html__( 'Auto-exclude delivered digital (legacy, no longer applied)', 'wwu-withdrawal-button' ) . '</strong></label><br><span class="description">' . esc_html__( 'This option no longer removes the right of withdrawal: a completed order is no proof of the customer\'s consent or of performance. Use the "Digital content with immediate access" or "Service fully performed" reasons, which capture the consent.', 'wwu-withdrawal-button' ) . '</span>';
+		if ( $auto ) {
+			echo '<br><strong style="color:#b32d2e;">' . esc_html__( 'This option is still switched on in your settings but is ignored. Orders it used to hide now show the withdrawal function; tag your digital products and services instead.', 'wwu-withdrawal-button' ) . '</strong>';
+		}
+		echo '</p>';
 
 		echo '<p style="margin:0;"><label><input type="checkbox" name="consent_capture_ip" value="1" ' . checked( $capture_ip, true, false ) . '> <strong>' . esc_html__( 'Store consumer IP with the consent', 'wwu-withdrawal-button' ) . '</strong></label><br><span class="description">' . esc_html__( 'Record the IP address alongside each captured consent as corroborating evidence. Stored only on the order (anonymised automatically after the retention period), never in the immutable log. Turn off to minimise personal data — the agreed wording, its hash and the timestamp remain.', 'wwu-withdrawal-button' ) . '</span></p>';
 
@@ -1305,8 +1325,6 @@ final class SettingsPage {
 		$exclusions['auto_detect_virtual'] = Sanitizer::bool( wp_unslash( $_POST['exempt_auto_detect'] ?? '' ) );
 		unset( $exclusions['excluded_product_ids'], $exclusions['excluded_category_ids'] );
 		update_option( 'webwakeupwdb_exclusions', $exclusions );
-		// The block-checkout field gating caches the conditional product ids; refresh it.
-		\WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent::flush_cache();
 
 		// Timestamp provider.
 		$timestamp = (array) get_option( 'webwakeupwdb_timestamp', array() );

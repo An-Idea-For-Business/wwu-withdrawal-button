@@ -37,7 +37,9 @@
 			return res.json().then( function ( json ) {
 				if ( ! res.ok ) {
 					var msg = ( json && json.message ) ? json.message : ( i18n.genericError || 'Error' );
-					throw new Error( msg );
+					var error = new Error( msg );
+					error.status = res.status;
+					throw error;
 				}
 				return ( json && Object.prototype.hasOwnProperty.call( json, 'data' ) ) ? json.data : json;
 			} );
@@ -51,6 +53,7 @@
 	 */
 	function initForm( wrap ) {
 		var orderRef = wrap.getAttribute( 'data-order-ref' ) || '';
+		var platform = wrap.getAttribute( 'data-platform' ) || '';
 		var key = wrap.getAttribute( 'data-key' ) || '';
 		var accessToken = wrap.getAttribute( 'data-access-token' ) || '';
 		var form = wrap.querySelector( '.webwakeupwdb-form' );
@@ -66,17 +69,25 @@
 		function readFields() {
 			var productCheckboxes = wrap.querySelectorAll( '[name="products[]"]:checked' );
 			var products = [];
+			var quantities = Object.create( null );
 			Array.prototype.forEach.call( productCheckboxes, function ( cb ) {
 				products.push( cb.value );
+				var qtyKey = cb.getAttribute( 'data-qty-key' );
+				var field = form.elements.namedItem( qtyKey ? 'product_qty_hex[' + qtyKey + ']' : 'product_qty[' + cb.value + ']' );
+				if ( field && field.value !== '' ) {
+					quantities[ cb.value ] = field.value;
+				}
 			} );
 			return {
 				order_ref: orderRef,
+				platform: platform,
 				key: key,
 				access_token: accessToken,
 				name: ( wrap.querySelector( '[name="name"]' ) || {} ).value || '',
 				email: ( wrap.querySelector( '[name="email"]' ) || {} ).value || '',
 				reason: ( wrap.querySelector( '[name="reason"]' ) || {} ).value || '',
-				products: products
+				products: products,
+				product_qty: quantities
 			};
 		}
 
@@ -91,11 +102,13 @@
 			ev.preventDefault();
 			var btn = form.querySelector( '.webwakeupwdb-continue' );
 			var fields = readFields();
+			var label = btn ? btn.textContent : '';
 			if ( btn ) {
 				btn.disabled = true;
 				btn.textContent = i18n.submitting || 'Submitting…';
 			}
 			post( 'withdrawal/statement', fields ).then( function ( res ) {
+				state.fields = fields;
 				state.requestUid = res.request_uid;
 				state.confirmToken = res.confirm_token;
 				form.setAttribute( 'hidden', 'hidden' );
@@ -104,6 +117,7 @@
 				showResult( err.message, true );
 				if ( btn ) {
 					btn.disabled = false;
+					btn.textContent = label;
 				}
 			} );
 		} );
@@ -112,12 +126,12 @@
 		confirmBtn.addEventListener( 'click', function () {
 			confirmBtn.disabled = true;
 			confirmBtn.textContent = i18n.confirming || 'Confirming…';
-			var body = readFields();
+			var body = state.fields;
 			body.request_uid = state.requestUid;
 			body.confirm_token = state.confirmToken;
-			post( 'withdrawal/confirm', body ).then( function () {
+			post( 'withdrawal/confirm', body ).then( function ( res ) {
 				step2.setAttribute( 'hidden', 'hidden' );
-				showResult( i18n.confirmed || 'Your withdrawal has been registered.', false );
+				showResult( ( res.receipt_sent === false ? i18n.receiptPending : i18n.confirmed ) || 'Your withdrawal has been registered.', false );
 			} ).catch( function ( err ) {
 				showResult( err.message, true );
 				confirmBtn.disabled = false;
@@ -152,13 +166,17 @@
 			post( 'withdrawal/lookup', { order_ref: orderRef, email: email } ).then( function ( res ) {
 				var url = new URL( window.location.href );
 				url.searchParams.set( 'webwakeupwdb_order', res.order_ref );
+				if ( res.platform ) {
+					url.searchParams.set( 'webwakeupwdb_platform', res.platform );
+				}
 				url.searchParams.set( 'access_token', res.access_token );
 				window.location.assign( url.toString() );
-			} ).catch( function () {
-				// Always the same generic message — never reveal which field failed.
+			} ).catch( function ( err ) {
+				// Same generic message whichever field failed. Two outcomes say what to do instead:
+				// several orders with this number (409) and too many attempts (429).
 				if ( result ) {
 					result.hidden = false;
-					result.textContent = i18n.lookupFailed || 'If those details match an eligible order, you can continue. Please check and try again.';
+					result.textContent = ( 409 === err.status || 429 === err.status ) ? err.message : i18n.lookupFailed || 'If those details match an eligible order, you can continue. Please check and try again.';
 					result.className = 'webwakeupwdb-result is-error';
 				}
 				if ( btn ) {

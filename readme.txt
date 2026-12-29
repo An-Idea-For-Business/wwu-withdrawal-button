@@ -2,9 +2,9 @@
 Contributors: mredodos, anideaforbusiness, webwakeup
 Tags: woocommerce, fluentcart, right of withdrawal, recesso, gdpr
 Requires at least: 5.8
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.4.2
+Stable tag: 1.5.0
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -55,7 +55,7 @@ That is the whole customer experience. Everything below exists to make it correc
 
 = Privacy & GDPR =
 
-* The log commits to an **anonymised IP**; the full IP lives separately and is **erased after a configurable retention** (10 years by default).
+* The log commits to an **anonymised IP**; the full IP lives separately. After a configurable retention (10 years by default) the plugin **erases the personal data of each log entry** (statement, customer email, full IP), the consent-record IPs and the stored PDF receipts, and records the erasure so the chain still verifies.
 * A **Consent records** screen lists and exports the exemption consents (CSV). Two ready-to-paste privacy clauses are generated (withdrawal log + exemption-consent), on a legitimate-interest basis. The uninstaller keeps the evidence log by default (legal hold) unless you opt to erase it.
 
 = Documents & compliance =
@@ -103,7 +103,7 @@ The law does not name a "register", but the burden of proof is on you (Art. 6(9)
 Yes — and we recommend you do. A trusted timestamp gives you an independent **"data certa"**: proof of the exact moment a withdrawal was received, which is the fact the statutory 14-day deadline turns on and the hardest thing to prove after the fact. **OpenTimestamps** is free, needs no account, and provides an independently-verifiable Bitcoin-anchored proof; a pluggable **RFC 3161 / eIDAS** qualified-timestamp provider is available for the strongest "data certa". It is **off by default** (WordPress.org requires external connections to be opt-in) and only an anonymous one-way hash is ever sent — never personal data — so turn it on in **Settings → Receipt & evidence** (the Dashboard checklist links you straight there).
 
 = Which PHP version do I need? What about PHP 7.4? =
-The build in the WordPress.org directory requires **PHP 8.1+** (it bundles the latest Dompdf 3.x PDF engine, whose dependencies need 8.1). If your host still runs **PHP 7.4 or 8.0**, the directory simply will not offer you this update — install the **PHP 7.4-compatible build** from our GitHub releases instead (identical features, Dompdf pinned to the 2.x line). That legacy build is a courtesy bridge and **will not be maintained forever**: PHP 7.4 reached end-of-life in November 2022, so please plan to move your store to PHP 8.1+ (it is faster and more secure), after which you get the directory version with automatic updates.
+The build in the WordPress.org directory requires **PHP 8.1+** (older versions no longer receive security fixes). If your host still runs **PHP 7.4 or 8.0**, the directory simply will not offer you this update — install the **PHP 7.4-compatible build** from our GitHub releases instead (identical features, same PDF engine). That legacy build is a courtesy bridge and **will not be maintained forever**: PHP 7.4 reached end-of-life in November 2022, so please plan to move your store to PHP 8.1+ (it is faster and more secure), after which you get the directory version with automatic updates.
 
 == External services ==
 
@@ -124,11 +124,53 @@ No other external services are used. The plugin does not load remote scripts, fo
 
 == Privacy ==
 
-The plugin records withdrawal declarations (name, identified contract, email, IP address, date and time) in an append-only, tamper-evident log on **your own server**, because Art. 54-bis requires this as legal evidence (GDPR Art. 6(1)(c)/(f)). It generates a ready-to-paste privacy clause for your policy. Data is retained for a configurable period (10 years by default), and the uninstaller keeps the evidence log by default (legal hold) unless you opt to erase it.
+The plugin records withdrawal declarations (name, identified contract, email, IP address, date and time) in an append-only, tamper-evident log on **your own server**, because Art. 54-bis requires this as legal evidence (GDPR Art. 6(1)(c)/(f)). It generates a ready-to-paste privacy clause for your policy. The personal data in each log entry (the statement with name, email and reason, the customer email and the full IP address) is retained for a configurable period (10 years by default) and then erased; a record of the erasure stays in the log, so the log remains verifiable. The uninstaller keeps the evidence log by default (legal hold) unless you opt to erase it.
 
-For the conditional Art. 59 exemptions, the plugin also stores the consumer's checkout consent + acknowledgement (the agreed wording, a hash, the date/time and — unless you turn it off — the IP) as evidence to prove the exemption is valid. The lawful basis is **legitimate interest** (GDPR Art. 6(1)(f); defence of legal claims), **not** GDPR consent. The IP lives only on the order (never in the immutable log) and is automatically anonymised once the retention period lapses. A second ready-to-paste privacy clause is generated for this processing.
+For the conditional Art. 59 exemptions, the plugin also stores the consumer's checkout consent + acknowledgement (the agreed wording, a hash, the date/time and — unless you turn it off — the IP) as evidence to prove the exemption is valid. The lawful basis is **legitimate interest** (GDPR Art. 6(1)(f); defence of legal claims), **not** GDPR consent. The IP lives with the order and is automatically erased once the retention period lapses. A second ready-to-paste privacy clause is generated for this processing.
 
 == Changelog ==
+
+= 1.5.0 =
+This release changes behaviour in several places, so read the points marked "Change".
+
+**Change: services and subscriptions**
+* **The button stays until the service is fully performed.** For products tagged *Service fully performed* (Art. 59(1)(a) Codice del consumo, Art. 16(a) Directive 2011/83/EU) the customer ticks a checkout box asking the service to start during the withdrawal period and acknowledging that, if they withdraw, they pay a proportionate amount for what was supplied. The right is lost only once the service has been fully performed, so the withdrawal button now stays on those orders until you mark that line as performed (WooCommerce order action *Withdrawal: mark services as fully performed*, one per service line, or the `webwakeupwdb_service_performed` filter). Consents already stored stay valid. To keep the old behaviour add `add_filter( 'webwakeupwdb_service_performed', '__return_true' );`.
+* **The old automatic "virtual product" exemption is ignored.** The legacy "auto-exclude delivered digital" option no longer removes the right (a completed order proves neither consent nor performance). Orders it used to hide now show the button again. Tag digital products with "Digital content with immediate access" instead.
+* **Subscriptions.** The automatic subscription cancellation applies only to subscriptions created by the withdrawn order (a renewal never cancels the subscription automatically); a late request ends the subscription at the end of the paid term instead of at once. The block checkout no longer shows the box on renewals.
+
+**Change: what can be withdrawn**
+* **Mixed orders** offer only the products the right covers and name the others (for example digital content whose right was lost at checkout). A whole-order request is recorded for the covered products only.
+* **Partial withdrawals and refunds** keep the button for what is left. A partial refund is told apart from a full one on every platform. The quantities chosen survive both steps and are capped to what is left.
+* **Goods without a delivery date** show "Check the delivery date": the period runs from delivery, so the date shown is an estimate and the order is never flagged late on that alone. Provide the real date with the `webwakeupwdb_delivery_date` filter. Digital content and services run from the payment. The period ends at the end of the last day (site time zone) and moves past Saturdays, Sundays and public holidays (Regulation (EEC) 1182/71); holidays come from the `webwakeupwdb_is_public_holiday` filter, no calendar is bundled.
+* Each contract in an order is judged on its own period, and two simultaneous confirmations of one statement record one withdrawal and send one receipt.
+
+**Change: platforms**
+* **Complianz:** with Complianz 7.x the clauses now reach the privacy statement and the Terms & Conditions (they matched nothing before), so they start appearing where the switches were already on. If your Complianz Terms already contain a withdrawal article, ours is not added a second time.
+* **FluentCart:** "Off" is really off on every FluentCart surface (checkout box, account menu, dashboard banner, form); the checkout acknowledgement is validated against the real cart; unpaid and authorised-only orders are not eligible; the automatic cancellation follows FluentCart's own result.
+* **Stores without WooCommerce:** Easy Digital Downloads-only and FluentCart-only sites can open and save the settings (the default capability is `manage_options` there).
+* **Order lookup and links:** a customer can look an order up by the number the shop prints, a link keeps the platform it came from (including for guests, and links issued by 1.4.2 keep working), a number shared by two platforms asks for the email link instead of guessing, and the order list includes Easy Digital Downloads orders and says when it stops. The confirmation address may differ from the order email.
+* Exemptions tagged by category or by parent product now match the variations of variable products, in the classic and the block checkout; the block checkout asks for the acknowledgement from the real cart.
+* The public "Right of withdrawal" notice is written for customers (the merchant disclaimer appears only in the admin preview); clauses and exemption notes are in German, French, Spanish and Swedish without English placeholders and say only what is true.
+
+**Evidence and personal data**
+* **Personal data in the evidence log is erased at the end of the retention period** ("retention years", default 10), and the erasure is recorded. The withdrawal statement (name, email, reason), the customer email column and the full IP address are blanked; the IP kept with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders and the stored PDF receipts go too. A chained "retention erased" entry names each row with a keyed digest of what stays, so the log still verifies and a row blanked by hand, or an erasure removed afterwards, is still reported. Erased entries show "Personal data erased on [date], end of the retention period".
+* **The log is verified in batches** and a database error is reported as "could not be verified" instead of "intact".
+* **Evidence is not lost on a hiccup:** a failed evidence write or acknowledgement is retried, survives a deactivation and an uninstall that keeps evidence, and a receipt that was not sent is never reported as sent. A database update the host does not allow (no ALTER right) keeps the old version, shows an admin notice and is retried every hour.
+* **Timestamps:** a proof is shown as confirmed only when the calendar returned a Bitcoin attestation; each pending proof is upgraded with the provider that created it; proofs from 1.4.2 are held until they pass that test.
+
+**Fixes also present in 1.4.2**
+* Shops that store WooCommerce orders as posts (not HPOS): the daily retention job read the same hundred oldest orders at every run and never erased the IP address from the consents of the others. It now reads only the orders that still have one to erase.
+* FluentCart: an order opened once with leading zeros in its number (004 for 4) kept a separate withdrawal record. The records are joined during the update.
+* A statement is confirmed on the order as it is at that moment: if a chosen product was replaced, or everything left became exempt, the customer is asked to start again.
+* A confirmation interrupted halfway (for example by the server's time limit) is completed at the customer's next attempt, receipt included, instead of being recorded twice.
+* A subscription switched to a product the order never sold is left to the merchant instead of being cancelled automatically.
+* The order email of a block checkout paid at once had no withdrawal link (the order was read while still pending); orders are now read again after they change, on the three platforms.
+* On WooCommerce up to 10.3 a receipt PDF could make the next WooCommerce email of the same request end in a fatal error (two versions of the same CSS parser). Fixed.
+* **Dompdf 3.1.6**, which closes published security advisories. The PHP 7.4 build now ships the same PDF engine.
+* The product checkbox of the withdrawal form stays next to the product name in themes that stretch form fields.
+* Uninstall always removes configuration, events and the plugin's cached values (transients); evidence is kept unless "erase on uninstall" is chosen, in which case it is removed on every platform. Scheduled events with arguments are removed on deactivation, on every site of a network.
+* The withdrawal form block loads the same assets as the shortcode, and the order lookup works without JavaScript.
+* Translations: all five languages (it, de, es, fr, sv) completed for every new string; the catalogue sources were restored after a translation-platform sync emptied about 110 entries per language.
 
 = 1.4.2 =
 * **Translations repaired and completed.** A translation-platform sync had emptied roughly 110 strings per language in the source catalogues, while the compiled files WordPress actually loads still contained them — so the next routine rebuild would have silently reverted those strings to English. The sources are restored and recompiled (Italian, German, Spanish, French and Swedish back to 99–100%), and the message introduced in 1.4.1 is now translated in all five languages. Translations only: no change to the withdrawal flow.
@@ -282,6 +324,9 @@ For the conditional Art. 59 exemptions, the plugin also stores the consumer's ch
 * Foundation: bootstrap, schema (immutable log + timestamp tables), debug stack, REST diagnostics.
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+Changes behaviour: the button stays on services until you mark them performed, mixed orders offer only covered products, Complianz clauses appear where switched on, and personal data in the log is erased after the retention period. Fixes email errors up to WooCommerce 10.3. Read the changelog.
 
 = 1.2.13 =
 Partial withdrawal now lets the customer pick a quantity per item (e.g. 1 of 3) — an optional, no-JS number field; blank = the whole line. Shown on the receipt, dashboard and REST API. Informational and fully back-compatible (additive data). Issue #47.

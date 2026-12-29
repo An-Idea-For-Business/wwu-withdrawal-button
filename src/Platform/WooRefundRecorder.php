@@ -78,6 +78,7 @@ final class WooRefundRecorder {
 				'customer_email' => (string) $order->get_billing_email(),
 				'event'          => 'refund_issued',
 				'payload'        => array(
+					'partial'   => ! WooCommerceAdapter::fully_refunded( $order ),
 					'amount'    => $amount,
 					'currency'  => (string) $order->get_currency(),
 					'refund_id' => (int) $refund_id,

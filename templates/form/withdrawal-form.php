@@ -8,12 +8,14 @@
  * REST endpoints; this template degrades to a clear message without JS.
  *
  * @var string   $order_ref      Order reference.
+ * @var string   $platform       Platform (adapter key) the order belongs to.
  * @var string   $order_number   Human order number.
  * @var string   $name           Pre-filled name.
  * @var string   $email          Pre-filled email.
  * @var string   $withdraw_label Statutory withdrawal label.
  * @var string   $confirm_label  Statutory confirmation label (only these words).
  * @var int|null $days_remaining Days left, or null.
+ * @var string[] $exempt_items   Names of the products of this order the right does not cover.
  *
  * @package WebWakeUpWdb\WithdrawalButton
  */
@@ -32,6 +34,7 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 ?>
 <div class="webwakeupwdb-form-wrap" data-no-translation
 	data-order-ref="<?php echo esc_attr( $order_ref ); ?>"
+	data-platform="<?php echo esc_attr( $platform ?? '' ); ?>"
 	data-key="<?php echo esc_attr( $webwakeupwdb_key ); ?>"
 	data-access-token="<?php echo esc_attr( $webwakeupwdb_token ); ?>">
 
@@ -39,16 +42,13 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 
 	<?php
 	// Reassuring, plain-language explanation of the process (UX + transparency).
-	echo \WebWakeUpWdb\WithdrawalButton\Frontend\Template::render( 'partials/consumer-guidance.php' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the partial escapes its own output.
+	echo \WebWakeUpWdb\WithdrawalButton\Frontend\Template::render( 'partials/consumer-guidance.php', isset( $guidance_order ) ? array( 'guidance_order' => $guidance_order ) : array() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the partial escapes its own output.
 	?>
-
-	<noscript>
-		<p class="webwakeupwdb-noscript"><?php esc_html_e( 'JavaScript is required to use the withdrawal form. You may also use the model withdrawal form provided in our terms.', 'wwu-withdrawal-button' ); ?></p>
-	</noscript>
 
 	<form class="webwakeupwdb-form" data-step="1" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 		<input type="hidden" name="action" value="webwakeupwdb_noscript_statement" />
 		<input type="hidden" name="order_ref" value="<?php echo esc_attr( $order_ref ); ?>" />
+		<input type="hidden" name="platform" value="<?php echo esc_attr( $platform ?? '' ); ?>" />
 		<input type="hidden" name="key" value="<?php echo esc_attr( $webwakeupwdb_key ); ?>" />
 		<input type="hidden" name="access_token" value="<?php echo esc_attr( $webwakeupwdb_token ); ?>" />
 		<?php wp_nonce_field( 'webwakeupwdb_noscript' ); ?>
@@ -81,7 +81,7 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 				}
 			?>
 			<label class="webwakeupwdb-products-item">
-				<input type="checkbox" name="products[]" value="<?php echo esc_attr( $item_name ); ?>" />
+				<input type="checkbox" name="products[]" data-qty-key="<?php echo esc_attr( bin2hex( $item_name ) ); ?>" value="<?php echo esc_attr( $item_name ); ?>" />
 				<?php echo esc_html( $item_name ); ?>
 			</label>
 			<?php if ( $item_qty > 1 ) : ?>
@@ -90,11 +90,17 @@ $webwakeupwdb_token = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_u
 					/* translators: %d is the quantity the consumer ordered. */
 					printf( esc_html__( 'Quantity to withdraw (of %d):', 'wwu-withdrawal-button' ), (int) $item_qty );
 				?></span>
-				<input type="number" name="product_qty[<?php echo esc_attr( $item_name ); ?>]" min="1" max="<?php echo esc_attr( (string) $item_qty ); ?>" step="1" inputmode="numeric" placeholder="<?php echo esc_attr( sprintf( /* translators: %d: ordered quantity. */ __( 'all %d', 'wwu-withdrawal-button' ), (int) $item_qty ) ); ?>" />
+				<input type="number" name="product_qty_hex[<?php echo esc_attr( bin2hex( $item_name ) ); ?>]" min="1" max="<?php echo esc_attr( (string) $item_qty ); ?>" step="1" inputmode="numeric" placeholder="<?php echo esc_attr( sprintf( /* translators: %d: ordered quantity. */ __( 'all %d', 'wwu-withdrawal-button' ), (int) $item_qty ) ); ?>" />
 			</label>
 			<?php endif; ?>
 			<?php endforeach; ?>
 		</fieldset>
+		<?php endif; ?>
+		<?php if ( ! empty( $exempt_items ) && is_array( $exempt_items ) ) : ?>
+		<p class="webwakeupwdb-products-help webwakeupwdb-products-exempt"><?php
+			/* translators: %s: comma-separated product names. */
+			echo esc_html( sprintf( __( 'Not included, because the right of withdrawal does not apply: %s.', 'wwu-withdrawal-button' ), implode( ', ', $exempt_items ) ) );
+		?></p>
 		<?php endif; ?>
 
 		<p class="webwakeupwdb-actions">

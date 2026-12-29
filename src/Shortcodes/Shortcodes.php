@@ -21,7 +21,7 @@ namespace WebWakeUpWdb\WithdrawalButton\Shortcodes;
 use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Core\Settings;
 use WebWakeUpWdb\WithdrawalButton\Frontend\ExemptionNoteRenderer;
-use WebWakeUpWdb\WithdrawalButton\Frontend\GuestAccess;
+use WebWakeUpWdb\WithdrawalButton\Frontend\OrderAccess;
 use WebWakeUpWdb\WithdrawalButton\Frontend\Template;
 use WebWakeUpWdb\WithdrawalButton\Frontend\WithdrawalUrl;
 use WebWakeUpWdb\WithdrawalButton\Legal\ClauseLibrary;
@@ -37,6 +37,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Shortcode registrar.
  */
 final class Shortcodes {
+
+	/**
+	 * Whether the last order resolution found the reference on more than one of the caller's platforms.
+	 *
+	 * @var bool
+	 */
+	private bool $ambiguous = false;
 
 	/**
 	 * Register all shortcodes.
@@ -55,8 +62,7 @@ final class Shortcodes {
 	/**
 	 * [webwakeupwdb_policy] — render the consolidated "Right of withdrawal — information
 	 * notice", assembled live from the merchant's settings + selected Art. 59
-	 * exemptions. Carries the global "complements, not replaces / have your lawyer
-	 * review it" disclaimer. Optional atts: lang (override), sections (csv allow-list).
+	 * exemptions. Consumer-facing: no merchant disclaimer. Optional atts: lang (override), sections (csv allow-list).
 	 *
 	 * @param array|string $atts Attributes.
 	 * @return string
@@ -69,7 +75,7 @@ final class Shortcodes {
 		}
 		$doc = \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::build( sanitize_text_field( (string) $atts['lang'] ), $opts );
 
-		return '<div class="webwakeupwdb-policy-wrap">' . \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::disclaimer_html() . $doc->to_html() . '</div>';
+		return '<div class="webwakeupwdb-policy-wrap">' . $doc->to_html() . '</div>';
 	}
 
 	/**
@@ -84,7 +90,7 @@ final class Shortcodes {
 		if ( ! $ctx ) {
 			return '';
 		}
-		list( $adapter, $order ) = $ctx;
+		list( $adapter, $order, $cred ) = $ctx;
 		if ( ! Services::instance()->applicability->decide( $order )->show ) {
 			return '';
 		}
@@ -93,7 +99,7 @@ final class Shortcodes {
 		return Template::render(
 			'button/withdrawal-button.php',
 			array(
-				'url'            => $this->form_url( $order ),
+				'url'            => $this->form_url( $adapter, $order, $cred ),
 				'label'          => $services->labels->withdraw_label( $order->country, $locale ),
 				'days_remaining' => $services->window->days_remaining( $order ),
 			)
@@ -120,11 +126,18 @@ final class Shortcodes {
 			return \WebWakeUpWdb\WithdrawalButton\Frontend\EligibleOrders::render_for_user( get_current_user_id() );
 		}
 
-		$ctx = $this->resolve_order_access( $order_ref );
+		$this->ambiguous = false;
+		$ctx             = $this->resolve_order_access( $order_ref );
 		if ( ! $ctx ) {
-			return '<p class="webwakeupwdb-notice">' . esc_html__( 'Order not found or access could not be verified.', 'wwu-withdrawal-button' ) . '</p>';
+			return '<p class="webwakeupwdb-notice">' . esc_html( $this->ambiguous ? OrderAccess::ambiguous_message() : __( 'Order not found or access could not be verified.', 'wwu-withdrawal-button' ) ) . '</p>';
 		}
 		list( $adapter, $order ) = $ctx;
+
+		// FluentCart handling switched off (or deferred to FluentCart's own add-on): no new
+		// withdrawal is started from our public form either.
+		if ( 'fluentcart' === $order->platform && ! \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter::should_render() ) {
+			return '<p class="webwakeupwdb-notice">' . esc_html__( 'The right of withdrawal is not available for this order.', 'wwu-withdrawal-button' ) . '</p>';
+		}
 
 		// Close the direct-shortcode path: a renewal order (or any order the
 		// applicability engine excludes) must not render the two-step form even when
@@ -150,17 +163,21 @@ final class Shortcodes {
 		$services = Services::instance();
 		$locale   = $this->locale( $order );
 		$user     = wp_get_current_user();
+		$scope    = new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order );
 		return Template::render(
 			'form/withdrawal-form.php',
 			array(
 				'order_ref'      => $order->order_ref,
+				'platform'       => $order->platform,
 				'order_number'   => $order->number,
 				'name'           => $user->exists() ? $user->display_name : '',
 				'email'          => $order->email,
 				'withdraw_label' => $services->labels->withdraw_label( $order->country, $locale ),
 				'confirm_label'  => $services->labels->confirm_label( $order->country, $locale ),
 				'days_remaining' => $services->window->days_remaining( $order ),
-				'items'          => $order->items,
+				'items'          => array_values( $scope->choices() ),
+				'exempt_items'   => $scope->exempt,
+				'guidance_order' => $order,
 			)
 		);
 	}
@@ -178,7 +195,7 @@ final class Shortcodes {
 			return '';
 		}
 		list( $adapter, $order ) = $ctx;
-		$status = (string) $adapter->get_meta( $order->order_ref, 'status' );
+		$status                  = \WebWakeUpWdb\WithdrawalButton\Frontend\EligibleOrders::request_status_label( $adapter, $order->order_ref, $order );
 		if ( '' === $status ) {
 			return '<p class="webwakeupwdb-notice">' . esc_html__( 'No withdrawal request for this order.', 'wwu-withdrawal-button' ) . '</p>';
 		}
@@ -254,48 +271,45 @@ final class Shortcodes {
 	 * Resolve an order + verify the caller may access it.
 	 *
 	 * @param string $order_ref Order reference.
-	 * @return array{0:OrderDataSource,1:NormalizedOrder}|null
+	 * @return array{0:OrderDataSource,1:NormalizedOrder,2:array}|null
 	 */
 	private function resolve_order_access( string $order_ref ): ?array {
-		if ( '' === $order_ref ) {
-			return null;
+		$cred  = OrderAccess::credentials(
+			array(
+				'platform'     => isset( $_GET['webwakeupwdb_platform'] ) ? wp_unslash( $_GET['webwakeupwdb_platform'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				'key'          => isset( $_GET['key'] ) ? wp_unslash( $_GET['key'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				'access_token' => isset( $_GET['access_token'] ) ? wp_unslash( $_GET['access_token'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			)
+		);
+		$found = OrderAccess::resolve( $order_ref, $cred );
+		if ( 'ambiguous' === $found['state'] ) {
+			$this->ambiguous = true;
 		}
-		$adapter = Services::instance()->platforms->resolve_for_order( $order_ref );
-		if ( ! $adapter ) {
-			return null;
-		}
-		$order = $adapter->get_order( $order_ref );
-		if ( ! $order ) {
-			return null;
-		}
-
-		$user_id = get_current_user_id();
-		if ( $user_id > 0 && $adapter->verify_owner( $order_ref, $user_id ) ) {
-			return array( $adapter, $order );
-		}
-		$key = isset( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( '' !== $key && $adapter->verify_guest_key( $order_ref, $key ) ) {
-			return array( $adapter, $order );
-		}
-		$access = isset( $_GET['access_token'] ) ? sanitize_text_field( wp_unslash( $_GET['access_token'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( '' !== $access && GuestAccess::verify( $order_ref, $order->email, $access ) ) {
-			return array( $adapter, $order );
-		}
-		return null;
+		return 'ok' === $found['state'] ? array( $found['adapter'], $found['order'], $cred ) : null;
 	}
 
 	/**
 	 * Build the withdrawal-form URL for an order, viewer-aware.
 	 *
-	 * Delegates to the shared WithdrawalUrl helper: logged-in customers get the
-	 * My Account endpoint, guests get the public form page (no login) carrying the
-	 * order key. See WithdrawalUrl::resolve().
+	 * Owners need no credential. Otherwise resolution established that either
+	 * the key or the token belongs to this order. Never forward both.
 	 *
-	 * @param NormalizedOrder $order Order.
+	 * @param OrderDataSource $adapter Adapter that proved access.
+	 * @param NormalizedOrder $order   Order.
+	 * @param array           $cred    Sanitized credentials.
 	 * @return string
 	 */
-	private function form_url( NormalizedOrder $order ): string {
-		return WithdrawalUrl::resolve( $order->order_ref );
+	private function form_url( OrderDataSource $adapter, NormalizedOrder $order, array $cred ): string {
+		$key   = '';
+		$token = '';
+		if ( ! OrderAccess::has_access( $adapter, $order, array() ) ) {
+			if ( '' !== $cred['key'] && $adapter->verify_guest_key( $order->order_ref, $cred['key'] ) ) {
+				$key = $cred['key'];
+			} else {
+				$token = $cred['access_token'];
+			}
+		}
+		return OrderAccess::with_platform( WithdrawalUrl::resolve( $order->order_ref, $key, $order->platform, $token ), $order->platform );
 	}
 
 	/**

@@ -35,12 +35,19 @@ final class WithdrawalRequest {
 
 	/**
 	 * Optional per-line quantity the consumer is withdrawing from (map: product name => int).
-	 * Recorded ONLY when the consumer entered a partial quantity; a missing entry means the
+	 * Normalized at submission. In legacy records a missing entry means the
 	 * whole line. Additive — `products` keeps its flat-string shape (frozen log + REST contract).
 	 *
 	 * @var array<string,int>
 	 */
 	public array $product_quantities = array();
+
+	/**
+	 * Invalid selections must never become implicit whole-order requests.
+	 *
+	 * @var bool
+	 */
+	public $valid_selection = true;
 
 	/**
 	 * Constructor.
@@ -75,41 +82,61 @@ final class WithdrawalRequest {
 			self::cap( sanitize_textarea_field( (string) ( $data['reason'] ?? '' ) ), 2000 )
 		);
 
-		/* Sanitise the optional products list (DoS guards: 50 items max, 200 chars each). */
-		$raw_products = isset( $data['products'] ) && is_array( $data['products'] ) ? $data['products'] : array();
-		$sanitized    = array();
-		foreach ( array_slice( $raw_products, 0, 50 ) as $item ) {
-			$v = self::cap( sanitize_text_field( (string) $item ), 200 );
-			if ( '' !== $v ) {
-				$sanitized[] = $v;
-			}
+		$products = $data['products'] ?? array();
+		$raw_qty  = $data['product_qty'] ?? array();
+		if ( ! is_array( $products ) || ! is_array( $raw_qty ) || count( $products ) > 50 ) {
+			$instance->valid_selection = false;
+			$raw_qty                   = (array) $raw_qty;
 		}
-		$instance->products = array_values( $sanitized );
-
-		/*
-		 * Sanitise the optional per-product quantities (map: name => int). Same 50-key DoS
-		 * cap as the products list. A value is kept ONLY when it is a positive int for a
-		 * product that is also selected; a blank/invalid value is dropped, which means
-		 * "the whole line" (fail-open toward the consumer's right). The shipped form leaves
-		 * the field blank by default, so an untouched line records nothing.
-		 */
-		$raw_qty   = isset( $data['product_qty'] ) && is_array( $data['product_qty'] ) ? $data['product_qty'] : array();
-		$selected  = array_flip( $instance->products );
-		$qty_clean = array();
-		foreach ( array_slice( $raw_qty, 0, 50, true ) as $name => $qty ) {
-			$name = self::cap( sanitize_text_field( (string) $name ), 200 );
-			if ( '' === $name || ! isset( $selected[ $name ] ) ) {
+		foreach ( array_slice( (array) $products, 0, 50 ) as $item ) {
+			$name = is_string( $item ) || is_int( $item ) ? self::product_name( (string) $item ) : '';
+			if ( '' === $name ) {
+				$instance->valid_selection = false;
 				continue;
 			}
-			$q = (int) $qty;
-			if ( $q < 1 ) {
+			$instance->products[] = $name;
+			$key                  = array_key_exists( $item, $raw_qty ) ? $item : $name;
+			$qty                  = array_key_exists( $key, $raw_qty ) ? $raw_qty[ $key ] : '';
+			if ( '' === $qty ) {
 				continue;
 			}
-			$qty_clean[ $name ] = min( $q, 100000 );
+			if ( ( ! is_int( $qty ) && ! is_string( $qty ) ) || ! preg_match( '/^[1-9][0-9]*$/D', (string) $qty ) ) {
+				$instance->valid_selection = false;
+				continue;
+			}
+			$instance->product_quantities[ $name ] = (int) $qty;
 		}
-		$instance->product_quantities = $qty_clean;
+		$instance->products = array_values( array_unique( $instance->products ) );
 
 		return $instance;
+	}
+
+	/**
+	 * Restore an already sanitized statement without applying input limits again.
+	 *
+	 * @param array $data Stored statement.
+	 * @return self
+	 */
+	public static function from_stored( array $data ): self {
+		$request                     = new self(
+			(string) ( $data['name'] ?? '' ),
+			(string) ( $data['order_ref'] ?? '' ),
+			(string) ( $data['email'] ?? '' ),
+			(string) ( $data['reason'] ?? '' )
+		);
+		$request->products           = (array) ( $data['products'] ?? array() );
+		$request->product_quantities = (array) ( $data['product_quantities'] ?? $data['product_qty'] ?? array() );
+		return $request;
+	}
+
+	/**
+	 * Apply the same comparison key to order lines and submitted names.
+	 *
+	 * @param string $name Product name.
+	 * @return string
+	 */
+	public static function product_name( string $name ): string {
+		return self::cap( sanitize_text_field( $name ), 200 );
 	}
 
 	/**

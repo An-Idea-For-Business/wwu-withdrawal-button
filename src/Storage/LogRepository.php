@@ -14,6 +14,7 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Storage;
 
+use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable;
 use WebWakeUpWdb\WithdrawalButton\Debug\Debug;
 
@@ -27,11 +28,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class LogRepository {
 
 	/**
-	 * Named lock used to serialise chain appends.
+	 * Retry hook for individual failed writes.
 	 *
 	 * @var string
 	 */
-	private const LOCK = 'webwakeupwdb_log_append';
+	public const RETRY_HOOK = 'webwakeupwdb_retry_evidence';
 
 	/**
 	 * Append a row to the immutable log.
@@ -46,9 +47,115 @@ final class LogRepository {
 	 *     @type string $ip_address     Raw IP (legal evidence).
 	 *     @type int    $ots_proof_id   Optional timestamp proof id.
 	 * }
-	 * @return int Inserted row id, or 0 on failure.
+	 * @return int Inserted row id, 0 on failure, or the negative id of the row that already confirms this request.
 	 */
 	public function append( array $row ): int {
+		$id = $this->insert( $row );
+		if ( 0 !== $id ) {
+			return $id;
+		}
+
+		// Keep personal data out of cron arguments. One job per failed write:
+		// two subscriptions and multiple mail attempts can share a UID and event.
+		$key                            = wp_generate_uuid4();
+		$row['payload']['submitted_at'] = $row['payload']['submitted_at'] ?? gmdate( 'Y-m-d\TH:i:s\Z' );
+		$queued                         = add_option( 'webwakeupwdb_evidence_' . $key, $row, '', false )
+			&& wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RETRY_HOOK, array( $key ) );
+		$this->alert( $row, $queued, $key );
+		return 0;
+	}
+
+	/**
+	 * Alert the merchant even when the evidence table itself is unavailable.
+	 *
+	 * @param array  $row    Failed event.
+	 * @param bool   $queued Whether recovery was scheduled.
+	 * @param string $key Recovery job ID.
+	 * @return void
+	 */
+	private function alert( array $row, bool $queued, string $key ): void {
+		$message  = $queued
+			? __( 'Evidence could not be saved. An automatic retry is scheduled.', 'wwu-withdrawal-button' )
+			: __( 'Evidence could not be saved or scheduled for retry. Please check the database and WP-Cron immediately.', 'wwu-withdrawal-button' );
+		$message .= ' ' . $row['event'] . ' — ' . $row['request_uid'];
+		set_transient( 'webwakeupwdb_evidence_failed', array( $key, $message ), WEEK_IN_SECONDS );
+		$adapter = Services::instance()->platforms->get( $row['platform'] );
+		if ( $adapter ) {
+			$adapter->add_note( $row['order_ref'], $message );
+		}
+	}
+
+	/**
+	 * Replay only the failed insert, never the withdrawal or mail side effects.
+	 *
+	 * @param string $key Opaque job ID.
+	 * @return void
+	 */
+	public function retry( string $key ): void {
+		$option = 'webwakeupwdb_evidence_' . $key;
+		$row    = get_option( $option );
+		if ( ! is_array( $row ) ) {
+			return;
+		}
+		$id = $this->insert( $row );
+		if ( ! $id ) {
+			if ( ! wp_schedule_single_event( time() + HOUR_IN_SECONDS, self::RETRY_HOOK, array( $key ) ) ) {
+				$this->alert( $row, false, $key );
+			}
+			return;
+		}
+		delete_option( $option );
+		$notice = get_transient( 'webwakeupwdb_evidence_failed' );
+		if ( ( $notice[0] ?? '' ) === $key ) {
+			delete_transient( 'webwakeupwdb_evidence_failed' );
+		}
+		if ( $id > 0 && 'confirmed' === $row['event'] ) {
+			$adapter = Services::instance()->platforms->get( $row['platform'] );
+			if ( $adapter ) {
+				$adapter->set_meta( $row['order_ref'], 'recovery_' . $row['request_uid'], array() );
+			}
+			do_action( 'webwakeupwdb_confirmation_recovered', $row['request_uid'] );
+		}
+	}
+
+	/**
+	 * Schedule again the waiting writes that lost their event, e.g. because the plugin was
+	 * deactivated in the meantime. Runs with the daily retention sweep and on activation.
+	 *
+	 * @return void
+	 */
+	public static function requeue(): void {
+		global $wpdb;
+		$prefix = 'webwakeupwdb_evidence_';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- this plugin's own options, normally none.
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT 200", $wpdb->esc_like( $prefix ) . '%' ) );
+		foreach ( (array) $names as $name ) {
+			$args = array( substr( (string) $name, strlen( $prefix ) ) );
+			if ( ! wp_next_scheduled( self::RETRY_HOOK, $args ) ) {
+				wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RETRY_HOOK, $args );
+			}
+		}
+	}
+
+	/**
+	 * Name of the lock that serialises appends to this site's log.
+	 *
+	 * Lock names belong to the whole database server, so the name includes the
+	 * database and the table prefix: two shops on one server never wait for each other.
+	 *
+	 * @return string
+	 */
+	public static function lock_name(): string {
+		return 'webwakeupwdb_' . md5( DB_NAME . '|' . LogTable::name() );
+	}
+
+	/**
+	 * Insert one event under the chain lock.
+	 *
+	 * @param array $row Evidence fields.
+	 * @return int Inserted ID, zero on failure, or the negative ID of an earlier confirmation of the same request.
+	 */
+	private function insert( array $row ): int {
 		global $wpdb;
 		$table = LogTable::name();
 
@@ -58,7 +165,7 @@ final class LogRepository {
 		// Acquire the append lock so prev_hash reflects the real latest row.
 		// If the lock cannot be acquired we MUST abort: appending without it could
 		// compute prev_hash against a stale latest row and corrupt the chain.
-		$got_lock = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::LOCK, 5 ) );
+		$got_lock = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::lock_name(), 5 ) );
 		if ( 1 !== $got_lock ) {
 			Debug::error( 'log', 'append_lock_failed', array( 'event' => (string) ( $row['event'] ?? '' ) ) );
 			return 0;
@@ -67,8 +174,20 @@ final class LogRepository {
 		try {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 			$prev_hash = (string) $wpdb->get_var( "SELECT row_hash FROM {$table} ORDER BY id DESC LIMIT 1" );
+			if ( '' !== $wpdb->last_error ) {
+				Debug::error( 'log', 'chain_head_unavailable', array( 'event' => $row['event'] ) );
+				return 0;
+			}
 			if ( '' === $prev_hash ) {
 				$prev_hash = LogChain::genesis();
+			}
+			// A request is confirmed once. The order lock is not enough on its own: before MySQL 5.7.5 and
+			// MariaDB 10.0.2 taking this lock drops it, and a listener of the event below may confirm again.
+			if ( 'confirmed' === ( $row['event'] ?? '' ) && '' !== (string) ( $row['request_uid'] ?? '' ) ) {
+				$earlier = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE request_uid = %s AND event = 'confirmed' LIMIT 1", $row['request_uid'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+				if ( $earlier || '' !== $wpdb->last_error ) {
+					return -$earlier;
+				}
 			}
 
 			// IP handling (chain v2 / GDPR storage limitation): the hash commits to
@@ -113,7 +232,7 @@ final class LogRepository {
 			$id = $ok ? (int) $wpdb->insert_id : 0;
 		} finally {
 			if ( 1 === $got_lock ) {
-				$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::LOCK ) );
+				$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::lock_name() ) );
 			}
 		}
 
@@ -257,6 +376,10 @@ final class LogRepository {
 	 * @return bool
 	 */
 	public function verify_row( array $row ): bool {
+		if ( self::is_erased( $row ) ) {
+			$cache = array();
+			return self::ERASED_OK === $this->check_erased( $row, $cache );
+		}
 		$evidence = array(
 			'request_uid' => (string) ( $row['request_uid'] ?? '' ),
 			'platform'    => (string) ( $row['platform'] ?? '' ),
@@ -275,13 +398,164 @@ final class LogRepository {
 	}
 
 	/**
+	 * Event slug of the chained record that announces an erasure of expired personal data.
+	 *
+	 * @var string
+	 */
+	public const EVENT_ERASED = 'retention_erased';
+
+	/**
+	 * Outcomes of check_erased().
+	 */
+	private const ERASED_OK     = 'ok';
+	private const ERASED_BROKEN = 'broken';
+	private const ERASED_ERROR  = 'error';
+
+	/**
+	 * Append a system event once, without queueing a retry or alerting on failure.
+	 *
+	 * The retention job uses this: when the write fails it must change nothing and simply try
+	 * again on its next run.
+	 *
+	 * @param array $row Evidence fields, as for append().
+	 * @return int Inserted row id, 0 on failure.
+	 */
+	public function append_once( array $row ): int {
+		return $this->insert( $row );
+	}
+
+	/**
+	 * Whether a stored row has had its personal data erased at the end of the retention period.
+	 *
+	 * @param array $row Stored row.
+	 * @return bool
+	 */
+	public static function is_erased( array $row ): bool {
+		return (int) ( $row['erased_by'] ?? 0 ) > 0;
+	}
+
+	/**
+	 * The sentence shown where the consumer's data used to be, for an erased row.
+	 *
+	 * @param array $row Stored erased row.
+	 * @return string Plain text ("" when the row is not erased).
+	 */
+	public static function erased_label( array $row ): string {
+		if ( ! self::is_erased( $row ) ) {
+			return '';
+		}
+		$gmt  = (string) ( $row['erased_at'] ?? '' );
+		$date = '' !== $gmt && '0000-00-00 00:00:00' !== $gmt ? get_date_from_gmt( $gmt, (string) get_option( 'date_format', 'Y-m-d' ) ) : '';
+		if ( '' === $date ) {
+			return __( 'Personal data erased, end of the retention period', 'wwu-withdrawal-button' );
+		}
+		/* translators: %s: date on which the personal data was erased. */
+		return sprintf( __( 'Personal data erased on %s, end of the retention period', 'wwu-withdrawal-button' ), $date );
+	}
+
+	/**
+	 * Keyed digest of what stays in a row after its personal data is erased.
+	 *
+	 * The row hash of an erased row cannot be recomputed (the payload it committed to is gone), so
+	 * the chained erasure event stores this digest of every field that remains. A later change to
+	 * any of them, or a row blanked without the event, no longer verifies.
+	 *
+	 * @param array $row Stored row (before or after the erasure: these fields do not change).
+	 * @return string 64-char hex digest.
+	 */
+	public static function row_digest( array $row ): string {
+		$fields = array(
+			(string) ( $row['request_uid'] ?? '' ),
+			(string) ( $row['platform'] ?? '' ),
+			(string) ( $row['order_ref'] ?? '' ),
+			(string) ( $row['event'] ?? '' ),
+			(string) ( $row['ip_address'] ?? '' ),
+			(string) ( $row['created_at'] ?? '' ),
+			(string) ( $row['prev_hash'] ?? '' ),
+			(string) ( $row['row_hash'] ?? '' ),
+			(int) ( $row['chain_version'] ?? 1 ),
+		);
+		return hash_hmac( 'sha256', (string) wp_json_encode( $fields ), \WebWakeUpWdb\WithdrawalButton\Security\Secret::get() );
+	}
+
+	/**
+	 * Check an erased row against the chained erasure event that names it.
+	 *
+	 * The row must hold no personal data any more, and the event it points to must be a genuine
+	 * chained row (its own hash verifies), come later in the chain and list this row with the
+	 * digest of what remains. The link to the neighbouring rows is checked by verify_chain().
+	 *
+	 * @param array $row   Stored erased row.
+	 * @param array $cache Small cache of already read events, keyed by id (by reference).
+	 * @return string One of the ERASED_* constants.
+	 */
+	private function check_erased( array $row, array &$cache ): string {
+		global $wpdb;
+		foreach ( array( 'payload_json', 'customer_email', 'ip_full' ) as $column ) {
+			if ( '' !== (string) ( $row[ $column ] ?? '' ) ) {
+				return self::ERASED_BROKEN;
+			}
+		}
+		$event_id = (int) $row['erased_by'];
+		if ( $event_id <= (int) ( $row['id'] ?? 0 ) ) {
+			return self::ERASED_BROKEN;
+		}
+
+		if ( ! isset( $cache[ $event_id ] ) ) {
+			$wpdb->last_error = '';
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table name from LogTable::name(); values are bound.
+			$event = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . LogTable::name() . ' WHERE id = %d AND event = %s', $event_id, self::EVENT_ERASED ), ARRAY_A );
+			if ( '' !== (string) $wpdb->last_error ) {
+				return self::ERASED_ERROR;
+			}
+			$digests = null;
+			if ( is_array( $event ) && ! self::is_erased( $event ) && $this->verify_row( $event ) ) {
+				$digests = array();
+				$payload = json_decode( (string) $event['payload_json'], true );
+				foreach ( (array) ( is_array( $payload ) ? ( $payload['rows'] ?? array() ) : array() ) as $entry ) {
+					if ( is_array( $entry ) && isset( $entry['id'], $entry['digest'] ) ) {
+						$digests[ (int) $entry['id'] ] = (string) $entry['digest'];
+					}
+				}
+			}
+			if ( count( $cache ) >= 4 ) {
+				// Drop the oldest entry; keys are event ids, which array_shift() would renumber.
+				unset( $cache[ array_key_first( $cache ) ] );
+			}
+			$cache[ $event_id ] = $digests;
+		}
+
+		$digests = $cache[ $event_id ];
+		$id      = (int) ( $row['id'] ?? 0 );
+		if ( ! is_array( $digests ) || ! isset( $digests[ $id ] ) ) {
+			return self::ERASED_BROKEN;
+		}
+		return hash_equals( $digests[ $id ], self::row_digest( $row ) ) ? self::ERASED_OK : self::ERASED_BROKEN;
+	}
+
+	/**
+	 * Result of verify_chain() when the log could not be read: neither intact nor broken.
+	 *
+	 * @var int
+	 */
+	public const COULD_NOT_VERIFY = -1;
+
+	/**
+	 * Rows read per query while verifying, so memory stays bounded however long the log is.
+	 *
+	 * @var int
+	 */
+	private const VERIFY_BATCH = 500;
+
+	/**
 	 * Cached whole-chain integrity status for the admin dashboard.
 	 *
-	 * Caches the verify_chain() result in a transient so the (potentially O(n))
-	 * scan runs at most once per cache window, never on a public request.
+	 * Caches a definitive verify_chain() result (intact or the broken row) in a transient so the
+	 * (potentially O(n)) scan runs at most once per cache window, never on a public request.
+	 * A database error is never cached: the next view tries again.
 	 *
 	 * @param int $ttl Cache lifetime in seconds.
-	 * @return int First broken row id, or 0 if intact.
+	 * @return int First broken row id, 0 if intact, or COULD_NOT_VERIFY.
 	 */
 	public function chain_status_cached( int $ttl = 900 ): int {
 		$cached = get_transient( 'webwakeupwdb_chain_status' );
@@ -289,52 +563,91 @@ final class LogRepository {
 			return (int) $cached;
 		}
 		$broken = $this->verify_chain();
-		set_transient( 'webwakeupwdb_chain_status', $broken, $ttl );
+		if ( self::COULD_NOT_VERIFY !== $broken ) {
+			set_transient( 'webwakeupwdb_chain_status', $broken, $ttl );
+		}
 		return $broken;
 	}
 
 	/**
-	 * Verify the global hash chain. Returns the id of the first broken row, or 0
-	 * if the chain is intact.
+	 * Verify the global hash chain.
+	 *
+	 * Reads the log in batches by primary key (bounded memory). A database error is reported as
+	 * COULD_NOT_VERIFY, never as "intact": callers must treat only an explicit 0 as intact.
 	 *
 	 * @param int $limit Max rows to scan (0 = all).
-	 * @return int
+	 * @return int The id of the first broken row, 0 if the chain is intact, COULD_NOT_VERIFY if it could not be read.
 	 */
 	public function verify_chain( int $limit = 0 ): int {
 		global $wpdb;
-		$table = LogTable::name();
-		$sql   = "SELECT id, request_uid, platform, order_ref, event, payload_json, ip_address, prev_hash, row_hash, chain_version, created_at FROM {$table} ORDER BY id ASC";
-		if ( $limit > 0 ) {
-			$sql .= ' LIMIT ' . (int) $limit;
-		}
-		// The query has no user input — the table name comes from LogTable::name()
-		// ($wpdb->prefix + a constant) and LIMIT is an (int) cast — so there is
-		// nothing to prepare(); the table name cannot be a placeholder anyway.
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
-		$rows = $wpdb->get_results( $sql, ARRAY_A );
-		if ( ! is_array( $rows ) ) {
-			return 0;
-		}
-
+		$table         = LogTable::name();
 		$expected_prev = LogChain::genesis();
-		foreach ( $rows as $row ) {
-			if ( ! hash_equals( $expected_prev, (string) $row['prev_hash'] ) ) {
-				return (int) $row['id'];
+		$last_id       = 0;
+		$seen          = 0;
+		$events        = array();
+
+		while ( true ) {
+			$batch = self::VERIFY_BATCH;
+			if ( $limit > 0 ) {
+				$batch = min( $batch, $limit - $seen );
+				if ( $batch <= 0 ) {
+					break;
+				}
 			}
-			$evidence = array(
-				'request_uid' => (string) $row['request_uid'],
-				'platform'    => (string) $row['platform'],
-				'order_ref'   => (string) $row['order_ref'],
-				'event'       => (string) $row['event'],
-				'payload'     => json_decode( (string) $row['payload_json'], true ) ?: array(),
-				'ip_address'  => (string) $row['ip_address'],
-				'created_at'  => (string) $row['created_at'],
+			$wpdb->last_error = '';
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table name from LogTable::name(); values are bound.
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT * FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d",
+					$last_id,
+					$batch
+				),
+				ARRAY_A
 			);
-			$computed = LogChain::compute( (string) $row['prev_hash'], $evidence, isset( $row['chain_version'] ) ? (int) $row['chain_version'] : 1 );
-			if ( ! hash_equals( $computed, (string) $row['row_hash'] ) ) {
-				return (int) $row['id'];
+			if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
+				return self::COULD_NOT_VERIFY;
 			}
-			$expected_prev = (string) $row['row_hash'];
+			if ( empty( $rows ) ) {
+				break;
+			}
+
+			foreach ( $rows as $row ) {
+				if ( ! hash_equals( $expected_prev, (string) $row['prev_hash'] ) ) {
+					return (int) $row['id'];
+				}
+				if ( self::is_erased( $row ) ) {
+					// Erased at the end of the retention period: the link above holds, the content
+					// is gone, so the chained erasure event stands in for the row hash.
+					$check = $this->check_erased( $row, $events );
+					if ( self::ERASED_ERROR === $check ) {
+						return self::COULD_NOT_VERIFY;
+					}
+					if ( self::ERASED_OK !== $check ) {
+						return (int) $row['id'];
+					}
+					$expected_prev = (string) $row['row_hash'];
+					$last_id       = (int) $row['id'];
+					++$seen;
+					continue;
+				}
+				$evidence = array(
+					'request_uid' => (string) $row['request_uid'],
+					'platform'    => (string) $row['platform'],
+					'order_ref'   => (string) $row['order_ref'],
+					'event'       => (string) $row['event'],
+					'payload'     => json_decode( (string) $row['payload_json'], true ) ?: array(),
+					'ip_address'  => (string) $row['ip_address'],
+					'created_at'  => (string) $row['created_at'],
+				);
+				$computed = LogChain::compute( (string) $row['prev_hash'], $evidence, isset( $row['chain_version'] ) ? (int) $row['chain_version'] : 1 );
+				if ( ! hash_equals( $computed, (string) $row['row_hash'] ) ) {
+					return (int) $row['id'];
+				}
+				$expected_prev = (string) $row['row_hash'];
+				$last_id       = (int) $row['id'];
+				++$seen;
+			}
+			unset( $rows );
 		}
 		return 0;
 	}

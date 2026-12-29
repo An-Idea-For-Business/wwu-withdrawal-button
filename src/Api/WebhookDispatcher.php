@@ -48,6 +48,7 @@ final class WebhookDispatcher {
 	 */
 	public function register(): void {
 		add_action( 'webwakeupwdb_withdrawal_confirmed', array( $this, 'on_confirmed' ), 20, 5 );
+		add_action( 'webwakeupwdb_confirmation_recovered', array( $this, 'on_confirmed' ) );
 		add_action( Webhook::DELIVER_HOOK, array( $this, 'deliver' ), 10, 2 );
 	}
 
@@ -55,14 +56,17 @@ final class WebhookDispatcher {
 	 * Schedule an async delivery when a withdrawal is confirmed.
 	 *
 	 * @param string $request_uid Request UID.
-	 * @param mixed  $order       Normalised order (unused — payload is rebuilt at send time).
+	 * @param mixed  $order       Order on initial confirmation, null on recovery.
 	 * @param mixed  $req         Statement (unused).
-	 * @param int    $log_id      Log row id (unused).
+	 * @param int    $log_id      Confirmed row ID, zero if not yet available.
 	 * @param mixed  $adapter     Adapter (unused).
 	 * @return void
 	 */
 	public function on_confirmed( string $request_uid, $order = null, $req = null, int $log_id = 0, $adapter = null ): void {
-		unset( $order, $req, $log_id, $adapter );
+		unset( $req, $adapter );
+		if ( $order && ! $log_id ) {
+			return; // Schedule when the confirmed row becomes available.
+		}
 
 		if ( '' === $request_uid || ! Webhook::is_active() ) {
 			return;

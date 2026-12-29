@@ -90,6 +90,53 @@ final class TimestampRepository {
 	}
 
 	/**
+	 * OpenTimestamps proofs stored as confirmed without a Bitcoin block height (oldest first).
+	 *
+	 * Version 1.4.2 marked any calendar reply as confirmed and never read a height, so a reply
+	 * that only promised a later attestation looks confirmed. Genuine confirmations written since
+	 * always carry the height. Other providers (RFC 3161 is confirmed at once, with no height)
+	 * are not selected.
+	 *
+	 * @param int $limit Max rows.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function legacy_confirmed_without_height( int $limit = 50 ): array {
+		global $wpdb;
+		$table = TimestampTable::name();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( "SELECT id, proof_blob FROM {$table} WHERE provider = %s AND status = %s AND bitcoin_block IS NULL ORDER BY id ASC LIMIT %d", 'opentimestamps', 'confirmed', max( 1, $limit ) ),
+			ARRAY_A
+		);
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Record the Bitcoin block height of a proof that is confirmed.
+	 *
+	 * @param int $id    Stamp id.
+	 * @param int $block Bitcoin block height.
+	 * @return void
+	 */
+	public function set_block( int $id, int $block ): void {
+		global $wpdb;
+		$wpdb->update( TimestampTable::name(), array( 'bitcoin_block' => $block ), array( 'id' => $id ), array( '%d' ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * Put a proof back to pending, keeping its stored bytes so the next upgrade can complete it.
+	 *
+	 * @param int $id Stamp id.
+	 * @return void
+	 */
+	public function mark_pending( int $id ): void {
+		global $wpdb;
+		$table = TimestampTable::name();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table name is constant-derived; values bound.
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, confirmed_at = NULL WHERE id = %d", 'pending', $id ) );
+	}
+
+	/**
 	 * Whether any confirmed proof exists for a log row.
 	 *
 	 * @param int $log_id Log row id.

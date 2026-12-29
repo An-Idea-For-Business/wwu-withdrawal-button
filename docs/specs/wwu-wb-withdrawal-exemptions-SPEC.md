@@ -58,6 +58,13 @@ Directive 2023/2673 is **procedure-only** — it does not touch Art. 16/59.
   consumer's **prior express consent**, AND (2) the consumer **acknowledged losing the
   right** once fully performed. If only *partially* performed at withdrawal → the right
   applies and the consumer owes **proportional** payment (Art. 13(3)/Art. 57).
+
+  **Implementation (1.5.0):** `59_a` hides the button only with captured consent **and**
+  an explicit "fully performed" signal (`ServicePerformance`: order meta set by the
+  WooCommerce order action or `ServicePerformance::mark()`, or the
+  `webwakeupwdb_service_performed` filter). Until then the button stays for the whole
+  withdrawal period while the consent record (basis for a proportionate charge) is kept.
+  Before 1.5.0 the consent alone hid the button.
 - **Digital content not on a tangible medium (immediate access)** — Art. 16(1)(m) /
   Art. 59(1)(o), with Art. 14(4)(b). No withdrawal once performance began, but only if
   **all three**: (1) **prior express consent** to begin within the 14-day period, (2)

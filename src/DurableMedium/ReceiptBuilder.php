@@ -41,31 +41,42 @@ final class ReceiptBuilder {
 		$row_payload = isset( $log_row['payload_json'] ) ? (array) json_decode( (string) $log_row['payload_json'], true ) : array();
 		$within      = (bool) ( $row_payload['within_window'] ?? true );
 
+		$selected = implode(
+			', ',
+			array_map(
+				static function ( $name ) use ( $req ) {
+					$q = isset( $req->product_quantities[ $name ] ) ? (int) $req->product_quantities[ $name ] : 0;
+					/* translators: 1: product name, 2: quantity the consumer is withdrawing. */
+					return $q > 0 ? sprintf( __( '%1$s × %2$d', 'wwu-withdrawal-button' ), $name, $q ) : (string) $name;
+				},
+				$req->products
+			)
+		);
+		// Never attribute today's order lines to a legacy whole-order statement.
+		$scope = $selected;
+		if ( '' === $scope ) {
+			$scope = $row_payload['items_summary'] ?? ( $row_payload ? '' : self::items_summary( $order ) );
+			if ( '' === $scope ) {
+				$scope = __( 'Entire order', 'wwu-withdrawal-button' );
+			}
+		}
+
 		return array(
 			'within_window'     => $within,
+			'check_delivery'    => ! empty( $row_payload['check_delivery'] ),
 			'request_uid'       => $request_uid,
-			'order_number'      => $order->number,
+			'order_number'      => $row_payload['order_number'] ?? $order->number,
 			'name'              => $req->name,
 			'email'             => $req->email,
 			'reason'            => $req->reason,
-			'products_selected' => implode(
-				', ',
-				array_map(
-					static function ( $name ) use ( $req ) {
-						$q = isset( $req->product_quantities[ $name ] ) ? (int) $req->product_quantities[ $name ] : 0;
-						/* translators: 1: product name, 2: quantity the consumer is withdrawing. */
-						return $q > 0 ? sprintf( __( '%1$s × %2$d', 'wwu-withdrawal-button' ), $name, $q ) : (string) $name;
-					},
-					$req->products
-				)
-			),
-			'items'             => $this->items_summary( $order ),
+			'products_selected' => $selected,
+			'items'             => $scope,
 			'submitted_at'      => $submitted_at,
 			'submitted_local'   => $this->localize_datetime( $submitted_at ),
 			'row_hash'          => $row_hash,
 			'trader'            => $this->trader(),
-			'download_url'      => VerifiableLink::download_url( $request_uid ),
-			'verify_url'        => VerifiableLink::verify_url( $request_uid ),
+			'download_url'      => '',
+			'verify_url'        => '' !== $row_hash ? VerifiableLink::verify_url( $request_uid ) : '',
 			'site_name'         => get_bloginfo( 'name' ),
 		);
 	}
@@ -76,7 +87,7 @@ final class ReceiptBuilder {
 	 * @param NormalizedOrder $order Order.
 	 * @return string
 	 */
-	private function items_summary( NormalizedOrder $order ): string {
+	public static function items_summary( NormalizedOrder $order ): string {
 		$names = array();
 		foreach ( $order->items as $item ) {
 			$qty   = (int) ( $item['qty'] ?? 1 );

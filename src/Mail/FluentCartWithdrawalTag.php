@@ -150,6 +150,7 @@ final class FluentCartWithdrawalTag {
 		if ( ! $adapter ) {
 			return '';
 		}
+		Services::instance()->platforms->flush(); // The order may have been paid in this same request.
 		$normalized = $adapter->get_order( (string) $order_id );
 		if ( ! $normalized || ! Services::instance()->applicability->decide( $normalized )->show ) {
 			return '';
@@ -164,7 +165,10 @@ final class FluentCartWithdrawalTag {
 			return '';
 		}
 
-		$args = array( 'webwakeupwdb_order' => rawurlencode( $normalized->order_ref ) );
+		$args = array(
+			'webwakeupwdb_order'    => rawurlencode( $normalized->order_ref ),
+			'webwakeupwdb_platform' => 'fluentcart',
+		);
 		// Carry the order's own key for guest authentication (FluentCart order hash/uuid),
 		// mirroring the WooCommerce order-email link.
 		$key = (string) ( $order->order_hash ?? $order->uuid ?? '' );

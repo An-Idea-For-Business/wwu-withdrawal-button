@@ -15,6 +15,7 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Domain;
 
+use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Platform\NormalizedOrder;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -55,16 +56,17 @@ final class ArticleFiftyNineEvaluator {
 	 * An item loses the withdrawal right only when it is tagged with a statutory
 	 * exception reason that ACTUALLY applies:
 	 *  - unconditional, non-seal reason → exempt;
-	 *  - conditional reason (service performed / digital immediate) → exempt only
-	 *    when the consumer's consent + acknowledgement was captured (P2 — until then
-	 *    the item stays withdrawable, fail-safe toward the consumer's right);
+	 *  - conditional reason → exempt only when the consumer's consent + acknowledgement
+	 *    was captured (until then the item stays withdrawable, fail-safe toward the
+	 *    consumer's right); for "service fully performed" (59_a) the service must in
+	 *    addition be fully performed, see {@see ServicePerformance};
 	 *  - seal-based reason → never auto-hides at order time (depends on unsealing).
 	 *
 	 * @param array           $item  Normalized item.
 	 * @param NormalizedOrder $order Order (for status + consent context).
 	 * @return bool
 	 */
-	private function item_is_withdrawable( array $item, NormalizedOrder $order ): bool {
+	public function item_is_withdrawable( array $item, NormalizedOrder $order ): bool {
 		$reason = ExemptionResolver::reason_for_item( $item, $order );
 		if ( null !== $reason ) {
 			$def = ExceptionTypes::get( $reason );
@@ -73,24 +75,62 @@ final class ArticleFiftyNineEvaluator {
 					return true;
 				}
 				if ( ! empty( $def['conditional'] ) ) {
-					return ! $this->consent_captured( $order, $item, (string) $reason );
+					if ( ! $this->consent_captured( $order, $item, (string) $reason ) ) {
+						return true;
+					}
+					// "Service fully performed": consent alone does not remove the right —
+					// the service must also be performed in full (Art. 16(1)(a) CRD).
+					if ( ExceptionTypes::CONSENT_SERVICE_PERFORMED === ( $def['consent_kind'] ?? '' ) ) {
+						return ! ServicePerformance::is_performed( $order, $item );
+					}
+					// Digital content (Art. 16(m)): the exemption needs the durable-medium
+					// confirmation too. A recorded failure ('0') keeps the button; orders
+					// without the meta (older ones, other flows) behave as before.
+					if ( ExceptionTypes::CONSENT_DIGITAL_IMMEDIATE === ( $def['consent_kind'] ?? '' ) ) {
+						return ! $this->digital_conditions_met( $order, $item );
+					}
+					return false;
 				}
 				return false;
 			}
 		}
 
-		// Legacy crude auto-detect (default OFF since alpha.24): delivered virtual/
-		// downloadable content on a completed order. Kept for back-compat; the proper
-		// path is tagging '59_o' and capturing consent.
-		$settings = (array) \WebWakeUpWdb\WithdrawalButton\Core\Settings::get( 'webwakeupwdb_exclusions' );
-		if ( ! empty( $settings['auto_detect_virtual'] ) ) {
-			$is_digital = ! empty( $item['virtual'] ) || ! empty( $item['downloadable'] );
-			if ( $is_digital && 'completed' === $order->status ) {
-				return false;
-			}
-		}
+		// The legacy `auto_detect_virtual` heuristic (a completed virtual/downloadable order is
+		// exempt) no longer removes the right: a completed order is no proof of consent or of
+		// performance (Art. 16(a)/(m)). The stored option is ignored; the settings page says so.
 
 		return true;
+	}
+
+	/**
+	 * Whether the extra conditions of a digital-content exemption (Art. 16(m)) hold.
+	 *
+	 * 1. The durable-medium confirmation was not recorded as failed
+	 *    (`consent_confirmation_sent` = '0'); no meta at all means "unknown", kept as before.
+	 * 2. The filter `webwakeupwdb_digital_performance_begun` (default true) lets an
+	 *    integration that knows whether the download or stream really began say no.
+	 *
+	 * @param NormalizedOrder     $order Order.
+	 * @param array<string,mixed> $item  Line item.
+	 * @return bool True when the exemption applies.
+	 */
+	private function digital_conditions_met( NormalizedOrder $order, array $item ): bool {
+		$adapter = Services::instance()->platforms->get( $order->platform );
+		if ( null !== $adapter && '0' === (string) $adapter->get_meta( $order->order_ref, 'consent_confirmation_sent' ) ) {
+			return false;
+		}
+
+		/**
+		 * Whether performance of a digital-content line has begun (Art. 16(m)).
+		 *
+		 * The plugin does not track downloads or streaming; an integration that does can
+		 * return false to keep the withdrawal function until access really started.
+		 *
+		 * @param bool            $begun Default true (the consented line is treated as begun).
+		 * @param NormalizedOrder $order Order.
+		 * @param array           $item  Normalized line item.
+		 */
+		return (bool) apply_filters( 'webwakeupwdb_digital_performance_begun', true, $order, $item );
 	}
 
 	/**
@@ -107,7 +147,7 @@ final class ArticleFiftyNineEvaluator {
 	 * @param string          $reason Reason id.
 	 * @return bool
 	 */
-	private function consent_captured( NormalizedOrder $order, array $item, string $reason ): bool {
+	public function consent_captured( NormalizedOrder $order, array $item, string $reason ): bool {
 		/**
 		 * Filter the captured exemption consent entries for an order.
 		 *
@@ -122,11 +162,12 @@ final class ArticleFiftyNineEvaluator {
 		}
 
 		$item_product = (int) ( $item['product_id'] ?? 0 );
+		$item_parent  = (int) ( $item['parent_id'] ?? 0 );
 		foreach ( $consent as $entry ) {
 			$entry         = (array) $entry;
 			$entry_reason  = (string) ( $entry['reason_id'] ?? '' );
 			$entry_product = (int) ( $entry['product_id'] ?? 0 );
-			if ( $entry_reason === $reason && ( 0 === $entry_product || $entry_product === $item_product ) ) {
+			if ( $entry_reason === $reason && ( 0 === $entry_product || $entry_product === $item_product || ( $item_parent > 0 && $entry_product === $item_parent ) ) ) {
 				return true;
 			}
 		}

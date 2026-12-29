@@ -52,9 +52,13 @@ final class ExemptionNoteRenderer {
 		 * via array keys so a reason appearing on multiple items is only listed once.
 		 */
 		$reason_ids = array();
-		foreach ( $order->items as $item ) {
+		$adapter    = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( $order->platform );
+		$evaluator  = new \WebWakeUpWdb\WithdrawalButton\Domain\ArticleFiftyNineEvaluator();
+		// Explain what is left of the order: a product already withdrawn is not an exempt one.
+		$items = $adapter ? ( new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order ) )->items : $order->items;
+		foreach ( $items as $item ) {
 			$id = ExemptionResolver::reason_for_item( (array) $item, $order );
-			if ( null === $id ) {
+			if ( null === $id || $evaluator->item_is_withdrawable( (array) $item, $order ) ) {
 				continue;
 			}
 			$def = ExceptionTypes::get( $id );
@@ -96,53 +100,62 @@ final class ExemptionNoteRenderer {
 		}
 
 		/*
-		 * Default i18n note: collect labels + legal refs from ExceptionTypes, then
-		 * build a human-readable sentence naming each exception.
+		 * Default i18n note. Say only what is true of the reasons involved: a statutory
+		 * exception that needs no agreement is not described as agreed at checkout; a
+		 * consent-based one is (the order is only exempt when that consent was stored);
+		 * a seller's own exclusion is not presented as a statutory exception.
 		 */
-		$label_parts = array();
-		$ref_parts   = array();
+		$groups = array(
+			'statutory'   => array(),
+			'conditional' => array(),
+			'manual'      => array(),
+		);
 		foreach ( $reason_ids as $id ) {
 			$def = ExceptionTypes::get( $id );
 			if ( null === $def ) {
 				continue;
 			}
 			/* Labels are already translated inside ExceptionTypes via __(). */
-			$label_parts[] = (string) ( $def['label'] ?? $id );
-			$ref = (string) ( $def['legal_ref'] ?? '' );
-			if ( '' !== $ref ) {
-				$ref_parts[] = $ref;
+			$label = (string) ( $def['label'] ?? $id );
+			$ref   = (string) ( $def['legal_ref'] ?? '' );
+			$text  = '' !== $ref ? $label . ' — ' . $ref : $label;
+			if ( 'manual' === $id ) {
+				$groups['manual'][] = $text;
+			} elseif ( ! empty( $def['conditional'] ) ) {
+				$groups['conditional'][] = $text;
+			} else {
+				$groups['statutory'][] = $text;
 			}
 		}
 
-		if ( empty( $label_parts ) ) {
+		$parts = array();
+		if ( ! empty( $groups['statutory'] ) ) {
+			/* translators: %s: exception label(s) with their legal references. */
+			$parts[] = sprintf( esc_html__( 'a statutory exception (%s)', 'wwu-withdrawal-button' ), esc_html( implode( '; ', $groups['statutory'] ) ) );
+		}
+		if ( ! empty( $groups['conditional'] ) ) {
+			/* translators: %s: exception label(s) with their legal references. */
+			$parts[] = sprintf( esc_html__( 'a statutory exception that applies because you expressly agreed to it at checkout (%s)', 'wwu-withdrawal-button' ), esc_html( implode( '; ', $groups['conditional'] ) ) );
+		}
+		if ( ! empty( $groups['manual'] ) ) {
+			/* translators: %s: label of the seller's own exclusion. */
+			$parts[] = sprintf( esc_html__( 'an exclusion set by the seller (%s)', 'wwu-withdrawal-button' ), esc_html( implode( '; ', $groups['manual'] ) ) );
+		}
+
+		if ( empty( $parts ) ) {
 			/* Every matched id was unknown — remain fail-safe. */
 			return '';
 		}
 
-		$labels_str = implode( ', ', $label_parts );
-		$refs_str   = implode( ', ', array_unique( $ref_parts ) );
-
-		if ( '' !== $refs_str ) {
-			$inner = sprintf(
-				/* translators: 1: comma-separated exception label(s), e.g. "Digital content with immediate access"; 2: legal reference(s), e.g. "Art. 59(1)(o) CdC / Art. 16(1)(m) CRD". */
-				esc_html__(
-					'The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (%1$s — %2$s), which you expressly agreed to at checkout.',
-					'wwu-withdrawal-button'
-				),
-				esc_html( $labels_str ),
-				esc_html( $refs_str )
-			);
-		} else {
-			// Fallback for reasons (e.g. 'manual') that carry no legal reference.
-			$inner = sprintf(
-				/* translators: %s: comma-separated exception label(s). */
-				esc_html__(
-					'The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (%s), which you expressly agreed to at checkout.',
-					'wwu-withdrawal-button'
-				),
-				esc_html( $labels_str )
-			);
-		}
+		$whole = array_sum( array_column( $items, 'qty' ) ) >= array_sum( array_column( $order->items, 'qty' ) );
+		$inner = sprintf(
+			$whole
+				/* translators: %s: the reasons, e.g. "a statutory exception (…); a statutory exception that applies because you expressly agreed to it at checkout (…)". */
+				? esc_html__( 'The right of withdrawal does not apply to this order: every item falls under %s.', 'wwu-withdrawal-button' )
+				/* translators: %s: the reasons, as in the sentence for a whole order. Shown once the other products were withdrawn or refunded. */
+				: esc_html__( 'Nothing else in this order can be withdrawn: every remaining item falls under %s.', 'wwu-withdrawal-button' ),
+			implode( '; ', $parts )
+		);
 
 		$html = '<div class="webwakeupwdb-exempt-note"><p>' . $inner . '</p></div>';
 

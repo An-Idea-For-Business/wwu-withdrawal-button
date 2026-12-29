@@ -91,6 +91,11 @@ final class FluentCartCheckoutConsent {
 	 * @return void
 	 */
 	public function render_fields( $data = array() ): void {
+		// Off (or deferring to FluentCart's own add-on): no acknowledgement is asked, because
+		// nothing would be captured for it.
+		if ( ! FluentCartAdapter::should_render() ) {
+			return;
+		}
 		$map = $this->cart_conditional_map( $this->extract_cart( $data ) );
 		if ( empty( $map ) ) {
 			return;
@@ -126,6 +131,9 @@ final class FluentCartCheckoutConsent {
 	 * @return mixed true|WP_Error
 	 */
 	public function validate( $validation, $data = array() ) {
+		if ( is_wp_error( $validation ) || ! FluentCartAdapter::should_render() ) {
+			return $validation;
+		}
 		$map = $this->cart_conditional_map( $this->extract_cart( $data ) );
 		if ( empty( $map ) ) {
 			return $validation;
@@ -278,12 +286,13 @@ final class FluentCartCheckoutConsent {
 	}
 
 	/**
-	 * Best-effort list of product ids (WP post ids) in a FluentCart cart.
+	 * Product ids (WP post ids) in a FluentCart cart.
 	 *
-	 * Guarded across the cart-item accessors FluentCart may expose; returns [] when
-	 * the cart cannot be read (→ no checkbox, fail-safe).
+	 * FluentCart's `Cart` model keeps its lines in `cart_data`, an array of arrays with
+	 * `post_id` (the product post) and `object_id` (the variation). Returns [] when the
+	 * cart cannot be read (no checkbox: fail-safe).
 	 *
-	 * @param mixed $cart Cart instance or null.
+	 * @param mixed $cart Cart model or null.
 	 * @return int[]
 	 */
 	private function cart_product_ids( $cart ): array {
@@ -291,59 +300,52 @@ final class FluentCartCheckoutConsent {
 		if ( ! is_object( $cart ) ) {
 			return $ids;
 		}
-
-		$items = null;
-		foreach ( array( 'getItems', 'get_items' ) as $accessor ) {
-			if ( method_exists( $cart, $accessor ) ) {
-				try {
-					$items = $cart->{$accessor}();
-					break;
-				} catch ( \Throwable $e ) {
-					$items = null;
-				}
-			}
+		try {
+			$items = isset( $cart->cart_data ) ? $cart->cart_data : array();
+		} catch ( \Throwable $e ) {
+			return $ids;
 		}
-		if ( null === $items && isset( $cart->items ) ) {
-			$items = $cart->items;
+		if ( is_string( $items ) ) {
+			$items = json_decode( $items, true );
 		}
-
 		foreach ( FluentCartAdapter::unwrap_collection( $items ) as $it ) {
-			$pid = 0;
-			foreach ( array( 'post_id', 'product_id' ) as $k ) {
-				if ( is_object( $it ) && isset( $it->{$k} ) ) {
-					$pid = (int) $it->{$k};
-					break;
-				}
-				if ( is_array( $it ) && isset( $it[ $k ] ) ) {
-					$pid = (int) $it[ $k ];
-					break;
-				}
-			}
-			if ( $pid <= 0 && is_object( $it ) && isset( $it->product ) && is_object( $it->product ) && isset( $it->product->post_id ) ) {
-				$pid = (int) $it->product->post_id;
-			}
+			$it  = is_object( $it ) ? (array) $it : $it;
+			$pid = is_array( $it ) ? (int) ( $it['post_id'] ?? $it['product_id'] ?? 0 ) : 0;
 			if ( $pid > 0 ) {
 				$ids[] = $pid;
 			}
 		}
-
 		return array_values( array_unique( $ids ) );
 	}
 
 	/**
-	 * Extract the cart object from a hook payload (array or object).
+	 * Resolve the cart for the render hook and for the validation filter.
 	 *
-	 * @param mixed $data Hook payload.
-	 * @return mixed Cart instance or null.
+	 * The render hooks pass `array( 'cart' => Cart )`. The validation filter
+	 * `fluent_cart/checkout/validate_before_process` passes the submitted checkout form
+	 * (no cart object): FluentCart itself reads the cart with `CartHelper::getCart()`
+	 * (current visitor, or the cart hash of an instant-checkout link), so we do the same.
+	 *
+	 * @param mixed $data Render payload or submitted form.
+	 * @return mixed Cart model or null.
 	 */
 	private function extract_cart( $data ) {
-		if ( is_array( $data ) && isset( $data['cart'] ) ) {
+		if ( is_array( $data ) && isset( $data['cart'] ) && is_object( $data['cart'] ) ) {
 			return $data['cart'];
 		}
-		if ( is_object( $data ) && isset( $data->cart ) ) {
+		if ( is_object( $data ) && isset( $data->cart ) && is_object( $data->cart ) ) {
 			return $data->cart;
 		}
-		return null;
+		if ( ! class_exists( '\\FluentCart\\App\\Helpers\\CartHelper' ) ) {
+			return null;
+		}
+		try {
+			$hash = ( is_array( $data ) && isset( $data['cart_hash'] ) && is_string( $data['cart_hash'] ) ) ? sanitize_text_field( $data['cart_hash'] ) : null;
+			$cart = \FluentCart\App\Helpers\CartHelper::getCart( $hash );
+			return is_object( $cart ) ? $cart : null;
+		} catch ( \Throwable $e ) {
+			return null;
+		}
 	}
 
 	/**
@@ -355,7 +357,9 @@ final class FluentCartCheckoutConsent {
 	private function posted_consent( $data = array() ): array {
 		$raw = array();
 		if ( is_array( $data ) ) {
-			if ( isset( $data['request_data'][ self::FIELD ] ) && is_array( $data['request_data'][ self::FIELD ] ) ) {
+			if ( isset( $data[ self::FIELD ] ) && is_array( $data[ self::FIELD ] ) ) {
+				$raw = $data[ self::FIELD ]; // The validation filter receives the submitted form itself.
+			} elseif ( isset( $data['request_data'][ self::FIELD ] ) && is_array( $data['request_data'][ self::FIELD ] ) ) {
 				$raw = $data['request_data'][ self::FIELD ];
 			} elseif ( isset( $data['validated_data'][ self::FIELD ] ) && is_array( $data['validated_data'][ self::FIELD ] ) ) {
 				$raw = $data['validated_data'][ self::FIELD ];

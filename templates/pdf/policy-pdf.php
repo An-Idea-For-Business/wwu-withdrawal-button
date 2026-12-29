@@ -3,12 +3,11 @@
  * Consolidated "Right of withdrawal" policy PDF (Dompdf, CSS 2.1 / DejaVu fonts).
  *
  * Plain branding, mirroring the receipt PDF. The body is PolicyDocument::to_html()
- * and PolicyBuilder::disclaimer_html() — both builder-escaped — echoed verbatim so
- * the PDF matches the page/shortcode exactly. Dynamic values were escaped upstream
+ * (builder-escaped) echoed verbatim so the PDF matches the page/shortcode exactly. Dynamic values were escaped upstream
  * by the builder; this template adds only static, print-friendly CSS.
  *
  * @var string $content_html    Assembled policy HTML (title + sections), builder-escaped.
- * @var string $disclaimer_html Global "complements, not replaces" disclaimer HTML.
+ * @var string $disclaimer_html Always '' — kept so a theme override of this template that still reads it does not notice. The merchant disclaimer is admin-only.
  * @var string $site_name       Site name.
  * @var string $generated_local Localised generation datetime.
  *
@@ -38,7 +37,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 </style>
 </head>
 <body>
-	<?php echo $disclaimer_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- builder-escaped disclaimer HTML. ?>
 	<?php echo $content_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- builder-escaped policy HTML. ?>
 	<div class="foot">
 		<p><?php echo esc_html( $site_name ); ?> — <?php echo esc_html( $generated_local ); ?></p>

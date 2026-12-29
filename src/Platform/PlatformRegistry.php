@@ -60,6 +60,50 @@ final class PlatformRegistry {
 	}
 
 	/**
+	 * Hooks that fire after an order changed in storage, before the emails about that change.
+	 *
+	 * @var string[]
+	 */
+	private const CHANGE_HOOKS = array(
+		'woocommerce_update_order',
+		'woocommerce_order_refunded',
+		'woocommerce_refund_deleted',
+		'edd_update_payment_status',
+		'edd_refund_order',
+		'fluent_cart/order_status_updated',
+		'fluent_cart/order_paid_done',
+		'fluent_cart/order_refunded',
+	);
+
+	/**
+	 * Forget the loaded orders whenever one changes.
+	 *
+	 * Adapters keep the orders they load for the rest of the request. A checkout that is paid at
+	 * once goes from "pending" to "processing" and sends the confirmation email in that same
+	 * request: without this the email is built from the pending copy and lacks the withdrawal link.
+	 *
+	 * @return void
+	 */
+	public function watch_changes(): void {
+		foreach ( self::CHANGE_HOOKS as $hook ) {
+			add_action( $hook, array( $this, 'flush' ), 0, 0 );
+		}
+	}
+
+	/**
+	 * Forget the orders loaded so far, so the next read comes from storage.
+	 *
+	 * @return void
+	 */
+	public function flush(): void {
+		foreach ( $this->adapters as $adapter ) {
+			if ( method_exists( $adapter, 'flush' ) ) {
+				$adapter->flush();
+			}
+		}
+	}
+
+	/**
 	 * Active adapters only.
 	 *
 	 * @return OrderDataSource[]

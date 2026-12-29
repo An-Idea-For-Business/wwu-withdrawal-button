@@ -32,6 +32,7 @@ use WebWakeUpWdb\WithdrawalButton\Domain\ConsentText;
 use WebWakeUpWdb\WithdrawalButton\Domain\ExceptionTypes;
 use WebWakeUpWdb\WithdrawalButton\Domain\ExemptionResolver;
 use WebWakeUpWdb\WithdrawalButton\Mail\ExemptionConfirmation;
+use WebWakeUpWdb\WithdrawalButton\Platform\WooCommerceAdapter;
 use WebWakeUpWdb\WithdrawalButton\Security\ClientInfo;
 use WebWakeUpWdb\WithdrawalButton\Storage\LogRepository;
 
@@ -57,10 +58,27 @@ final class WooCheckoutConsent {
 	 * @return void
 	 */
 	public function register(): void {
+		// Subscriptions 9.4.2 applies this after every copy-type-specific data filter.
+		add_filter( 'wc_subscriptions_object_data', array( $this, 'exclude_order_evidence' ), PHP_INT_MAX );
 		add_action( 'woocommerce_review_order_before_submit', array( $this, 'render_fields' ) );
 		add_action( 'woocommerce_checkout_process', array( $this, 'validate_fields' ) );
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'attach_consent' ), 10, 2 );
 		add_action( 'woocommerce_checkout_order_processed', array( $this, 'record_evidence' ), 20, 3 );
+	}
+
+	/**
+	 * Keep plugin metadata and Additional Checkout Fields on the originating order.
+	 *
+	 * @param array $data Order properties and metadata keyed by name.
+	 * @return array
+	 */
+	public function exclude_order_evidence( array $data ): array {
+		foreach ( array_keys( $data ) as $key ) {
+			if ( 0 === strpos( (string) $key, WEBWAKEUPWDB_META_PREFIX ) || preg_match( '#^_wc_(other|billing|shipping|additional)/webwakeupwdb/#', (string) $key ) ) {
+				unset( $data[ $key ] );
+			}
+		}
+		return $data;
 	}
 
 	/**
@@ -116,20 +134,24 @@ final class WooCheckoutConsent {
 	 * @return void
 	 */
 	public function validate_fields(): void {
-		$map = $this->cart_conditional_map();
-		if ( empty( $map ) ) {
+		$detail = $this->cart_conditional_detail();
+		if ( empty( $detail ) ) {
 			return;
 		}
 
 		$posted = $this->posted_consent();
-		foreach ( array_keys( $map ) as $reason ) {
+		foreach ( $detail as $reason => $info ) {
 			if ( empty( $posted[ $reason ] ) ) {
-				$def   = ExceptionTypes::get( (string) $reason );
-				$label = is_array( $def ) ? (string) ( $def['label'] ?? $reason ) : (string) $reason;
+				// Name the products, as next to the checkbox: the legal reason means nothing to the customer.
+				$label = implode( ', ', array_map( 'sanitize_text_field', (array) $info['names'] ) );
+				if ( '' === $label ) {
+					$def   = ExceptionTypes::get( (string) $reason );
+					$label = is_array( $def ) ? (string) ( $def['label'] ?? $reason ) : (string) $reason;
+				}
 				if ( function_exists( 'wc_add_notice' ) ) {
 					wc_add_notice(
 						sprintf(
-							/* translators: %s: exemption reason label. */
+							/* translators: %s: names of the products the acknowledgement applies to. */
 							__( 'Please confirm the required acknowledgement for: %s', 'wwu-withdrawal-button' ),
 							$label
 						),
@@ -314,6 +336,18 @@ final class WooCheckoutConsent {
 	}
 
 	/**
+	 * The conditional exemption reasons that apply to the CURRENT cart (empty for a renewal).
+	 *
+	 * Shared with the block checkout, which exposes it through the Store API cart so the
+	 * required-checkbox rules follow the real cart instead of an enumerated product list.
+	 *
+	 * @return string[] Reason ids.
+	 */
+	public static function cart_conditional_reasons(): array {
+		return array_map( 'strval', array_keys( ( new self() )->cart_conditional_detail() ) );
+	}
+
+	/**
 	 * Conditional-exempt items in the current cart: reason id => product ids.
 	 *
 	 * @return array<string,int[]>
@@ -339,13 +373,19 @@ final class WooCheckoutConsent {
 		}
 
 		foreach ( WC()->cart->get_cart() as $cart_item ) {
+			// A subscription renewal in the cart is not a new contract: no request / consent,
+			// unless the merchant opted in to treating renewals as withdrawable.
+			if ( isset( $cart_item['subscription_renewal'] ) && empty( Settings::main()['treat_renewals_as_withdrawable'] ) ) {
+				continue;
+			}
 			$product = ( isset( $cart_item['data'] ) && $cart_item['data'] instanceof \WC_Product ) ? $cart_item['data'] : null;
 			$pid     = $product ? (int) $product->get_id() : (int) ( $cart_item['product_id'] ?? 0 );
 			if ( $pid <= 0 ) {
 				continue;
 			}
-			$cats   = $product ? array_map( 'intval', (array) $product->get_category_ids() ) : array();
-			$reason = ExemptionResolver::reason_for( $pid, $cats );
+			$cats   = $product ? WooCommerceAdapter::product_category_ids( $product ) : array();
+			$parent = $product ? WooCommerceAdapter::variation_parent_id( $product ) : 0;
+			$reason = ExemptionResolver::reason_for( $pid, $cats, $parent );
 			if ( null === $reason || ! ExceptionTypes::is_conditional( $reason ) ) {
 				continue;
 			}

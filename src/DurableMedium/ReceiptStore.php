@@ -28,7 +28,7 @@ final class ReceiptStore {
 	 * @return string
 	 */
 	private function base_dir(): string {
-		$uploads = wp_upload_dir();
+		$uploads = wp_get_upload_dir();
 		return trailingslashit( $uploads['basedir'] ) . 'webwakeupwdb/receipts';
 	}
 

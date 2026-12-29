@@ -11,11 +11,9 @@
  * surfaced so an external system can verify integrity without seeing the IP that
  * went into it.
  *
- * Status is derived from the append-only log alone (no per-order adapter load, so
- * it works the same across WooCommerce / FluentCart / EDD): a request is
- * `refunded` if a refund_issued event exists, else `processed` if a
- * request_processed event exists, else `open`. This mirrors the precedence the
- * admin Requests dashboard shows (refunded > processed > open).
+ * Refunds apply to the order, while processing belongs to a single request.
+ * Use cumulative refund evidence and consult the adapter for legacy events
+ * without a scope and platforms without a WooCommerce refund hook.
  *
  * @see \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository
  * @see \WebWakeUpWdb\WithdrawalButton\Admin\RequestsDashboard
@@ -26,7 +24,9 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Api;
 
+use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable;
+use WebWakeUpWdb\WithdrawalButton\Storage\LogRepository;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -49,14 +49,14 @@ final class RequestReader {
 	 *
 	 * @var string[]
 	 */
-	public const STATUSES = array( 'open', 'processed', 'refunded' );
+	public const STATUSES = array( 'open', 'processed', 'partially_refunded', 'refunded' );
 
 	/**
 	 * Paginated list of confirmed withdrawal requests (lean rows, no email/IP).
 	 *
 	 * @param array $filters {
 	 *     @type string $platform Platform key (exact match).
-	 *     @type string $status   One of open|processed|refunded.
+	 *     @type string $status   One of open|processed|partially_refunded|refunded.
 	 *     @type string $after    ISO date (Y-m-d) lower bound on created_at (UTC).
 	 *     @type string $before   ISO date (Y-m-d) upper bound on created_at (UTC).
 	 * }
@@ -74,13 +74,49 @@ final class RequestReader {
 
 		list( $where_sql, $args ) = $this->build_where( $filters );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders
-		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} t WHERE {$where_sql}", ...$args ) );
+		$status = (string) ( $filters['status'] ?? '' );
+		if ( in_array( $status, self::STATUSES, true ) ) {
+			// Only keep the requested page in memory. Count using the same status
+			// resolver as detail(), including native refunds and legacy events.
+			$matches = array();
+			$total   = 0;
+			$cursor  = PHP_INT_MAX;
+			do {
+				$bounds = array_merge( $args, array( $cursor, self::MAX_PER_PAGE ) );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$batch  = $wpdb->get_results(
+					$wpdb->prepare( "SELECT t.id, t.request_uid FROM {$table} t WHERE {$where_sql} AND t.id < %d ORDER BY t.id DESC LIMIT %d", ...$bounds ),
+					ARRAY_A
+				);
+				$batch  = (array) $batch;
+				$states = $this->statuses_for_uids( array_column( $batch, 'request_uid' ) );
+				foreach ( $batch as $entry ) {
+					$cursor = (int) $entry['id'];
+					if ( $status === $states[ $entry['request_uid'] ] ) {
+						if ( $total >= $offset && count( $matches ) < $per_page ) {
+							$matches[] = $cursor;
+						}
+						++$total;
+					}
+				}
+			} while ( isset( $batch[ self::MAX_PER_PAGE - 1 ] ) );
 
+			$where_sql = $matches ? 't.id IN (' . implode( ',', array_fill( 0, count( $matches ), '%d' ) ) . ')' : '1 = 0';
+			$args      = $matches;
+			$offset    = 0;
+		} else {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders
+			$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} t WHERE {$where_sql}", ...$args ) );
+		}
+
+		// A failed upgrade may have added just one of the two columns.
+		$columns   = LogTable::columns();
+		$erasure   = in_array( 'erased_by', $columns, true ) ? ', t.erased_by' : '';
+		$erasure  .= in_array( 'erased_at', $columns, true ) ? ', t.erased_at' : '';
 		$page_args = array_merge( $args, array( $per_page, $offset ) );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders
 		$db_rows = $wpdb->get_results(
-			$wpdb->prepare( "SELECT t.id, t.request_uid, t.platform, t.order_ref, t.payload_json, t.created_at FROM {$table} t WHERE {$where_sql} ORDER BY t.id DESC LIMIT %d OFFSET %d", ...$page_args ),
+			$wpdb->prepare( "SELECT t.id, t.request_uid, t.platform, t.order_ref, t.payload_json, t.created_at{$erasure} FROM {$table} t WHERE {$where_sql} ORDER BY t.id DESC LIMIT %d OFFSET %d", ...$page_args ),
 			ARRAY_A
 		);
 		$db_rows = is_array( $db_rows ) ? $db_rows : array();
@@ -210,7 +246,7 @@ final class RequestReader {
 			'consumer_email' => (string) ( $row['customer_email'] ?? '' ),
 			'status'         => $status,
 			'country'        => (string) ( $payload['country'] ?? '' ),
-			'within_window'  => (bool) ( $payload['within_window'] ?? true ),
+			'within_window'  => LogRepository::is_erased( $row ) ? null : (bool) ( $payload['within_window'] ?? true ),
 			'created_at'     => $this->iso( (string) ( $row['created_at'] ?? '' ) ),
 			'row_hash'       => (string) ( $row['row_hash'] ?? '' ),
 		);
@@ -236,7 +272,9 @@ final class RequestReader {
 			'order_number'  => (string) ( $payload['order_number'] ?? $row['order_ref'] ?? '' ),
 			'status'        => $status,
 			'country'       => (string) ( $payload['country'] ?? '' ),
-			'within_window' => (bool) ( $payload['within_window'] ?? true ),
+			// Null once the statement is erased at the end of the retention period.
+			'within_window' => LogRepository::is_erased( $row ) ? null : (bool) ( $payload['within_window'] ?? true ),
+			'erased_at'     => LogRepository::is_erased( $row ) && ! empty( $row['erased_at'] ) ? $this->iso( (string) $row['erased_at'] ) : null,
 			'created_at'    => $this->iso( (string) ( $row['created_at'] ?? '' ) ),
 		);
 	}
@@ -273,7 +311,7 @@ final class RequestReader {
 	 * Derive status for a set of uids in a single query.
 	 *
 	 * @param string[] $uids Request UIDs.
-	 * @return array<string,string> uid → open|processed|refunded.
+	 * @return array<string,string> uid → open|processed|partially_refunded|refunded.
 	 */
 	private function statuses_for_uids( array $uids ): array {
 		$uids = array_values( array_unique( array_filter( array_map( 'strval', $uids ) ) ) );
@@ -285,24 +323,43 @@ final class RequestReader {
 		$table = LogTable::name();
 
 		$placeholders = implode( ',', array_fill( 0, count( $uids ), '%s' ) );
-		$args         = array_merge( array( 'request_processed', 'refund_issued' ), $uids );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders
+		$args         = array_merge( array( '"partial_refund":true', 'refund_issued', 'request_processed', 'confirmed' ), $uids );
+		// Read indexed order and UID histories. Only table names and generated placeholders are interpolated.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$rows = $wpdb->get_results(
-			$wpdb->prepare( "SELECT request_uid, event FROM {$table} WHERE event IN ( %s, %s ) AND request_uid IN ( {$placeholders} )", ...$args ),
+			$wpdb->prepare(
+				"SELECT t.request_uid, t.platform, t.order_ref, r.payload_json, p.id AS processed,
+				LOCATE( %s, t.payload_json ) AS partial_at_confirmation
+				FROM {$table} t
+				LEFT JOIN {$table} r ON r.platform = t.platform AND r.order_ref = t.order_ref AND r.event = %s
+				LEFT JOIN {$table} p ON p.request_uid = t.request_uid AND p.event = %s
+				WHERE t.event = %s AND t.request_uid IN ( {$placeholders} )",
+				...$args
+			),
 			ARRAY_A
 		);
-		$rows = is_array( $rows ) ? $rows : array();
-
-		$map = array_fill_keys( $uids, 'open' );
-		foreach ( $rows as $r ) {
-			$uid = (string) ( $r['request_uid'] ?? '' );
-			if ( ! isset( $map[ $uid ] ) ) {
+		$map  = array_fill_keys( $uids, 'open' );
+		foreach ( (array) $rows as $row ) {
+			$uid = $row['request_uid'];
+			if ( 'refunded' === $map[ $uid ] ) {
 				continue;
 			}
-			$event = (string) ( $r['event'] ?? '' );
-			if ( 'refund_issued' === $event ) {
-				$map[ $uid ] = 'refunded'; // Wins outright.
-			} elseif ( 'request_processed' === $event && 'refunded' !== $map[ $uid ] ) {
+			$partial = $this->payload( $row )['partial'] ?? null;
+			// Old WooCommerce events omitted scope. Other stores have no refund recorder.
+			if ( null === $partial && ( null !== $row['payload_json'] || 'woocommerce' !== $row['platform'] ) ) {
+				$adapter = Services::instance()->platforms->get( $row['platform'] );
+				$ref     = $row['order_ref'];
+				if ( $adapter && $adapter->is_refunded( $ref ) ) {
+					$partial = false;
+				} elseif ( null !== $row['payload_json'] || ( $adapter && method_exists( $adapter, 'is_partially_refunded' ) && $adapter->is_partially_refunded( $ref ) ) ) {
+					$partial = true;
+				}
+			}
+			if ( false === $partial ) {
+				$map[ $uid ] = 'refunded';
+			} elseif ( $partial || $row['partial_at_confirmation'] ) {
+				$map[ $uid ] = 'partially_refunded';
+			} elseif ( $row['processed'] && 'open' === $map[ $uid ] ) {
 				$map[ $uid ] = 'processed';
 			}
 		}
@@ -312,17 +369,10 @@ final class RequestReader {
 	/**
 	 * Build the WHERE clause + bound args for the list/count queries.
 	 *
-	 * The status filter uses EXISTS/NOT EXISTS subqueries on the same table so the
-	 * count + pagination stay correct; the event literals are constants (bound for
-	 * consistency), the table name is a trusted prefix-derived identifier.
-	 *
 	 * @param array $filters Raw filters.
 	 * @return array{0:string,1:array<int,mixed>}
 	 */
 	private function build_where( array $filters ): array {
-		global $wpdb;
-		$table = LogTable::name();
-
 		$where = array( 't.event = %s' );
 		$args  = array( 'confirmed' );
 
@@ -342,23 +392,6 @@ final class RequestReader {
 		if ( '' !== $before ) {
 			$where[] = 't.created_at <= %s';
 			$args[]  = $before;
-		}
-
-		$status = isset( $filters['status'] ) ? (string) $filters['status'] : '';
-		if ( in_array( $status, self::STATUSES, true ) ) {
-			if ( 'refunded' === $status ) {
-				$where[] = "EXISTS ( SELECT 1 FROM {$table} r WHERE r.request_uid = t.request_uid AND r.event = %s )";
-				$args[]  = 'refund_issued';
-			} elseif ( 'processed' === $status ) {
-				$where[] = "EXISTS ( SELECT 1 FROM {$table} p WHERE p.request_uid = t.request_uid AND p.event = %s )";
-				$args[]  = 'request_processed';
-				$where[] = "NOT EXISTS ( SELECT 1 FROM {$table} r WHERE r.request_uid = t.request_uid AND r.event = %s )";
-				$args[]  = 'refund_issued';
-			} else { // open.
-				$where[] = "NOT EXISTS ( SELECT 1 FROM {$table} x WHERE x.request_uid = t.request_uid AND x.event IN ( %s, %s ) )";
-				$args[]  = 'request_processed';
-				$args[]  = 'refund_issued';
-			}
 		}
 
 		return array( implode( ' AND ', $where ), $args );

@@ -197,7 +197,7 @@ final class DashboardPage {
 			$ts_on
 				? sprintf(
 					/* translators: %s: provider key (opentimestamps / rfc3161). */
-					__( 'Enabled (%s). Each confirmed withdrawal is anchored to an independent, tamper-proof timestamp — the legally decisive proof of WHEN it was received.', 'wwu-withdrawal-button' ),
+					__( 'Enabled (%s). Each confirmed withdrawal is submitted for an independent timestamp. A proof can stay pending for hours (OpenTimestamps waits for a Bitcoin block); the plugin stores what the provider returns but does not verify it itself.', 'wwu-withdrawal-button' ),
 					$ts_provider
 				)
 				: __( 'OFF — please turn this on. The log is already tamper-evident, but a trusted timestamp adds an independent "data certa": proof of the exact date and time a withdrawal was received, which is the fact the statutory 14-day deadline turns on. OpenTimestamps is free and sends only an anonymous one-way hash — never personal data.', 'wwu-withdrawal-button' ),
@@ -497,7 +497,7 @@ final class DashboardPage {
 		$ok      = false;
 		if ( $page_id > 0 ) {
 			$doc    = \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::build();
-			$frozen = '<div class="webwakeupwdb-policy-wrap">' . \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::disclaimer_html() . $doc->to_html() . '</div>';
+			$frozen = '<div class="webwakeupwdb-policy-wrap">' . $doc->to_html() . '</div>';
 			$result = wp_update_post(
 				array(
 					'ID'           => $page_id,
@@ -536,7 +536,7 @@ final class DashboardPage {
 			'pdf/policy-pdf.php',
 			array(
 				'content_html'    => $doc->to_html(),
-				'disclaimer_html' => \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::disclaimer_html(),
+				'disclaimer_html' => '',
 				'site_name'       => (string) get_bloginfo( 'name' ),
 				'generated_local' => wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ),
 			)

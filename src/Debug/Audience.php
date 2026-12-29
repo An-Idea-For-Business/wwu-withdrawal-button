@@ -99,7 +99,7 @@ final class Audience {
 			return true;
 		}
 
-		$capability = (string) apply_filters( 'webwakeupwdb_admin_capability', 'manage_woocommerce' );
+		$capability = \WebWakeUpWdb\WithdrawalButton\REST\Authentication::capability();
 		$user       = wp_get_current_user();
 		$decision   = false;
 

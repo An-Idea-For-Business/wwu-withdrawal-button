@@ -121,6 +121,27 @@ final class ExemptionConfirmation {
 	}
 
 	/**
+	 * The verbatim-wording blocks (one per reason) of the confirmation e-mail.
+	 *
+	 * @param array<string,array<string,string>> $by_reason Reason id => { text, consented_at }.
+	 * @return string HTML.
+	 */
+	private static function reason_blocks( array $by_reason ): string {
+		$out = '';
+		foreach ( $by_reason as $rid => $info ) {
+			$def   = ExceptionTypes::get( (string) $rid );
+			$label = is_array( $def ) ? (string) ( $def['label'] ?? $rid ) : (string) $rid;
+			$out  .= '<div style="margin:0 0 12px;padding:10px 14px;border-left:3px solid #1d6b2f;background:#f6f7f7;">';
+			$out  .= '<p style="margin:0 0 6px;"><strong>' . esc_html( $label ) . '</strong></p>';
+			if ( '' !== $info['text'] ) {
+				$out .= '<p style="margin:0;">&ldquo;' . esc_html( $info['text'] ) . '&rdquo;</p>';
+			}
+			$out .= '</div>';
+		}
+		return $out;
+	}
+
+	/**
 	 * Build the confirmation e-mail body (durable medium): reproduces the verbatim
 	 * consent + acknowledgement wording the consumer accepted, per reason.
 	 *
@@ -153,20 +174,30 @@ final class ExemptionConfirmation {
 			)
 		) . '</p>';
 
-		$out .= '<p>' . esc_html__( 'For the following item type(s) you asked to start immediately and confirmed that you understand you lose the right of withdrawal once that happens:', 'wwu-withdrawal-button' ) . '</p>';
-
+		// Two different legal effects, so two blocks: a service is lost only once FULLY
+		// performed (Art. 16(a) CRD), digital content once performance has begun (Art. 16(m)).
+		$service = array();
+		$digital = array();
 		foreach ( $by_reason as $rid => $info ) {
-			$def   = ExceptionTypes::get( (string) $rid );
-			$label = is_array( $def ) ? (string) ( $def['label'] ?? $rid ) : (string) $rid;
-			$out  .= '<div style="margin:0 0 12px;padding:10px 14px;border-left:3px solid #1d6b2f;background:#f6f7f7;">';
-			$out  .= '<p style="margin:0 0 6px;"><strong>' . esc_html( $label ) . '</strong></p>';
-			if ( '' !== $info['text'] ) {
-				$out .= '<p style="margin:0;">&ldquo;' . esc_html( $info['text'] ) . '&rdquo;</p>';
+			$def = ExceptionTypes::get( (string) $rid );
+			if ( is_array( $def ) && ExceptionTypes::CONSENT_SERVICE_PERFORMED === ( $def['consent_kind'] ?? '' ) ) {
+				$service[ $rid ] = $info;
+			} else {
+				$digital[ $rid ] = $info;
 			}
-			$out  .= '</div>';
 		}
 
-		$out .= '<p>' . esc_html__( 'Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your 14-day right of withdrawal for any other item in the order is unaffected.', 'wwu-withdrawal-button' ) . '</p>';
+		if ( ! empty( $service ) ) {
+			$out .= '<p>' . esc_html__( 'For the following service(s) you asked for performance to start during the withdrawal period:', 'wwu-withdrawal-button' ) . '</p>';
+			$out .= self::reason_blocks( $service );
+			$out .= '<p>' . esc_html__( 'You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you owe a proportionate amount, where one is due, for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU).', 'wwu-withdrawal-button' ) . '</p>';
+		}
+
+		if ( ! empty( $digital ) ) {
+			$out .= '<p>' . esc_html__( 'For the following item type(s) you asked to start immediately and confirmed that you understand you lose the right of withdrawal once that happens:', 'wwu-withdrawal-button' ) . '</p>';
+			$out .= self::reason_blocks( $digital );
+			$out .= '<p>' . esc_html__( 'Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your right of withdrawal for any other item in the order is unaffected.', 'wwu-withdrawal-button' ) . '</p>';
+		}
 
 		$out .= '<p style="color:#555;font-size:13px;">' . esc_html__( 'Keep this message as your record. It was sent automatically when you placed the order.', 'wwu-withdrawal-button' ) . '</p>';
 

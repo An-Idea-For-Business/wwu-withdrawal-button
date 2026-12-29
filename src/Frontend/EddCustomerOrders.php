@@ -135,9 +135,7 @@ final class EddCustomerOrders {
 	/**
 	 * Build the button HTML for an order, or '' when it should not show.
 	 *
-	 * Shows a localized status notice instead of the button when a request already
-	 * exists; renders nothing when ineligible, the public page is unset, or it was
-	 * already rendered for this order+surface in the same request.
+	 * A localized status notice can coexist with an action for the remaining items.
 	 *
 	 * @param mixed  $source  EDD order object or id.
 	 * @param string $surface Surface key (for the dedupe guard).
@@ -164,14 +162,11 @@ final class EddCustomerOrders {
 		}
 		$this->rendered[ $guard ] = true;
 
-		// A request already exists → show its localized status, never a second button.
-		$status_label = EligibleOrders::request_status_label( $adapter, $order->order_ref );
-		if ( '' !== $status_label ) {
-			return '<p class="webwakeupwdb-status-notice">' . esc_html( $status_label ) . '</p>';
-		}
+		$status_label = EligibleOrders::request_status_label( $adapter, $order->order_ref, $order );
+		$notice       = '' !== $status_label ? '<p class="webwakeupwdb-status-notice">' . esc_html( $status_label ) . '</p>' : '';
 
 		if ( ! Settings::enabled() ) {
-			return '';
+			return $notice;
 		}
 		$decision = Services::instance()->applicability->decide( $order );
 		if ( ! $decision->show ) {
@@ -181,19 +176,19 @@ final class EddCustomerOrders {
 			 * (out-of-scope country, B2B, ineligible status …) return ''.
 			 */
 			if ( 'no_withdrawal_right' === $decision->reason ) {
-				return ExemptionNoteRenderer::render( $order );
+				return $notice . ExemptionNoteRenderer::render( $order );
 			}
-			return '';
+			return $notice;
 		}
 
 		$url = $this->form_url( $order, $this->payment_key_for( $order_id, $source ) );
 		if ( '' === $url ) {
-			return ''; // No public form page configured — nowhere to send the customer.
+			return $notice; // No public form page configured — nowhere to send the customer.
 		}
 
 		$services = Services::instance();
 		$locale   = '' !== $order->locale ? $order->locale : determine_locale();
-		return Template::render(
+		return $notice . Template::render(
 			'button/withdrawal-button.php',
 			array(
 				'url'            => $url,
@@ -274,7 +269,10 @@ final class EddCustomerOrders {
 		if ( ! is_string( $permalink ) || '' === $permalink ) {
 			return '';
 		}
-		$args = array( 'webwakeupwdb_order' => rawurlencode( $order->order_ref ) );
+		$args = array(
+			'webwakeupwdb_order'    => rawurlencode( $order->order_ref ),
+			'webwakeupwdb_platform' => 'edd',
+		);
 		if ( '' !== $payment_key ) {
 			$args['key'] = rawurlencode( $payment_key );
 		}

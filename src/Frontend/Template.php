@@ -42,9 +42,29 @@ final class Template {
 		if ( '' === $resolved ) {
 			return '';
 		}
+		if ( 'myaccount/withdrawal-list.php' === $template_name && realpath( WEBWAKEUPWDB_PATH . '/templates/' . $template_name ) !== $resolved ) {
+			$args['rows'] = self::override_rows( $args['rows'] ?? array() );
+		}
 		// Include in an isolated scope so the local variable names here cannot
 		// collide with template variables (e.g. a "name" arg vs a $name parameter).
 		return self::load_in_scope( $resolved, $args );
+	}
+
+	/**
+	 * 1.4.2 list overrides render either a status or an action. Prioritize
+	 * remaining products and keep the full label available to newer overrides.
+	 *
+	 * @param array $rows Order rows.
+	 * @return array
+	 */
+	private static function override_rows( array $rows ): array {
+		foreach ( $rows as $index => $row ) {
+			if ( ! empty( $row['eligible'] ) ) {
+				$rows[ $index ]['status_label'] = $row['status'] ?? '';
+				$rows[ $index ]['status']       = '';
+			}
+		}
+		return $rows;
 	}
 
 	/**

@@ -9,6 +9,7 @@
  * @var array  $rows       Order rows {number, date, status, eligible, url, label}.
  * @var bool   $logged_in  Whether a customer is logged in.
  * @var string $orders_url URL of the WooCommerce "Orders" tab (may be '').
+ * @var bool   $truncated  Whether older orders were left out of the list.
  *
  * @package WebWakeUpWdb\WithdrawalButton
  */
@@ -22,6 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 $rows       = isset( $rows ) && is_array( $rows ) ? $rows : array();
 $logged_in  = ! empty( $logged_in );
 $orders_url = isset( $orders_url ) ? (string) $orders_url : '';
+$truncated  = ! empty( $truncated );
 ?>
 <div class="webwakeupwdb-account-intro">
 	<?php
@@ -41,7 +43,24 @@ $orders_url = isset( $orders_url ) ? (string) $orders_url : '';
 
 		<p><?php esc_html_e( 'Enter your order number and the email you used at checkout to start a withdrawal. You can also use the link in your order confirmation email, or log in to your account.', 'wwu-withdrawal-button' ); ?></p>
 
-		<form class="webwakeupwdb-lookup webwakeupwdb-form-wrap" data-webwakeupwdb-lookup>
+		<?php // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display flag only. ?>
+		<?php if ( isset( $_GET['webwakeupwdb_lookup_failed'] ) ) : ?>
+			<?php
+			$webwakeupwdb_reason = sanitize_key( wp_unslash( $_GET['webwakeupwdb_lookup_failed'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display flag only.
+			if ( 'ambiguous' === $webwakeupwdb_reason ) {
+				$webwakeupwdb_reason = \WebWakeUpWdb\WithdrawalButton\Frontend\OrderAccess::ambiguous_message();
+			} elseif ( 'limited' === $webwakeupwdb_reason ) {
+				$webwakeupwdb_reason = __( 'Too many attempts. Please try again in a few minutes.', 'wwu-withdrawal-button' );
+			} else {
+				$webwakeupwdb_reason = __( 'If those details match an eligible order, you can continue. Please check your order number and email and try again.', 'wwu-withdrawal-button' );
+			}
+			?>
+			<p class="webwakeupwdb-result is-error" role="alert"><?php echo esc_html( $webwakeupwdb_reason ); ?></p>
+		<?php endif; ?>
+		<?php // Without JavaScript the form posts to admin-post.php (GuestLookupFallback); the script enhances it. ?>
+		<form class="webwakeupwdb-lookup webwakeupwdb-form-wrap" data-webwakeupwdb-lookup method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="webwakeupwdb_lookup">
+			<input type="hidden" name="webwakeupwdb_return" value="<?php echo esc_url( ( is_ssl() ? 'https://' : 'http://' ) . ( isset( $_SERVER['HTTP_HOST'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) : '' ) . ( isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' ) ); ?>">
 			<div class="webwakeupwdb-field">
 				<label for="webwakeupwdb-lookup-order"><?php esc_html_e( 'Order number', 'wwu-withdrawal-button' ); ?></label>
 				<input id="webwakeupwdb-lookup-order" name="order_ref" type="text" autocomplete="off" required>
@@ -82,7 +101,8 @@ $orders_url = isset( $orders_url ) ? (string) $orders_url : '';
 						<td class="webwakeupwdb-orders__action">
 							<?php if ( '' !== (string) $row['status'] ) : ?>
 								<span class="webwakeupwdb-status-pill"><?php echo esc_html( (string) $row['status'] ); ?></span>
-							<?php else : ?>
+							<?php endif; ?>
+							<?php if ( ! empty( $row['eligible'] ) ) : ?>
 								<a class="webwakeupwdb-button webwakeupwdb-button--sm" href="<?php echo esc_url( (string) $row['url'] ); ?>"><?php echo esc_html( (string) $row['label'] ); ?></a>
 							<?php endif; ?>
 						</td>
@@ -90,6 +110,9 @@ $orders_url = isset( $orders_url ) ? (string) $orders_url : '';
 				<?php endforeach; ?>
 			</tbody>
 		</table>
+		<?php if ( $truncated ) : ?>
+			<p class="webwakeupwdb-notice"><?php esc_html_e( 'Only your most recent orders are listed. For an older order, use the link in its confirmation email.', 'wwu-withdrawal-button' ); ?></p>
+		<?php endif; ?>
 
 	<?php endif; ?>
 </div>

@@ -76,7 +76,9 @@ final class RequestsDashboard {
 		$this->render_procedure_guide();
 
 		// Chain-integrity badge.
-		if ( 0 === $broken ) {
+		if ( LogRepository::COULD_NOT_VERIFY === $broken ) {
+			echo '<p><span class="webwakeupwdb-badge webwakeupwdb-badge--err">' . esc_html__( 'Evidence log: could not be verified (database error). Reload the page; if it persists, check the database.', 'wwu-withdrawal-button' ) . '</span></p>';
+		} elseif ( 0 === $broken ) {
 			echo '<p><span class="webwakeupwdb-badge webwakeupwdb-badge--ok">' . esc_html__( 'Evidence log: chain intact', 'wwu-withdrawal-button' ) . '</span></p>';
 		} else {
 			echo '<p><span class="webwakeupwdb-badge webwakeupwdb-badge--err">' . esc_html(
@@ -130,14 +132,18 @@ final class RequestsDashboard {
 			$uid      = (string) $row['request_uid'];
 			$platform = (string) $row['platform'];
 			$order_ref = (string) $row['order_ref'];
-			$adapter  = $this->adapter( $platform );
+			$adapter   = $this->adapter( $platform );
 
-			$processed_at = $adapter ? (string) $adapter->get_meta( $order_ref, 'processed_at' ) : '';
+			$processed_at = $adapter ? (string) $adapter->get_meta( $order_ref, 'processed_' . $uid ) : '';
+			if ( $adapter && '' === $processed_at && $uid === $adapter->get_meta( $order_ref, 'request_uid' ) ) {
+				$processed_at = (string) $adapter->get_meta( $order_ref, 'processed_at' );
+			}
 
 			echo '<tr>';
 			echo '<td>' . esc_html( (string) ( $payload['submitted_at'] ?? $row['created_at'] ) ) . '</td>';
 			echo '<td>' . esc_html( (string) ( $payload['order_number'] ?? $order_ref ) ) . $this->subscription_badge( $adapter, $order_ref ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- badge is escaped kit markup.
-			echo '<td>' . esc_html( (string) $row['customer_email'] ) . '</td>';
+			$erased = LogRepository::is_erased( $row );
+			echo '<td>' . esc_html( $erased ? LogRepository::erased_label( $row ) : (string) $row['customer_email'] ) . '</td>';
 			echo '<td>' . esc_html( (string) ( $payload['country'] ?? '' ) ) . '</td>';
 			$products_arr = isset( $payload['statement']['products'] ) && is_array( $payload['statement']['products'] ) ? $payload['statement']['products'] : array();
 			$qty_map      = isset( $payload['statement']['product_quantities'] ) && is_array( $payload['statement']['product_quantities'] ) ? $payload['statement']['product_quantities'] : array();
@@ -149,17 +155,24 @@ final class RequestsDashboard {
 				$products_out[] = $pq > 0 ? sprintf( __( '%1$s × %2$d', 'wwu-withdrawal-button' ), $pname, $pq ) : $pname;
 			}
 			echo '<td>' . ( ! empty( $products_out ) ? esc_html( implode( ', ', $products_out ) ) : '&mdash;' ) . '</td>';
-			echo '<td>' . ( $within
-				? '<span class="webwakeupwdb-badge webwakeupwdb-badge--ok">' . esc_html__( 'Yes', 'wwu-withdrawal-button' ) . '</span>'
-				: '<span class="webwakeupwdb-badge webwakeupwdb-badge--warn">' . esc_html__( 'Flagged late', 'wwu-withdrawal-button' ) . '</span>' ) . '</td>';
+			if ( $erased ) {
+				$badge = array( 'muted', '—' );
+			} elseif ( ! $within ) {
+				$badge = array( 'warn', __( 'Flagged late', 'wwu-withdrawal-button' ) );
+			} elseif ( ! empty( $payload['check_delivery'] ) ) {
+				$badge = array( 'warn', __( 'Check the delivery date', 'wwu-withdrawal-button' ) );
+			} else {
+				$badge = array( 'ok', __( 'Yes', 'wwu-withdrawal-button' ) );
+			}
+			echo '<td><span class="webwakeupwdb-badge webwakeupwdb-badge--' . esc_attr( $badge[0] ) . '">' . esc_html( $badge[1] ) . '</span></td>';
 
 			// Processing status (refunded > processed > open).
-			echo '<td>' . $this->status_cell( $order_ref, $processed_at ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with escaped parts + wc_price.
+			echo '<td>' . $this->status_cell( $order_ref, $processed_at, $adapter ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with escaped parts + wc_price.
 
 			echo '<td><a href="' . esc_url( VerifiableLink::verify_url( $uid ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Verify', 'wwu-withdrawal-button' ) . '</a></td>';
 
 			// Row actions.
-			echo '<td>' . $this->row_actions( $uid, $platform, $order_ref, '' !== $processed_at ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with escaped parts.
+			echo '<td>' . $this->row_actions( $uid, $platform, $order_ref, '' !== $processed_at, $erased ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with escaped parts.
 			echo '</tr>';
 		}
 
@@ -240,14 +253,15 @@ final class RequestsDashboard {
 	 * live from WooCommerce (source of truth); the refund event itself is recorded
 	 * in the immutable log by WooRefundRecorder.
 	 *
-	 * @param string $order_ref    Order reference.
-	 * @param string $processed_at Processed timestamp ('' if not processed).
+	 * @param string               $order_ref    Order reference.
+	 * @param string               $processed_at Processed timestamp ('' if not processed).
+	 * @param OrderDataSource|null $adapter      Order adapter.
 	 * @return string
 	 */
-	private function status_cell( string $order_ref, string $processed_at ): string {
+	private function status_cell( string $order_ref, string $processed_at, ?OrderDataSource $adapter ): string {
 		$refunded = 0.0;
 		$currency = '';
-		if ( function_exists( 'wc_get_order' ) ) {
+		if ( $adapter && 'woocommerce' === $adapter->key() && function_exists( 'wc_get_order' ) ) {
 			$order = wc_get_order( $order_ref );
 			if ( $order instanceof \WC_Order ) {
 				$refunded = (float) $order->get_total_refunded();
@@ -255,11 +269,13 @@ final class RequestsDashboard {
 			}
 		}
 
-		if ( $refunded > 0 ) {
+		$partial = $adapter && method_exists( $adapter, 'is_partially_refunded' ) && $adapter->is_partially_refunded( $order_ref );
+		if ( $partial || ( $adapter && $adapter->is_refunded( $order_ref ) ) ) {
 			$amount = function_exists( 'wc_price' )
 				? wp_kses_post( wc_price( $refunded, array( 'currency' => $currency ) ) )
 				: esc_html( number_format_i18n( $refunded, 2 ) . ' ' . $currency );
-			return '<span class="webwakeupwdb-badge webwakeupwdb-badge--ok">' . esc_html__( 'Refunded', 'wwu-withdrawal-button' ) . ' ' . $amount . '</span>';
+			$label  = $partial ? esc_html__( 'Partially refunded', 'wwu-withdrawal-button' ) : esc_html__( 'Refunded', 'wwu-withdrawal-button' );
+			return '<span class="webwakeupwdb-badge">' . $label . ( $refunded > 0 ? ' ' . $amount : '' ) . '</span>';
 		}
 
 		if ( '' !== $processed_at ) {
@@ -276,9 +292,10 @@ final class RequestsDashboard {
 	 * @param string $platform  Platform key ('woocommerce'|'fluentcart').
 	 * @param string $order_ref Order reference.
 	 * @param bool   $processed Whether it is already processed.
+	 * @param bool   $erased    Whether the row's personal data has been erased.
 	 * @return string
 	 */
-	private function row_actions( string $uid, string $platform, string $order_ref, bool $processed ): string {
+	private function row_actions( string $uid, string $platform, string $order_ref, bool $processed, bool $erased = false ): string {
 		$base = admin_url( 'admin-post.php' );
 		$out  = array();
 
@@ -287,8 +304,11 @@ final class RequestsDashboard {
 			$out[] = '<a href="' . esc_url( $mark ) . '">' . esc_html__( 'Mark processed', 'wwu-withdrawal-button' ) . '</a>';
 		}
 
-		$resend = wp_nonce_url( add_query_arg( array( 'action' => 'webwakeupwdb_resend', 'uid' => $uid ), $base ), self::ACTION_NONCE );
-		$out[]  = '<a href="' . esc_url( $resend ) . '">' . esc_html__( 'Resend email', 'wwu-withdrawal-button' ) . '</a>';
+		// An erased statement cannot be sent again.
+		if ( ! $erased ) {
+			$resend = wp_nonce_url( add_query_arg( array( 'action' => 'webwakeupwdb_resend', 'uid' => $uid ), $base ), self::ACTION_NONCE );
+			$out[]  = '<a href="' . esc_url( $resend ) . '">' . esc_html__( 'Resend email', 'wwu-withdrawal-button' ) . '</a>';
+		}
 
 		$order_url = $this->order_admin_url( $platform, $order_ref );
 		if ( '' !== $order_url ) {
@@ -370,8 +390,13 @@ final class RequestsDashboard {
 		if ( $row ) {
 			$adapter = $this->adapter( (string) $row['platform'] );
 			if ( $adapter ) {
-				$now = gmdate( 'Y-m-d\TH:i:s\Z' );
-				$adapter->set_meta( (string) $row['order_ref'], 'processed_at', $now );
+				$now  = gmdate( 'Y-m-d\TH:i:s\Z' );
+				$ref  = (string) $row['order_ref'];
+				$meta = array( 'processed_' . $uid => $now );
+				if ( $uid === $adapter->get_meta( $ref, 'request_uid' ) ) {
+					$meta['processed_at'] = $now;
+				}
+				$adapter->batch_meta( $ref, $meta );
 				$repo->append(
 					array(
 						'request_uid'    => $uid,

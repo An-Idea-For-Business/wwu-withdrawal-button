@@ -184,6 +184,20 @@ final class AdminController {
 		if ( ! current_user_can( \WebWakeUpWdb\WithdrawalButton\REST\Authentication::capability() ) ) {
 			return;
 		}
+		$failed_step = get_option( \WebWakeUpWdb\WithdrawalButton\Core\Migrator::OPTION_FAILED );
+		if ( is_array( $failed_step ) ) {
+			echo '<div class="notice notice-error"><p>' . esc_html(
+				sprintf(
+					/* translators: %d: database update step number. */
+					__( 'WWU Withdrawal Button: a database update (step %d) could not be applied, probably because the database user may not alter tables. The plugin keeps working and tries again every hour. Ask your host to allow ALTER on the plugin tables.', 'wwu-withdrawal-button' ),
+					(int) ( $failed_step['version'] ?? 0 )
+				)
+			) . '</p></div>';
+		}
+		$evidence = get_transient( 'webwakeupwdb_evidence_failed' );
+		if ( $evidence ) {
+			echo '<div class="notice notice-error"><p>' . esc_html( $evidence[1] ) . '</p></div>';
+		}
 		$failed = get_transient( 'webwakeupwdb_mail_failed' );
 		if ( empty( $failed ) ) {
 			return;

@@ -101,7 +101,8 @@ final class PolicyDocument {
 			if ( ! empty( $section['heading'] ) ) {
 				$lines[] = (string) $section['heading'];
 			}
-			$body    = isset( $section['body_html'] ) ? wp_strip_all_tags( (string) $section['body_html'] ) : '';
+			// Keep block boundaries as line breaks before the tags are stripped.
+			$body    = isset( $section['body_html'] ) ? wp_strip_all_tags( (string) preg_replace( '#<br\s*/?>|</p>|</li>#i', "\n", (string) $section['body_html'] ) ) : '';
 			$lines[] = trim( $body );
 			$lines[] = '';
 		}

@@ -69,6 +69,9 @@ final class Blocks {
 	public function render_form_block( array $attributes, string $content = '', $block = null ): string {
 		$order_id = isset( $attributes['orderId'] ) ? absint( $attributes['orderId'] ) : 0;
 
+		// The shortcode flow is script-enhanced; the page gate cannot see a block, so load the bundle here.
+		( new Assets() )->ensure();
+
 		$inner = ( new Shortcodes() )->form(
 			array( 'order_id' => $order_id > 0 ? (string) $order_id : '' )
 		);

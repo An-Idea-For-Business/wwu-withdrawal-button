@@ -16,6 +16,9 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Platform;
 
+use WebWakeUpWdb\WithdrawalButton\Domain\SubscriptionCancellation;
+use WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -23,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * FluentCart adapter.
  */
-final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
+final class FluentCartAdapter implements OrderDataSource, SubscriptionAware, OrderEmailLookup {
 
 	/**
 	 * Per-request order cache.
@@ -124,9 +127,15 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 	 * Map a FluentCart order's fulfillment + payment status to the normalized
 	 * status used for withdrawal eligibility.
 	 *
-	 * Eligibility presupposes a concluded (paid) contract. FluentCart signals this
-	 * via payment_status, not necessarily the fulfillment status (which may be
-	 * 'pending'). Surfaces 'paid' when paid, keeping completed/processing if set.
+	 * Spellings follow FluentCart's `Status` class: order status `processing`, `completed`,
+	 * `on-hold`, `canceled`, `failed`; payment status `pending`, `paid`, `partially_paid`,
+	 * `failed`, `refunded`, `partially_refunded`, `authorized`, `payment_scheduled`.
+	 *
+	 * Terminal states win: a canceled or failed order, or one whose payment was failed or
+	 * fully refunded, is never eligible even if the other status still says paid or
+	 * completed. A partial refund keeps the remaining eligibility. Otherwise eligibility
+	 * presupposes a concluded (paid) contract, which FluentCart signals through the payment
+	 * status, not necessarily the fulfillment status (which may be `pending`).
 	 * Pure + static so it is unit-testable without FluentCart active.
 	 *
 	 * @param string $fulfillment Order fulfillment status.
@@ -134,10 +143,27 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 	 * @return string
 	 */
 	public static function eligible_status( string $fulfillment, string $payment ): string {
-		$payment = strtolower( $payment );
-		$status  = $fulfillment;
-		if ( in_array( $payment, array( 'paid', 'partially_paid', 'partially-paid' ), true )
-			&& ! in_array( strtolower( $fulfillment ), array( 'completed', 'processing' ), true ) ) {
+		$payment     = strtolower( str_replace( '-', '_', $payment ) );
+		$fulfillment = strtolower( $fulfillment );
+
+		if ( in_array( $fulfillment, array( 'canceled', 'cancelled', 'failed' ), true ) ) {
+			return 'canceled';
+		}
+		if ( 'refunded' === $payment ) {
+			return 'refunded';
+		}
+		if ( 'failed' === $payment ) {
+			return 'failed';
+		}
+
+		// Fulfilment can advance while payment is still awaiting capture.
+		if ( in_array( $payment, array( 'pending', 'unpaid', 'authorized', 'payment_scheduled' ), true ) ) {
+			return 'on-hold' === $fulfillment ? 'on-hold' : 'pending';
+		}
+
+		$status = $fulfillment;
+		if ( in_array( $payment, array( 'paid', 'partially_paid', 'partially_refunded' ), true )
+			&& ! in_array( $fulfillment, array( 'completed', 'processing' ), true ) ) {
 			$status = 'paid';
 		}
 		return $status;
@@ -169,12 +195,42 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 	}
 
 	/**
+	 * Forget the orders loaded in this request.
+	 *
+	 * @return void
+	 */
+	public function flush(): void {
+		$this->cache = array();
+	}
+
+	/**
+	 * Read an order's stored data again, past the caches of this request.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return void
+	 */
+	public function refresh( string $order_ref ): void {
+		$this->flush();
+		$option = $this->meta_option( $order_ref );
+		$absent = wp_cache_get( 'notoptions', 'options' );
+		if ( is_array( $absent ) && isset( $absent[ $option ] ) ) {
+			unset( $absent[ $option ] );
+			wp_cache_set( 'notoptions', $absent, 'options' );
+		}
+		wp_cache_delete( $option, 'options' );
+	}
+
+	/**
 	 * Load a FluentCart order model (guarded), cached per request.
 	 *
 	 * @param string $order_ref Order id.
 	 * @return object|null
 	 */
 	private function load( string $order_ref ) {
+		if ( ! ctype_digit( $order_ref ) || (int) $order_ref <= 0 || ltrim( $order_ref, '0' ) !== (string) (int) $order_ref ) {
+			return null;
+		}
+		$order_ref = (string) (int) $order_ref;
 		if ( array_key_exists( $order_ref, $this->cache ) ) {
 			return $this->cache[ $order_ref ];
 		}
@@ -294,6 +350,11 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 		if ( ! $order ) {
 			return null;
 		}
+		// Evidence, tokens and operational metadata must all address the native ID.
+		$order_ref = (string) (int) $this->attr( $order, 'id' );
+		if ( '0' === $order_ref ) {
+			return null;
+		}
 
 		$customer = $this->rel( $order, 'customer' );
 
@@ -318,10 +379,11 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 		// FluentCart signals via payment_status — not necessarily the fulfillment
 		// status (which may still be 'pending'). The green "Paid" badge in the portal
 		// is the payment_status. {@see self::eligible_status()}.
-		$status = self::eligible_status(
-			(string) ( $this->attr( $order, 'status' ) ?? '' ),
-			(string) ( $this->attr( $order, 'payment_status' ) ?? '' )
-		);
+		$payment = strtolower( str_replace( '-', '_', (string) $this->attr( $order, 'payment_status' ) ) );
+		$status  = self::eligible_status( (string) $this->attr( $order, 'status' ), $payment );
+		$paid    = '' === $payment || in_array( $payment, array( 'paid', 'partially_paid', 'partially_refunded' ), true )
+			? $this->to_immutable( $this->attr( $order, 'paid_at' ) )
+			: null;
 
 		$number = (string) ( $this->attr( $order, 'invoice_no' ) ?? $this->attr( $order, 'order_number' ) ?? $order_ref );
 
@@ -335,7 +397,7 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 			$status,
 			(string) $this->meta_get( $order_ref, 'locale' ),
 			$this->to_immutable( $this->attr( $order, 'created_at' ) ),
-			$this->to_immutable( $this->attr( $order, 'paid_at' ) ?? $this->attr( $order, 'created_at' ) ),
+			$paid,
 			$this->to_immutable( $this->attr( $order, 'completed_at' ) ),
 			$this->map_items( $order ),
 			$this->has_vat_number( $order ),
@@ -420,29 +482,77 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 	 * merchant.
 	 */
 	public function cancel_subscription( string $order_ref ): bool {
-		$sub = $this->subscription_for_parent_order( $order_ref );
-		if ( ! is_object( $sub ) ) {
-			return false;
-		}
-		foreach ( array( 'cancelRemoteSubscription', 'cancel' ) as $method ) {
-			if ( method_exists( $sub, $method ) ) {
-				try {
-					$sub->{$method}();
-					return true;
-				} catch ( \Throwable $e ) {
-					continue;
-				}
-			}
+		return in_array( self::cancel_model( $this->subscription_for_parent_order( $order_ref ) ), array( 'cancelled', 'pending-cancel' ), true );
+	}
+
+	/**
+	 * Cancel one FluentCart subscription through FluentCart's own method and read its documented result.
+	 *
+	 * `Subscription::cancelRemoteSubscription()` returns an array (`subscription`, `vendor_result`)
+	 * or a WP_Error. The cancellation counts only when the subscription really ended ("canceled",
+	 * FluentCart's spelling) or has its end scheduled; when the payment gateway could not be told
+	 * (`vendor_result` is a WP_Error) the subscription may keep billing, so it is a failure that the
+	 * merchant must finish by hand. There is no local-only fallback.
+	 *
+	 * @param mixed $sub FluentCart Subscription model.
+	 * @return string `cancelled`, `pending-cancel` or `failed`.
+	 */
+	private static function cancel_model( $sub ): string {
+		if ( ! is_object( $sub ) || ! method_exists( $sub, 'cancelRemoteSubscription' ) ) {
+			return 'failed';
 		}
 		try {
-			if ( method_exists( $sub, 'update' ) ) {
-				$sub->update( array( 'status' => 'cancelled' ) );
-				return true;
-			}
+			$result = $sub->cancelRemoteSubscription( array( 'reason' => 'Right of withdrawal' ) );
 		} catch ( \Throwable $e ) {
-			return false;
+			return 'failed';
 		}
-		return false;
+		if ( is_wp_error( $result ) ) {
+			// Already cancelled is the state we wanted; any other error is a failure.
+			return 'subscription_already_cancelled' === $result->get_error_code() ? 'cancelled' : 'failed';
+		}
+		if ( ! is_array( $result ) || ! isset( $result['subscription'] ) || ! is_object( $result['subscription'] ) || is_wp_error( $result['vendor_result'] ?? null ) ) {
+			return 'failed';
+		}
+		$after = $result['subscription'];
+		if ( 'canceled' === (string) ( $after->status ?? '' ) ) {
+			return 'cancelled';
+		}
+		return method_exists( $after, 'isCancelScheduled' ) && $after->isCancelScheduled() ? 'pending-cancel' : 'failed';
+	}
+
+
+	/**
+	 * Cancel only complete contracts covered by this statement.
+	 *
+	 * @param NormalizedOrder   $order   Original order.
+	 * @param WithdrawalRequest $request Confirmed statement.
+	 * @param bool              $within  Within the withdrawal window.
+	 * @return array Subscription ID to outcome.
+	 */
+	public function cancel_for_withdrawal( NormalizedOrder $order, WithdrawalRequest $request, bool $within ): array {
+		$rows      = \FluentCart\App\Models\Subscription::where( 'parent_order_id', (int) $order->order_ref )->get();
+		$contracts = array();
+		$subs      = array();
+		foreach ( self::unwrap_collection( $rows ) as $sub ) {
+			$id = (int) $this->attr( $sub, 'id' );
+			if ( ! $id || (int) $this->attr( $sub, 'parent_order_id' ) !== (int) $order->order_ref ) {
+				return array( $order->subscription_ref => 'manual' );
+			}
+			$subs[ $id ]      = $sub;
+			$contracts[ $id ] = array( array( (int) $this->attr( $sub, 'product_id' ), (int) ( $this->attr( $sub, 'quantity' ) ?? 1 ) ) );
+		}
+		if ( ! $contracts ) {
+			return array( $order->subscription_ref => 'manual' );
+		}
+		return SubscriptionCancellation::apply(
+			$order,
+			$request,
+			$contracts,
+			$within,
+			static function ( $id, $in_time ) use ( $subs ) {
+				return $in_time ? self::cancel_model( $subs[ $id ] ) : 'manual';
+			}
+		);
 	}
 
 	/**
@@ -454,7 +564,19 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 			return false;
 		}
 		$payment = strtolower( (string) ( $this->attr( $order, 'payment_status' ) ?? '' ) );
-		return in_array( $payment, array( 'refunded', 'partially_refunded', 'partially-refunded' ), true );
+		return 'refunded' === $payment;
+	}
+
+	/**
+	 * Whether only part of the payment has been refunded.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return bool
+	 */
+	public function is_partially_refunded( string $order_ref ): bool {
+		$order  = $this->load( $order_ref );
+		$status = $order ? strtolower( (string) $this->attr( $order, 'payment_status' ) ) : '';
+		return in_array( $status, array( 'partially_refunded', 'partially-refunded' ), true );
 	}
 
 	/**
@@ -519,7 +641,7 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 					$context['module_type'] = 'FluentCart\\App\\Models\\Order';
 				}
 				fluent_cart_add_log(
-					__( 'Withdrawal evidence recorded', 'wwu-withdrawal-button' ),
+					__( 'Withdrawal', 'wwu-withdrawal-button' ),
 					$note,
 					'info',
 					$context
@@ -590,6 +712,9 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 	 * @return string
 	 */
 	private function meta_option( string $order_ref ): string {
+		if ( ctype_digit( $order_ref ) ) {
+			$order_ref = (string) (int) $order_ref;
+		}
 		return 'webwakeupwdb_fc_' . preg_replace( '/[^a-z0-9]/i', '', $order_ref );
 	}
 
@@ -618,10 +743,11 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 				$digital = in_array( strtolower( $type ), array( 'digital', 'downloadable', 'license', 'licensed' ), true );
 				$pid     = (int) ( $this->attr( $it, 'post_id' ) ?? $this->attr( $it, 'product_id' ) ?? 0 );
 				$items[] = array(
+					'line_id'      => (int) $this->attr( $it, 'id' ),
 					'product_id'   => $pid,
 					'name'         => (string) ( $this->attr( $it, 'title' ) ?? $this->attr( $it, 'post_title' ) ?? $this->attr( $it, 'name' ) ?? '' ),
 					'qty'          => (int) ( $this->attr( $it, 'quantity' ) ?? 1 ),
-					'virtual'      => $digital,
+					'virtual'      => $digital || 'service' === strtolower( $type ),
 					'downloadable' => $digital,
 					'type'         => $type,
 					'category_ids' => $this->product_category_ids( $pid ),
@@ -708,5 +834,30 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 		} catch ( \Throwable $e ) {
 			return null;
 		}
+	}
+
+	/**
+	 * Order IDs of the customer with an email, newest first.
+	 *
+	 * @param string $email Customer email.
+	 * @param int    $limit Maximum number of IDs.
+	 * @return string[]
+	 */
+	public function find_order_refs_by_email( string $email, int $limit ): array {
+		$customer_model = '\\FluentCart\\App\\Models\\Customer';
+		$order_model    = '\\FluentCart\\App\\Models\\Order';
+		if ( ! $this->is_active() || ! is_email( $email ) || ! class_exists( $customer_model ) || ! class_exists( $order_model ) ) {
+			return array();
+		}
+		try {
+			$customer = $customer_model::query()->where( 'email', $email )->first();
+			if ( ! $customer || ! isset( $customer->id ) ) {
+				return array();
+			}
+			$ids = $order_model::query()->where( 'customer_id', $customer->id )->orderBy( 'created_at', 'desc' )->limit( max( 1, $limit ) )->pluck( 'id' );
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		return array_map( 'strval', self::unwrap_collection( $ids ) );
 	}
 }
