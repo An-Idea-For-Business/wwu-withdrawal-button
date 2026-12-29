@@ -4,7 +4,7 @@ Tags: woocommerce, fluentcart, right of withdrawal, recesso, gdpr
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 8.1
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -129,6 +129,12 @@ The plugin records withdrawal declarations (name, identified contract, email, IP
 For the conditional Art. 59 exemptions, the plugin also stores the consumer's checkout consent + acknowledgement (the agreed wording, a hash, the date/time and — unless you turn it off — the IP) as evidence to prove the exemption is valid. The lawful basis is **legitimate interest** (GDPR Art. 6(1)(f); defence of legal claims), **not** GDPR consent. The IP lives only on the order (never in the immutable log) and is automatically anonymised once the retention period lapses. A second ready-to-paste privacy clause is generated for this processing.
 
 == Changelog ==
+
+= 1.4.3 =
+* **Fix — exemptions now match variable products.** An exemption tagged by product category, or by the parent product, never matched the variations of a variable (or variable-subscription) product, so the checkout acknowledgement was not asked and the exemption did not apply. Variations now resolve through their parent, in the classic and the block checkout. Consent records already stored on orders keep matching.
+* **Fix — the public "Right of withdrawal" notice is written for customers.** The merchant disclaimer ("have it reviewed by your legal counsel") now appears only in the admin preview, not on the public page, the frozen copy or the PDF; the exceptions list no longer prints guidance meant for the merchant; "Who we are" uses your Seller details (name and address) and keeps each line separate; the Italian refund text reads "Se recedi". A page you already froze keeps its old text: freeze it again to update it.
+* **Fix — Complianz documents are now actually updated.** With Complianz 7.x the privacy document is `privacy-statement` and the Terms & Conditions document has no region, so the clauses were never added. They now are (EU privacy statement; Terms & Conditions), still never to US/CA/AU documents. If your Complianz Terms already link to your own withdrawal function, our withdrawal article is not added a second time.
+* **Translations.** Source catalogues for all five languages restored again after a translation-platform sync emptied about 110 strings each, plus the new strings.
 
 = 1.4.2 =
 * **Translations repaired and completed.** A translation-platform sync had emptied roughly 110 strings per language in the source catalogues, while the compiled files WordPress actually loads still contained them — so the next routine rebuild would have silently reverted those strings to English. The sources are restored and recompiled (Italian, German, Spanish, French and Swedish back to 99–100%), and the message introduced in 1.4.1 is now translated in all five languages. Translations only: no change to the withdrawal flow.
@@ -282,6 +288,9 @@ For the conditional Art. 59 exemptions, the plugin also stores the consumer's ch
 * Foundation: bootstrap, schema (immutable log + timestamp tables), debug stack, REST diagnostics.
 
 == Upgrade Notice ==
+
+= 1.4.3 =
+Exemptions tagged by category or parent product now match variable products; the public withdrawal notice no longer shows the merchant disclaimer; Complianz documents are updated correctly. Re-freeze the notice page if you froze it earlier.
 
 = 1.2.13 =
 Partial withdrawal now lets the customer pick a quantity per item (e.g. 1 of 3) — an optional, no-JS number field; blank = the whole line. Shown on the receipt, dashboard and REST API. Informational and fully back-compatible (additive data). Issue #47.
