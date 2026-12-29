@@ -506,7 +506,8 @@ final class LogRepository {
 				}
 			}
 			if ( count( $cache ) >= 4 ) {
-				array_shift( $cache );
+				// Drop the oldest entry; keys are event ids, which array_shift() would renumber.
+				unset( $cache[ array_key_first( $cache ) ] );
 			}
 			$cache[ $event_id ] = $digests;
 		}

@@ -1905,6 +1905,18 @@ final class WWU_WB_Integration {
 			$this->drop_same_id_orders( $trio );
 		}
 
+		// More erasure events than the verifier keeps in memory: still verified, and damage still found.
+		$many = $mk( 14 );
+		$n    = 0;
+		for ( $i = 0; $i < 8; $i++ ) {
+			$n += $job->run( $cutoff, 2 );
+		}
+		$tests[] = $this->assert( 'erase.more_events_than_cache', 14 === $n && 0 === $repo->verify_chain(), 'Seven erasure events for fourteen rows verify (erased ' . $n . ').' );
+		$wpdb->update( $table, array( 'order_ref' => '777' ), array( 'id' => $many[1] ) );
+		$tests[] = $this->assert( 'erase.damage_found_after_eviction', $many[1] === $repo->verify_chain(), 'A changed row among them is reported.' );
+		$wpdb->update( $table, array( 'order_ref' => '5001' ), array( 'id' => $many[1] ) );
+		$tests[] = $this->assert( 'erase.more_events_restored', 0 === $repo->verify_chain(), 'Restoring it makes the chain intact.' );
+
 		// A queued retry copy past the horizon is removed, a recent one stays.
 		add_option( 'webwakeupwdb_evidence_old', array( 'payload' => array( 'submitted_at' => gmdate( 'Y-m-d\TH:i:s\Z', time() - ( 11 * YEAR_IN_SECONDS ) ), 'statement' => $stmt ) ), '', false );
 		add_option( 'webwakeupwdb_evidence_new', array( 'payload' => array( 'submitted_at' => gmdate( 'Y-m-d\TH:i:s\Z' ), 'statement' => $stmt ) ), '', false );
