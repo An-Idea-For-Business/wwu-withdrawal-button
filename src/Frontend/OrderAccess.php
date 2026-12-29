@@ -116,6 +116,43 @@ final class OrderAccess {
 	}
 
 	/**
+	 * Resolve the order for step two from the single-use confirmation token alone.
+	 *
+	 * The token was issued with the statement, is stored hashed with the request UID on the one
+	 * order it belongs to and is cleared when used. It therefore proves the caller started this
+	 * request, so a statement already submitted is not lost when the short-lived access token
+	 * has expired meanwhile. Expiry of the confirmation itself is still enforced by the service.
+	 *
+	 * @param string $order_ref   Internal order reference.
+	 * @param string $platform    Optional adapter key.
+	 * @param string $request_uid Request UID from step one.
+	 * @param string $token       Confirmation token from step one.
+	 * @return array{state:string,adapter:?OrderDataSource,order:?NormalizedOrder}
+	 */
+	public static function resolve_by_confirm_token( string $order_ref, string $platform, string $request_uid, string $token ): array {
+		$none = array( 'state' => 'none', 'adapter' => null, 'order' => null );
+		if ( '' === $order_ref || '' === $request_uid || '' === $token ) {
+			return $none;
+		}
+		foreach ( Services::instance()->platforms->active() as $adapter ) {
+			if ( '' !== $platform && $adapter->key() !== $platform ) {
+				continue;
+			}
+			$pending = $adapter->get_meta( $order_ref, 'pending' );
+			if ( ! is_array( $pending ) || empty( $pending['token_hash'] ) ) {
+				continue;
+			}
+			if ( hash_equals( (string) ( $pending['request_uid'] ?? '' ), $request_uid ) && hash_equals( (string) $pending['token_hash'], wp_hash( $token ) ) ) {
+				$order = $adapter->get_order( $order_ref );
+				if ( $order ) {
+					return array( 'state' => 'ok', 'adapter' => $adapter, 'order' => $order );
+				}
+			}
+		}
+		return $none;
+	}
+
+	/**
 	 * Message shown when the same reference belongs to more than one of the caller's orders.
 	 *
 	 * @return string

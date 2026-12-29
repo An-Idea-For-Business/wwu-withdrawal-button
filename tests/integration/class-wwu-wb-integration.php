@@ -40,6 +40,7 @@ final class WWU_WB_Integration {
 		'review_fixes'         => 'suite_review_fixes',
 		'platforms_retention'  => 'suite_platforms_retention',
 		'order_identity'       => 'suite_order_identity',
+		'confirmation_address' => 'suite_confirmation_address',
 	);
 
 	/**
@@ -1309,6 +1310,87 @@ final class WWU_WB_Integration {
 			remove_filter( 'webwakeupwdb_lookup_order_refs', $flt, 10 );
 		} finally {
 			$this->drop_same_id_orders( $trio );
+			$this->reset_rate_limit();
+		}
+		return $tests;
+	}
+
+	/**
+	 * Suite: the confirmation address may differ from the order's; a statement already
+	 * submitted survives an expired access token (WWU-26).
+	 *
+	 * @return array
+	 */
+	private function suite_confirmation_address(): array {
+		if ( ! class_exists( 'WC_Product_Simple' ) ) {
+			return array( $this->skip( 'confirmation_address', 'Needs WooCommerce.' ) );
+		}
+		$tests   = array();
+		$route   = new \WebWakeUpWdb\WithdrawalButton\REST\Routes\WithdrawalRoute();
+		$ga      = '\\WebWakeUpWdb\\WithdrawalButton\\Frontend\\GuestAccess';
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Address test book' );
+		$product->set_regular_price( '10' );
+		$product->save();
+		$make    = static function () use ( $product ) {
+			$order = wc_create_order();
+			$order->set_billing_country( 'IT' );
+			$order->set_billing_email( 'owner@example.com' );
+			$order->add_product( $product, 1 );
+			$order->calculate_totals( false );
+			$order->set_status( 'processing' );
+			$order->save();
+			return $order;
+		};
+		$call    = function ( string $method, array $params ) use ( $route ) {
+			$this->reset_rate_limit();
+			$req = new \WP_REST_Request( 'POST' );
+			foreach ( $params as $k => $v ) {
+				$req->set_param( $k, $v );
+			}
+			return $route->$method( $req );
+		};
+		$orders  = array();
+		try {
+			// A guest token minted at lookup (bound to the order's email) with another confirmation address.
+			$o1 = $make();
+			$orders[] = $o1;
+			$ref = (string) $o1->get_id();
+			$tok = $ga::mint( $ref, 'owner@example.com', 'woocommerce' );
+			$st  = $call( 'statement', array( 'order_ref' => $ref, 'platform' => 'woocommerce', 'access_token' => $tok, 'name' => 'Pat', 'email' => 'other-address@example.com' ) );
+			$tests[] = $this->assert( 'address.statement_with_other_email', ! is_wp_error( $st ) && 200 === $st->get_status(), 'A statement with a confirmation address different from the order\'s is accepted with the lookup token.' . ( is_wp_error( $st ) ? ' ' . $st->get_error_code() : '' ) );
+			$uid = $st->get_data()['data']['request_uid'] ?? '';
+			$ct  = $st->get_data()['data']['confirm_token'] ?? '';
+
+			// Step two with an access token that has expired (a token of another time bucket) and no key.
+			$expired = hash_hmac( 'sha256', 'stale', 'x' );
+			$fin = $call( 'confirm', array( 'order_ref' => $ref, 'platform' => 'woocommerce', 'access_token' => $expired, 'request_uid' => $uid, 'confirm_token' => $ct, 'email' => 'other-address@example.com' ) );
+			$data = is_wp_error( $fin ) ? array() : $fin->get_data()['data'];
+			$tests[] = $this->assert( 'address.confirm_survives_expired_token', ! is_wp_error( $fin ) && ! empty( $data['request_uid'] ) && $uid === $data['request_uid'], 'The single-use confirmation token is enough for step two when the access token has expired.' . ( is_wp_error( $fin ) ? ' ' . $fin->get_error_code() : '' ) );
+			$row = ( new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository() )->find( $uid, 'confirmed' );
+			$tests[] = $this->assert( 'address.destination_recorded', $row && 'other-address@example.com' === $row['customer_email'], 'The confirmation goes to the address the customer typed.' );
+			$tests[] = $this->assert( 'address.order_email_unchanged', 'owner@example.com' === $o1->get_billing_email(), 'The order\'s own email is not changed by the confirmation address.' );
+
+			// A wrong confirmation token, or one of another order, never confirms.
+			$o2 = $make();
+			$orders[] = $o2;
+			$ref2 = (string) $o2->get_id();
+			$st2  = $call( 'statement', array( 'order_ref' => $ref2, 'access_token' => $ga::mint( $ref2, 'owner@example.com', 'woocommerce' ), 'name' => 'Pat', 'email' => 'owner@example.com' ) );
+			$uid2 = $st2->get_data()['data']['request_uid'];
+			$ct2  = $st2->get_data()['data']['confirm_token'];
+			$bad  = $call( 'confirm', array( 'order_ref' => $ref2, 'request_uid' => $uid2, 'confirm_token' => 'not-the-token', 'email' => 'owner@example.com' ) );
+			$tests[] = $this->assert( 'address.wrong_confirm_token_denied', is_wp_error( $bad ), 'A wrong confirmation token with no other proof is refused.' );
+			$cross = $call( 'confirm', array( 'order_ref' => $ref, 'request_uid' => $uid2, 'confirm_token' => $ct2, 'email' => 'owner@example.com' ) );
+			$tests[] = $this->assert( 'address.token_not_transferable', is_wp_error( $cross ), 'The token of one request does not confirm another order.' );
+			$none = $call( 'statement', array( 'order_ref' => $ref2, 'name' => 'Pat', 'email' => 'owner@example.com' ) );
+			$tests[] = $this->assert( 'address.statement_needs_proof', is_wp_error( $none ), 'Without proof of access a statement is still refused.' );
+			$wrong_mail = $call( 'statement', array( 'order_ref' => $ref2, 'access_token' => $ga::mint( $ref2, 'other-address@example.com', 'woocommerce' ), 'name' => 'Pat', 'email' => 'owner@example.com' ) );
+			$tests[] = $this->assert( 'address.token_bound_to_order_email', is_wp_error( $wrong_mail ), 'A token minted for a different order email is refused.' );
+		} finally {
+			foreach ( $orders as $o ) {
+				$o->delete( true );
+			}
+			$product->delete( true );
 			$this->reset_rate_limit();
 		}
 		return $tests;

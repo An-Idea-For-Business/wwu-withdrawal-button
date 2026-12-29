@@ -128,7 +128,7 @@ final class NoScriptFlow {
 	public function handle_confirm(): void {
 		$this->enforce_rate_limit();
 		$this->verify_nonce();
-		$ctx = $this->resolve();
+		$ctx = $this->resolve( true );
 		list( $adapter, $order ) = $ctx;
 
 		/* phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized inside from_input(). */
@@ -192,9 +192,21 @@ final class NoScriptFlow {
 	/**
 	 * Resolve adapter + order and verify access, or die.
 	 *
+	 * @param bool $confirming Step two: the single-use confirmation token also proves the caller.
 	 * @return array{0:OrderDataSource,1:NormalizedOrder}
 	 */
-	private function resolve(): array {
+	private function resolve( bool $confirming = false ): array {
+		if ( $confirming ) {
+			$found = OrderAccess::resolve_by_confirm_token(
+				isset( $_POST['order_ref'] ) ? sanitize_text_field( wp_unslash( $_POST['order_ref'] ) ) : '',
+				isset( $_POST['platform'] ) ? sanitize_key( wp_unslash( $_POST['platform'] ) ) : '',
+				isset( $_POST['request_uid'] ) ? sanitize_text_field( wp_unslash( $_POST['request_uid'] ) ) : '',
+				isset( $_POST['confirm_token'] ) ? sanitize_text_field( wp_unslash( $_POST['confirm_token'] ) ) : ''
+			); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is verified by the caller.
+			if ( 'ok' === $found['state'] ) {
+				return array( $found['adapter'], $found['order'] );
+			}
+		}
 		$found = OrderAccess::resolve(
 			isset( $_POST['order_ref'] ) ? sanitize_text_field( wp_unslash( $_POST['order_ref'] ) ) : '',
 			OrderAccess::credentials( wp_unslash( $_POST ) ) // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the nonce is verified by the caller; every value is sanitized inside credentials().

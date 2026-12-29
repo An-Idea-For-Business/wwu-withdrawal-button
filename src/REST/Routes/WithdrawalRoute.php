@@ -89,10 +89,22 @@ final class WithdrawalRoute extends AbstractRoute {
 	/**
 	 * Resolve the adapter + order for a request and check the caller's proof of access.
 	 *
-	 * @param \WP_REST_Request $request Request.
+	 * @param \WP_REST_Request $request    Request.
+	 * @param bool             $confirming Step two: the single-use confirmation token also proves the caller.
 	 * @return array{0:OrderDataSource,1:NormalizedOrder}|\WP_Error
 	 */
-	private function resolve( \WP_REST_Request $request ) {
+	private function resolve( \WP_REST_Request $request, bool $confirming = false ) {
+		if ( $confirming ) {
+			$found = OrderAccess::resolve_by_confirm_token(
+				sanitize_text_field( (string) $request->get_param( 'order_ref' ) ),
+				sanitize_key( (string) $request->get_param( 'platform' ) ),
+				sanitize_text_field( (string) $request->get_param( 'request_uid' ) ),
+				sanitize_text_field( (string) $request->get_param( 'confirm_token' ) )
+			);
+			if ( 'ok' === $found['state'] ) {
+				return array( $found['adapter'], $found['order'] );
+			}
+		}
 		$found = OrderAccess::resolve(
 			sanitize_text_field( (string) $request->get_param( 'order_ref' ) ),
 			OrderAccess::credentials( array(
@@ -195,7 +207,7 @@ final class WithdrawalRoute extends AbstractRoute {
 		if ( ! GuestAccess::check_rate_limit() ) {
 			return $this->error( 'webwakeupwdb_rate_limited', __( 'Too many attempts. Please try again in a few minutes.', 'wwu-withdrawal-button' ), 429 );
 		}
-		$resolved = $this->resolve( $request );
+		$resolved = $this->resolve( $request, true );
 		if ( is_wp_error( $resolved ) ) {
 			return $resolved;
 		}
