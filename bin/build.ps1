@@ -12,9 +12,9 @@
 
   -Php74 run (derived artifact, no separate branch):
   - temporarily rewrites the 5 known PHP-version deltas in a backup-and-restore
-    wrapper (composer.json dompdf ^2.0 + php >=7.4 + no platform pin; the plugin
+    wrapper (composer.json php >=7.4 + PHP 7.4 platform pin; the plugin
     header Requires PHP / WEBWAKEUPWDB_MIN_PHP; readme Requires PHP),
-  - re-resolves Dompdf to the 2.x line (PHP 7.4-compatible),
+  - re-resolves the same libraries for PHP 7.4,
   - produces dist\wwu-withdrawal-button-php7.4.zip,
   - ALWAYS restores the PHP 8.1 source + Dompdf 3.x afterwards (try/finally),
   so the working tree is left exactly as it was. Run it right after the default
@@ -61,11 +61,10 @@ try {
 			if (Test-Path $f) { $backups[$f] = (Get-Content -Raw -LiteralPath $f) } else { $backups[$f] = $null }
 		}
 
-		# composer.json -> Dompdf 2.x, php >=7.4, drop the 8.1 platform pin.
+		# composer.json -> php >=7.4 and a 7.4 platform pin, so only 7.4-compatible releases resolve.
 		$c = $backups[$composerFile]
 		$c = $c -replace '"php":\s*">=8\.1"', '"php": ">=7.4"'
-		$c = $c -replace '"dompdf/dompdf":\s*"\^3\.1"', '"dompdf/dompdf": "^2.0"'
-		$c = $c -replace '(?s),\s*"platform":\s*\{[^}]*\}', ''
+		$c = $c -replace '"php":\s*"8\.1\.0"', '"php": "7.4.33"'
 		Set-Content -LiteralPath $composerFile -Value $c -NoNewline
 
 		# Plugin header -> Requires PHP 7.4 + WEBWAKEUPWDB_MIN_PHP 7.4.
@@ -79,15 +78,18 @@ try {
 		$r = $r -replace 'Requires PHP:(\s+)8\.1', 'Requires PHP:${1}7.4'
 		Set-Content -LiteralPath $readmeFile -Value $r -NoNewline
 
-		# Drop the 8.1 lock so a full Composer resolve picks the 7.4-compatible 2.x
-		# line (a partial `update <pkg>` would require an existing lock).
+		# Drop the 8.1 lock so a full Composer resolve picks 7.4-compatible
+		# releases (a partial `update <pkg>` would require an existing lock).
 		if (Test-Path $lockFile) { Remove-Item -LiteralPath $lockFile -Force }
-		Write-Host '==> [php7.4] Resolving Dompdf 2.x...'
+		Write-Host '==> [php7.4] Resolving the libraries for PHP 7.4...'
 		Push-Location $Root
 		composer update --no-dev --optimize-autoloader --no-interaction --no-progress
 		$updateExit = $LASTEXITCODE
 		Pop-Location
 		if ($updateExit -ne 0) { throw "[php7.4] composer update failed (exit $updateExit) - aborting; the PHP 8.1 source is restored in finally." }
+		# Safety net: never ship libraries that need a newer PHP than the header declares.
+		$check = Get-Content -Raw -LiteralPath (Join-Path $Root 'vendor/composer/platform_check.php')
+		if ($check -notmatch 'PHP_VERSION_ID >= 70400') { throw '[php7.4] the resolved libraries do not declare PHP 7.4 - aborting.' }
 	} else {
 		Write-Host '==> Installing production dependencies (Dompdf)...'
 		Push-Location $Root

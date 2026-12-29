@@ -10,9 +10,9 @@
 #
 # --php74 derives the PHP 7.4-compatible artifact from the PHP 8.1 source (no
 # separate branch): it rewrites the 5 known version deltas in a backup/restore
-# wrapper (composer.json dompdf ^2.0 + php >=7.4 + no platform pin; the plugin
-# header Requires PHP / WEBWAKEUPWDB_MIN_PHP; readme Requires PHP), re-resolves Dompdf
-# to the 2.x line, builds the -php7.4 zip, and ALWAYS restores the PHP 8.1 source
+# wrapper (composer.json php >=7.4 + PHP 7.4 platform pin; the plugin header
+# Requires PHP / WEBWAKEUPWDB_MIN_PHP; readme Requires PHP), re-resolves the same
+# libraries for PHP 7.4, builds the -php7.4 zip, and ALWAYS restores the PHP 8.1 source
 # afterwards (EXIT trap). It removes only its own target zip, so the sibling 8.1
 # zip is preserved — run both back to back at release time.
 #
@@ -61,10 +61,9 @@ if [[ "${PHP74}" -eq 1 ]]; then
 	cp -f "${BOOT_F}" "${BAK_DIR}/bootstrap.php"
 	cp -f "${README_F}" "${BAK_DIR}/readme.txt"
 
-	# composer.json -> Dompdf 2.x, php >=7.4, drop the 8.1 platform pin.
+	# composer.json -> php >=7.4 and a 7.4 platform pin, so only 7.4-compatible releases resolve.
 	sed -i 's/"php": ">=8.1"/"php": ">=7.4"/' "${COMPOSER_F}"
-	sed -i 's#"dompdf/dompdf": "\^3.1"#"dompdf/dompdf": "^2.0"#' "${COMPOSER_F}"
-	perl -0pi -e 's/,\s*"platform":\s*\{[^}]*\}//s' "${COMPOSER_F}"
+	sed -i 's/"php": "8.1.0"/"php": "7.4.33"/' "${COMPOSER_F}"
 
 	# Plugin header -> Requires PHP 7.4 + WEBWAKEUPWDB_MIN_PHP 7.4.
 	sed -i -E 's/(Requires PHP:[[:space:]]+)8\.1/\17.4/' "${BOOT_F}"
@@ -73,15 +72,14 @@ if [[ "${PHP74}" -eq 1 ]]; then
 	# readme.txt -> Requires PHP 7.4.
 	sed -i -E 's/(Requires PHP:[[:space:]]+)8\.1/\17.4/' "${README_F}"
 
-	# Drop the 8.1 lock so a full resolve picks the 7.4-compatible 2.x line.
+	# Drop the 8.1 lock so a full resolve picks 7.4-compatible releases.
 	rm -f "${LOCK_F}"
-	echo "==> [php7.4] Resolving Dompdf 2.x…"
+	echo "==> [php7.4] Resolving the libraries for PHP 7.4…"
 	( cd "${ROOT}" && composer update --no-dev --optimize-autoloader --no-interaction --no-progress )
 
-	# Safety net: never ship a frankenbuild (3.x vendor + 7.4 declarations).
-	DOMPDF_V="$( cd "${ROOT}" && composer show dompdf/dompdf 2>/dev/null | grep -E '^versions' || true )"
-	if ! echo "${DOMPDF_V}" | grep -q 'v2\.'; then
-		echo "ERROR: [php7.4] expected Dompdf 2.x after resolve, got: ${DOMPDF_V:-<none>} — aborting." >&2
+	# Safety net: never ship libraries that need a newer PHP than the header declares.
+	if ! grep -q 'PHP_VERSION_ID >= 70400' "${ROOT}/vendor/composer/platform_check.php"; then
+		echo "ERROR: [php7.4] the resolved libraries do not declare PHP 7.4 — aborting." >&2
 		exit 1
 	fi
 else
