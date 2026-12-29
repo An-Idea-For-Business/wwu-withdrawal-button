@@ -25,7 +25,7 @@ echo esc_html( sprintf( /* translators: %s: consumer name. */ __( 'Dear %s,', 'w
 echo esc_html__( 'We confirm that we have received your withdrawal from the following distance contract. This message is your acknowledgement of receipt on a durable medium.', 'wwu-withdrawal-button' ) . "\n\n";
 
 echo esc_html__( 'Order', 'wwu-withdrawal-button' ) . ': ' . esc_html( (string) ( $data['order_number'] ?? '' ) ) . "\n";
-echo esc_html__( 'Goods / services', 'wwu-withdrawal-button' ) . ': ' . esc_html( (string) ( $data['items'] ?? '' ) ) . "\n";
+echo esc_html__( 'Products withdrawn', 'wwu-withdrawal-button' ) . ': ' . esc_html( (string) ( $data['items'] ?? '' ) ) . "\n";
 echo esc_html__( 'Consumer', 'wwu-withdrawal-button' ) . ': ' . esc_html( (string) ( $data['name'] ?? '' ) ) . ' (' . esc_html( (string) ( $data['email'] ?? '' ) ) . ")\n";
 if ( ! empty( $data['reason'] ) ) {
 	echo esc_html__( 'Reason (optional)', 'wwu-withdrawal-button' ) . ': ' . esc_html( (string) $data['reason'] ) . "\n";
@@ -39,10 +39,10 @@ echo esc_html__( 'Addressee (trader):', 'wwu-withdrawal-button' ) . ' '
 	. "\n\n";
 
 if ( ! empty( $data['download_url'] ) ) {
-	echo esc_html__( 'Download your receipt (PDF):', 'wwu-withdrawal-button' ) . ' ' . esc_url( (string) $data['download_url'] ) . "\n";
+	echo esc_html__( 'Download your receipt (PDF):', 'wwu-withdrawal-button' ) . ' ' . esc_url_raw( (string) $data['download_url'] ) . "\n";
 }
 if ( ! empty( $data['verify_url'] ) ) {
-	echo esc_html__( 'Verify this receipt:', 'wwu-withdrawal-button' ) . ' ' . esc_url( (string) $data['verify_url'] ) . "\n";
+	echo esc_html__( 'Verify this receipt:', 'wwu-withdrawal-button' ) . ' ' . esc_url_raw( (string) $data['verify_url'] ) . "\n";
 }
 
 if ( '' !== (string) $additional_content ) {

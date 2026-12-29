@@ -20,6 +20,7 @@ namespace WebWakeUpWdb\WithdrawalButton\Frontend;
 
 use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Core\Settings;
+use WebWakeUpWdb\WithdrawalButton\Platform\NormalizedOrder;
 use WebWakeUpWdb\WithdrawalButton\Platform\OrderDataSource;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -43,27 +44,28 @@ final class EligibleOrders {
 	 *
 	 * Single source of truth for the per-order surfaces (account order detail,
 	 * FluentCart portal) so a request never shows the raw internal status (e.g.
-	 * "pending") and the button is replaced by a clean, translated notice. Returns
-	 * '' when no request exists yet (caller then shows the button).
+	 * "pending"). A label can coexist with an eligible action.
 	 *
-	 * @param OrderDataSource $adapter   Platform adapter.
-	 * @param string          $order_ref Order reference.
+	 * @param OrderDataSource      $adapter   Platform adapter.
+	 * @param string               $order_ref Order reference.
+	 * @param NormalizedOrder|null $order     Optional loaded order for legacy status detection.
 	 * @return string Translated label, or '' if there is no request.
 	 */
-	public static function request_status_label( OrderDataSource $adapter, string $order_ref ): string {
+	public static function request_status_label( OrderDataSource $adapter, string $order_ref, ?NormalizedOrder $order = null ): string {
 		// Refund wins: once the money is back, that is the most meaningful state.
 		if ( $adapter->is_refunded( $order_ref ) ) {
 			return __( 'Refunded', 'wwu-withdrawal-button' );
 		}
-		$processed = (string) $adapter->get_meta( $order_ref, 'processed_at' );
-		if ( '' !== $processed ) {
-			return __( 'Withdrawal handled', 'wwu-withdrawal-button' );
+		$labels = array();
+		if ( method_exists( $adapter, 'is_partially_refunded' ) && $adapter->is_partially_refunded( $order_ref ) ) {
+			$labels[] = __( 'Partially refunded', 'wwu-withdrawal-button' );
 		}
-		$status = (string) $adapter->get_meta( $order_ref, 'status' );
-		if ( '' !== $status ) {
-			return __( 'Withdrawal requested', 'wwu-withdrawal-button' );
+		if ( $adapter->get_meta( $order_ref, 'processed_at' ) ) {
+			$labels[] = __( 'Withdrawal handled', 'wwu-withdrawal-button' );
+		} elseif ( ( $order && 'wb-requested' === $order->status ) || $adapter->get_meta( $order_ref, 'status' ) || $adapter->get_meta( $order_ref, 'confirmed_uid' ) ) {
+			$labels[] = __( 'Withdrawal requested', 'wwu-withdrawal-button' );
 		}
-		return '';
+		return implode( ' — ', $labels );
 	}
 
 	/**
@@ -234,7 +236,7 @@ final class EligibleOrders {
 				continue;
 			}
 
-			$status_label = self::request_status_label( $adapter, $order->order_ref );
+			$status_label = self::request_status_label( $adapter, $order->order_ref, $order );
 			$eligible     = $enabled && $services->applicability->decide( $order )->show;
 
 			// Hide orders that are neither actionable nor already requested.
@@ -297,7 +299,7 @@ final class EligibleOrders {
 
 			// Consumer-facing, localized status (refund → handled → requested), shared
 			// with the per-order surfaces. Never the raw internal 'pending' value.
-			$status_label = self::request_status_label( $adapter, $order->order_ref );
+			$status_label = self::request_status_label( $adapter, $order->order_ref, $order );
 			$eligible     = $enabled && $services->applicability->decide( $order )->show;
 
 			// Only surface orders the customer can act on or has already acted on;

@@ -130,9 +130,12 @@ final class RequestsDashboard {
 			$uid      = (string) $row['request_uid'];
 			$platform = (string) $row['platform'];
 			$order_ref = (string) $row['order_ref'];
-			$adapter  = $this->adapter( $platform );
+			$adapter   = $this->adapter( $platform );
 
-			$processed_at = $adapter ? (string) $adapter->get_meta( $order_ref, 'processed_at' ) : '';
+			$processed_at = $adapter ? (string) $adapter->get_meta( $order_ref, 'processed_' . $uid ) : '';
+			if ( $adapter && '' === $processed_at && $uid === $adapter->get_meta( $order_ref, 'request_uid' ) ) {
+				$processed_at = (string) $adapter->get_meta( $order_ref, 'processed_at' );
+			}
 
 			echo '<tr>';
 			echo '<td>' . esc_html( (string) ( $payload['submitted_at'] ?? $row['created_at'] ) ) . '</td>';
@@ -154,7 +157,7 @@ final class RequestsDashboard {
 				: '<span class="webwakeupwdb-badge webwakeupwdb-badge--warn">' . esc_html__( 'Flagged late', 'wwu-withdrawal-button' ) . '</span>' ) . '</td>';
 
 			// Processing status (refunded > processed > open).
-			echo '<td>' . $this->status_cell( $order_ref, $processed_at ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with escaped parts + wc_price.
+			echo '<td>' . $this->status_cell( $order_ref, $processed_at, $adapter ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with escaped parts + wc_price.
 
 			echo '<td><a href="' . esc_url( VerifiableLink::verify_url( $uid ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Verify', 'wwu-withdrawal-button' ) . '</a></td>';
 
@@ -240,14 +243,15 @@ final class RequestsDashboard {
 	 * live from WooCommerce (source of truth); the refund event itself is recorded
 	 * in the immutable log by WooRefundRecorder.
 	 *
-	 * @param string $order_ref    Order reference.
-	 * @param string $processed_at Processed timestamp ('' if not processed).
+	 * @param string               $order_ref    Order reference.
+	 * @param string               $processed_at Processed timestamp ('' if not processed).
+	 * @param OrderDataSource|null $adapter      Order adapter.
 	 * @return string
 	 */
-	private function status_cell( string $order_ref, string $processed_at ): string {
+	private function status_cell( string $order_ref, string $processed_at, ?OrderDataSource $adapter ): string {
 		$refunded = 0.0;
 		$currency = '';
-		if ( function_exists( 'wc_get_order' ) ) {
+		if ( $adapter && 'woocommerce' === $adapter->key() && function_exists( 'wc_get_order' ) ) {
 			$order = wc_get_order( $order_ref );
 			if ( $order instanceof \WC_Order ) {
 				$refunded = (float) $order->get_total_refunded();
@@ -255,11 +259,13 @@ final class RequestsDashboard {
 			}
 		}
 
-		if ( $refunded > 0 ) {
+		$partial = $adapter && method_exists( $adapter, 'is_partially_refunded' ) && $adapter->is_partially_refunded( $order_ref );
+		if ( $partial || ( $adapter && $adapter->is_refunded( $order_ref ) ) ) {
 			$amount = function_exists( 'wc_price' )
 				? wp_kses_post( wc_price( $refunded, array( 'currency' => $currency ) ) )
 				: esc_html( number_format_i18n( $refunded, 2 ) . ' ' . $currency );
-			return '<span class="webwakeupwdb-badge webwakeupwdb-badge--ok">' . esc_html__( 'Refunded', 'wwu-withdrawal-button' ) . ' ' . $amount . '</span>';
+			$label  = $partial ? esc_html__( 'Partially refunded', 'wwu-withdrawal-button' ) : esc_html__( 'Refunded', 'wwu-withdrawal-button' );
+			return '<span class="webwakeupwdb-badge">' . $label . ( $refunded > 0 ? ' ' . $amount : '' ) . '</span>';
 		}
 
 		if ( '' !== $processed_at ) {
@@ -370,8 +376,13 @@ final class RequestsDashboard {
 		if ( $row ) {
 			$adapter = $this->adapter( (string) $row['platform'] );
 			if ( $adapter ) {
-				$now = gmdate( 'Y-m-d\TH:i:s\Z' );
-				$adapter->set_meta( (string) $row['order_ref'], 'processed_at', $now );
+				$now  = gmdate( 'Y-m-d\TH:i:s\Z' );
+				$ref  = (string) $row['order_ref'];
+				$meta = array( 'processed_' . $uid => $now );
+				if ( $uid === $adapter->get_meta( $ref, 'request_uid' ) ) {
+					$meta['processed_at'] = $now;
+				}
+				$adapter->batch_meta( $ref, $meta );
 				$repo->append(
 					array(
 						'request_uid'    => $uid,

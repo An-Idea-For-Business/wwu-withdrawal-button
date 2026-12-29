@@ -51,7 +51,7 @@ final class VerifiableLink {
 	 * @return string
 	 */
 	public static function download_url( string $request_uid ): string {
-		return rest_url( WEBWAKEUPWDB_REST_NAMESPACE . '/receipt/' . rawurlencode( $request_uid ) ) . '?t=' . self::token( $request_uid );
+		return add_query_arg( 't', self::token( $request_uid ), rest_url( WEBWAKEUPWDB_REST_NAMESPACE . '/receipt/' . rawurlencode( $request_uid ) ) );
 	}
 
 	/**
@@ -61,6 +61,6 @@ final class VerifiableLink {
 	 * @return string
 	 */
 	public static function verify_url( string $request_uid ): string {
-		return rest_url( WEBWAKEUPWDB_REST_NAMESPACE . '/verify/' . rawurlencode( $request_uid ) ) . '?t=' . self::token( $request_uid );
+		return add_query_arg( 't', self::token( $request_uid ), rest_url( WEBWAKEUPWDB_REST_NAMESPACE . '/verify/' . rawurlencode( $request_uid ) ) );
 	}
 }

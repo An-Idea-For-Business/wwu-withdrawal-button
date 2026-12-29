@@ -94,6 +94,15 @@ final class ApplicabilityResolver {
 		}
 
 		// Substantive right of withdrawal (Art. 59): no withdrawable item → no function.
+		$adapter = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( $order->platform );
+		if ( $adapter ) {
+			$scope = new WithdrawalScope( $adapter, $order );
+			if ( $scope->exhausted || $adapter->is_refunded( $order->order_ref ) ) {
+				return new ApplicabilityDecision( false, false, 'ineligible_status', $country );
+			}
+			$order        = clone $order;
+			$order->items = $scope->items;
+		}
 		if ( ! $this->art59->has_withdrawable_item( $order ) ) {
 			return new ApplicabilityDecision( false, false, 'no_withdrawal_right', $country );
 		}
@@ -132,7 +141,7 @@ final class ApplicabilityResolver {
 		$status = strtolower( (string) $order->status );
 
 		// Allowlist of contract-bearing statuses across WooCommerce + FluentCart.
-		$eligible = array( 'processing', 'completed', 'paid', 'partially-paid', 'partially_paid', 'shipped', 'delivered' );
+		$eligible = array( 'processing', 'completed', 'wb-requested', 'partially_refunded', 'partially-refunded', 'paid', 'partially-paid', 'partially_paid', 'shipped', 'delivered' );
 
 		// 'on-hold' is ambiguous in WooCommerce: it is the canonical AWAITING-PAYMENT
 		// status for offline gateways (bank transfer / cheque), but is also used for a

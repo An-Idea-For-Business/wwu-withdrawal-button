@@ -14,6 +14,7 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Storage;
 
+use WebWakeUpWdb\WithdrawalButton\Core\Services;
 use WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable;
 use WebWakeUpWdb\WithdrawalButton\Debug\Debug;
 
@@ -27,7 +28,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class LogRepository {
 
 	/**
-	 * Named lock used to serialise chain appends.
+	 * Retry hook for individual failed writes.
+	 *
+	 * @var string
+	 */
+	public const RETRY_HOOK = 'webwakeupwdb_retry_evidence';
+
+	/**
+	 * Named chain lock.
 	 *
 	 * @var string
 	 */
@@ -49,6 +57,81 @@ final class LogRepository {
 	 * @return int Inserted row id, or 0 on failure.
 	 */
 	public function append( array $row ): int {
+		$id = $this->insert( $row );
+		if ( $id > 0 ) {
+			return $id;
+		}
+
+		// Keep personal data out of cron arguments. One job per failed write:
+		// two subscriptions and multiple mail attempts can share a UID and event.
+		$key                            = wp_generate_uuid4();
+		$row['payload']['submitted_at'] = $row['payload']['submitted_at'] ?? gmdate( 'Y-m-d\TH:i:s\Z' );
+		$queued                         = add_option( 'webwakeupwdb_evidence_' . $key, $row, '', false )
+			&& wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RETRY_HOOK, array( $key ) );
+		$this->alert( $row, $queued, $key );
+		return 0;
+	}
+
+	/**
+	 * Alert the merchant even when the evidence table itself is unavailable.
+	 *
+	 * @param array  $row    Failed event.
+	 * @param bool   $queued Whether recovery was scheduled.
+	 * @param string $key Recovery job ID.
+	 * @return void
+	 */
+	private function alert( array $row, bool $queued, string $key ): void {
+		$message  = $queued
+			? __( 'Evidence could not be saved. An automatic retry is scheduled.', 'wwu-withdrawal-button' )
+			: __( 'Evidence could not be saved or scheduled for retry. Please check the database and WP-Cron immediately.', 'wwu-withdrawal-button' );
+		$message .= ' ' . $row['event'] . ' — ' . $row['request_uid'];
+		set_transient( 'webwakeupwdb_evidence_failed', array( $key, $message ), WEEK_IN_SECONDS );
+		$adapter = Services::instance()->platforms->get( $row['platform'] );
+		if ( $adapter ) {
+			$adapter->add_note( $row['order_ref'], $message );
+		}
+	}
+
+	/**
+	 * Replay only the failed insert, never the withdrawal or mail side effects.
+	 *
+	 * @param string $key Opaque job ID.
+	 * @return void
+	 */
+	public function retry( string $key ): void {
+		$option = 'webwakeupwdb_evidence_' . $key;
+		$row    = get_option( $option );
+		if ( ! is_array( $row ) ) {
+			return;
+		}
+		$id = $this->insert( $row );
+		if ( ! $id ) {
+			if ( ! wp_schedule_single_event( time() + HOUR_IN_SECONDS, self::RETRY_HOOK, array( $key ) ) ) {
+				$this->alert( $row, false, $key );
+			}
+			return;
+		}
+		delete_option( $option );
+		$notice = get_transient( 'webwakeupwdb_evidence_failed' );
+		if ( ( $notice[0] ?? '' ) === $key ) {
+			delete_transient( 'webwakeupwdb_evidence_failed' );
+		}
+		if ( 'confirmed' === $row['event'] ) {
+			$adapter = Services::instance()->platforms->get( $row['platform'] );
+			if ( $adapter ) {
+				$adapter->set_meta( $row['order_ref'], 'recovery_' . $row['request_uid'], array() );
+			}
+			do_action( 'webwakeupwdb_confirmation_recovered', $row['request_uid'] );
+		}
+	}
+
+	/**
+	 * Insert one event under the chain lock.
+	 *
+	 * @param array $row Evidence fields.
+	 * @return int Inserted ID, zero on failure.
+	 */
+	private function insert( array $row ): int {
 		global $wpdb;
 		$table = LogTable::name();
 
@@ -67,6 +150,10 @@ final class LogRepository {
 		try {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 			$prev_hash = (string) $wpdb->get_var( "SELECT row_hash FROM {$table} ORDER BY id DESC LIMIT 1" );
+			if ( '' !== $wpdb->last_error ) {
+				Debug::error( 'log', 'chain_head_unavailable', array( 'event' => $row['event'] ) );
+				return 0;
+			}
 			if ( '' === $prev_hash ) {
 				$prev_hash = LogChain::genesis();
 			}

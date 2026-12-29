@@ -184,6 +184,10 @@ final class AdminController {
 		if ( ! current_user_can( \WebWakeUpWdb\WithdrawalButton\REST\Authentication::capability() ) ) {
 			return;
 		}
+		$evidence = get_transient( 'webwakeupwdb_evidence_failed' );
+		if ( $evidence ) {
+			echo '<div class="notice notice-error"><p>' . esc_html( $evidence[1] ) . '</p></div>';
+		}
 		$failed = get_transient( 'webwakeupwdb_mail_failed' );
 		if ( empty( $failed ) ) {
 			return;

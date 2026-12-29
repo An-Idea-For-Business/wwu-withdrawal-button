@@ -34,11 +34,26 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class ConfirmationDispatcher {
 
 	/**
+	 * Delivery retry hook.
+	 *
+	 * @var string
+	 */
+	public const RETRY_HOOK = 'webwakeupwdb_retry_receipt';
+
+	/**
+	 * Maximum automatic attempts after the initial send.
+	 *
+	 * @var int
+	 */
+	private const MAX_RETRIES = 3;
+
+	/**
 	 * Wire the listener.
 	 *
 	 * @return void
 	 */
 	public function register(): void {
+		add_action( self::RETRY_HOOK, array( $this, 'retry' ), 10, 4 );
 		add_action( 'webwakeupwdb_withdrawal_confirmed', array( $this, 'dispatch' ), 10, 5 );
 	}
 
@@ -50,38 +65,35 @@ final class ConfirmationDispatcher {
 	 * @param WithdrawalRequest $req         Statement.
 	 * @param int               $log_id      Confirmed log row id.
 	 * @param OrderDataSource   $adapter     Adapter.
+	 * @param int               $attempt     Zero on confirmation, positive on retry, negative on manual resend.
 	 * @return bool True if the consumer acknowledgement was handed to the mailer.
 	 */
-	public function dispatch( string $request_uid, NormalizedOrder $order, WithdrawalRequest $req, int $log_id, OrderDataSource $adapter ): bool {
+	public function dispatch( string $request_uid, NormalizedOrder $order, WithdrawalRequest $req, int $log_id, OrderDataSource $adapter, int $attempt = 0 ): bool {
 		$settings = (array) get_option( 'webwakeupwdb_settings', array() );
 
 		$log_repo = new LogRepository();
-		$log_row  = $log_repo->find( $request_uid, 'confirmed' ) ?? array();
-		$payload  = isset( $log_row['payload_json'] ) ? (array) json_decode( (string) $log_row['payload_json'], true ) : array();
+		$log_row  = $log_id ? $log_repo->find( $request_uid, 'confirmed' ) : null;
+		if ( ! $log_row ) {
+			$backup  = $adapter->get_meta( $order->order_ref, 'recovery_' . $request_uid );
+			$log_row = array( 'payload_json' => wp_json_encode( $backup ) );
+		}
+		$payload      = isset( $log_row['payload_json'] ) ? (array) json_decode( (string) $log_row['payload_json'], true ) : array();
 		$submitted_at = (string) ( $payload['submitted_at'] ?? gmdate( 'Y-m-d\TH:i:s\Z' ) );
 
-		$locale = '' !== $order->locale ? $order->locale : determine_locale();
+		$locale   = $payload['locale'] ?? $order->locale;
+		$locale   = '' !== $locale ? $locale : determine_locale();
 		$switched = switch_to_locale( $locale );
 
 		$data = ( new ReceiptBuilder() )->data( $request_uid, $order, $req, $log_row, $submitted_at );
 
-		// Generate + store the PDF (best-effort, fully OPTIONAL).
-		//
-		// The durable-medium obligation (Art. 11a(4)) is met by the acknowledgement
-		// EMAIL itself, which always carries the full textual content. The PDF is an
-		// extra copy. We therefore guard the whole block with is_available(): when
-		// Dompdf is absent (e.g. a plain source checkout without the bundled vendor/
-		// dir) we skip rendering + storage entirely and the email still goes out.
-		// This keeps a missing PDF library from ever interfering with the send — the
-		// underlying builders are already non-throwing, but the explicit guard makes
-		// the "PDF is optional" contract obvious at the call site and avoids the
-		// extra warn-log + filesystem round-trip when it can't produce anything.
-		$pdf_path = '';
-		if ( ! empty( $settings['send_pdf'] ) && PdfBuilder::is_available() ) {
+		// A retained PDF is immutable, even after order edits or settings changes.
+		$store    = new ReceiptStore();
+		$pdf_path = $store->exists( $request_uid ) ? $store->path_for( $request_uid ) : '';
+		if ( 0 === $attempt && '' === $pdf_path && ! empty( $settings['send_pdf'] ) && PdfBuilder::is_available() ) {
 			try {
 				$pdf_html  = Template::render( 'pdf/receipt-pdf.php', $data );
 				$pdf_bytes = ( new PdfBuilder() )->render( $pdf_html );
-				$pdf_path  = ( new ReceiptStore() )->save( $request_uid, $pdf_bytes );
+				$pdf_path  = $store->save( $request_uid, $pdf_bytes );
 			} catch ( \Throwable $e ) {
 				// The PDF is an OPTIONAL extra copy; a renderer / filesystem error (e.g.
 				// Dompdf raising on PHP 8 or hitting the memory limit) must never block
@@ -91,12 +103,18 @@ final class ConfirmationDispatcher {
 			}
 		}
 
+		if ( '' !== $pdf_path && $store->exists( $request_uid ) ) {
+			$data['download_url'] = VerifiableLink::download_url( $request_uid );
+		} else {
+			$pdf_path = '';
+		}
+
 		// Consumer email.
 		$consumer_html = Template::render( 'emails/withdrawal-confirmation.php', $data );
 		$subject       = sprintf(
 			/* translators: %s: order number. */
 			__( 'Acknowledgement of your withdrawal — order %s', 'wwu-withdrawal-button' ),
-			$order->number
+			$data['order_number']
 		);
 		$attachments = ( '' !== $pdf_path ) ? array( $pdf_path ) : array();
 
@@ -175,14 +193,14 @@ final class ConfirmationDispatcher {
 
 		// Merchant notification.
 		$merchant = (string) ( $settings['merchant_email'] ?? get_option( 'admin_email' ) );
-		if ( '' !== $merchant ) {
+		if ( 0 === $attempt && '' !== $merchant ) {
 			$admin_html = Template::render( 'emails/admin-notification.php', $data );
 			$mailer->send_html(
 				$merchant,
 				sprintf(
 					/* translators: %s: order number. */
 					__( 'New withdrawal request — order %s', 'wwu-withdrawal-button' ),
-					$order->number
+					$data['order_number']
 				),
 				$admin_html
 			);
@@ -190,6 +208,18 @@ final class ConfirmationDispatcher {
 
 		if ( $switched ) {
 			restore_previous_locale();
+		}
+
+		if ( ! $sent ) {
+			if ( $attempt >= 0 ) {
+				$this->schedule_retry( $request_uid, $order, $adapter, $attempt + 1 );
+			}
+			return false;
+		}
+		$adapter->set_meta( $order->order_ref, 'receipt_sent_' . $request_uid, 1 );
+		$failed = get_transient( 'webwakeupwdb_mail_failed' );
+		if ( ( $failed['uid'] ?? '' ) === $request_uid ) {
+			delete_transient( 'webwakeupwdb_mail_failed' );
 		}
 
 		// Record the acknowledgement in the immutable log.
@@ -222,6 +252,50 @@ final class ConfirmationDispatcher {
 	}
 
 	/**
+	 * Retry only the acknowledgement. Cron receives identifiers, never personal data.
+	 *
+	 * @param string          $uid     Request UID.
+	 * @param NormalizedOrder $order   Original order.
+	 * @param OrderDataSource $adapter Platform adapter.
+	 * @param int             $attempt Next delivery attempt.
+	 * @return void
+	 */
+	private function schedule_retry( string $uid, NormalizedOrder $order, OrderDataSource $adapter, int $attempt ): void {
+		$args = array( $uid, $order->platform, $order->order_ref, $attempt );
+		if ( $attempt <= self::MAX_RETRIES && ( wp_next_scheduled( self::RETRY_HOOK, $args )
+			|| wp_schedule_single_event( time() + ( 5 * MINUTE_IN_SECONDS * $attempt ), self::RETRY_HOOK, $args ) ) ) {
+			return;
+		}
+		$adapter->add_note( $order->order_ref, __( 'Withdrawal email delivery failed. Please resend the acknowledgement manually.', 'wwu-withdrawal-button' ) . ' ' . $uid );
+	}
+
+	/**
+	 * Recover the original statement even during an evidence outage.
+	 *
+	 * @param string $uid      Request UID.
+	 * @param string $platform Adapter key.
+	 * @param string $ref      Order reference.
+	 * @param int    $attempt  Retry number.
+	 * @return void
+	 */
+	public function retry( string $uid, string $platform, string $ref, int $attempt ): void {
+		$adapter = Services::instance()->platforms->get( $platform );
+		if ( ! $adapter || $attempt < 1 || $attempt > self::MAX_RETRIES || $adapter->get_meta( $ref, 'receipt_sent_' . $uid ) ) {
+			return;
+		}
+		$order   = $adapter->get_order( $ref );
+		$row     = ( new LogRepository() )->find( $uid, 'confirmed' );
+		$payload = $row ? json_decode( $row['payload_json'], true ) : $adapter->get_meta( $ref, 'recovery_' . $uid );
+		if ( ! $order || empty( $payload['statement'] ) ) {
+			if ( $order ) {
+				$this->schedule_retry( $uid, $order, $adapter, $attempt + 1 );
+			}
+			return;
+		}
+		$this->dispatch( $uid, $order, WithdrawalRequest::from_stored( $payload['statement'] ), (int) ( $row['id'] ?? 0 ), $adapter, $attempt );
+	}
+
+	/**
 	 * Resend the acknowledgement for an existing confirmed request.
 	 *
 	 * Reconstructs the statement + order from the immutable log (the confirmed row
@@ -246,7 +320,7 @@ final class ConfirmationDispatcher {
 		$order_ref = (string) $row['order_ref'];
 
 		$adapter = Services::instance()->platforms->get( $platform );
-		if ( ! $adapter ) {
+		if ( ! $adapter && '' === $platform ) {
 			$adapter = Services::instance()->platforms->resolve_for_order( $order_ref );
 		}
 		if ( ! $adapter ) {
@@ -258,8 +332,11 @@ final class ConfirmationDispatcher {
 			return false;
 		}
 
-		$req = WithdrawalRequest::from_input( $statement );
+		$req = WithdrawalRequest::from_stored( $statement );
+		if ( ! $req->is_valid() ) {
+			return false;
+		}
 
-		return $this->dispatch( $request_uid, $order, $req, (int) $row['id'], $adapter );
+		return $this->dispatch( $request_uid, $order, $req, (int) $row['id'], $adapter, -1 );
 	}
 }

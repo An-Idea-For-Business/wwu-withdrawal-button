@@ -16,6 +16,9 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Platform;
 
+use WebWakeUpWdb\WithdrawalButton\Domain\SubscriptionCancellation;
+use WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -136,7 +139,7 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 	public static function eligible_status( string $fulfillment, string $payment ): string {
 		$payment = strtolower( $payment );
 		$status  = $fulfillment;
-		if ( in_array( $payment, array( 'paid', 'partially_paid', 'partially-paid' ), true )
+		if ( in_array( $payment, array( 'paid', 'partially_paid', 'partially-paid', 'partially_refunded', 'partially-refunded' ), true )
 			&& ! in_array( strtolower( $fulfillment ), array( 'completed', 'processing' ), true ) ) {
 			$status = 'paid';
 		}
@@ -446,6 +449,47 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 	}
 
 	/**
+	 * Cancel only complete contracts covered by this statement.
+	 *
+	 * @param NormalizedOrder   $order   Original order.
+	 * @param WithdrawalRequest $request Confirmed statement.
+	 * @param bool              $within  Within the withdrawal window.
+	 * @return array Subscription ID to outcome.
+	 */
+	public function cancel_for_withdrawal( NormalizedOrder $order, WithdrawalRequest $request, bool $within ): array {
+		$rows      = \FluentCart\App\Models\Subscription::where( 'parent_order_id', (int) $order->order_ref )->get();
+		$contracts = array();
+		$subs      = array();
+		foreach ( self::unwrap_collection( $rows ) as $sub ) {
+			$id = (int) $this->attr( $sub, 'id' );
+			if ( ! $id || (int) $this->attr( $sub, 'parent_order_id' ) !== (int) $order->order_ref ) {
+				return array( $order->subscription_ref => 'manual' );
+			}
+			$subs[ $id ]      = $sub;
+			$contracts[ $id ] = array( array( (int) $this->attr( $sub, 'product_id' ), (int) ( $this->attr( $sub, 'quantity' ) ?? 1 ) ) );
+		}
+		if ( ! $contracts ) {
+			return array( $order->subscription_ref => 'manual' );
+		}
+		return SubscriptionCancellation::apply(
+			$order,
+			$request,
+			$contracts,
+			static function ( $id ) use ( $subs, $within ) {
+				if ( $within ) {
+					foreach ( array( 'cancelRemoteSubscription', 'cancel' ) as $method ) {
+						if ( method_exists( $subs[ $id ], $method ) ) {
+							$result = $subs[ $id ]->{$method}();
+							return false === $result || is_wp_error( $result ) ? 'failed' : 'cancelled';
+						}
+					}
+				}
+				return 'manual';
+			}
+		);
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function is_refunded( string $order_ref ): bool {
@@ -454,7 +498,19 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 			return false;
 		}
 		$payment = strtolower( (string) ( $this->attr( $order, 'payment_status' ) ?? '' ) );
-		return in_array( $payment, array( 'refunded', 'partially_refunded', 'partially-refunded' ), true );
+		return 'refunded' === $payment;
+	}
+
+	/**
+	 * Whether only part of the payment has been refunded.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return bool
+	 */
+	public function is_partially_refunded( string $order_ref ): bool {
+		$order  = $this->load( $order_ref );
+		$status = $order ? strtolower( (string) $this->attr( $order, 'payment_status' ) ) : '';
+		return in_array( $status, array( 'partially_refunded', 'partially-refunded' ), true );
 	}
 
 	/**
@@ -519,7 +575,7 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 					$context['module_type'] = 'FluentCart\\App\\Models\\Order';
 				}
 				fluent_cart_add_log(
-					__( 'Withdrawal evidence recorded', 'wwu-withdrawal-button' ),
+					__( 'Withdrawal', 'wwu-withdrawal-button' ),
 					$note,
 					'info',
 					$context

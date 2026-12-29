@@ -182,6 +182,7 @@ final class Plugin {
 
 		// Durable-medium acknowledgement: listens on webwakeupwdb_withdrawal_confirmed.
 		( new ConfirmationDispatcher() )->register();
+		add_action( \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::RETRY_HOOK, array( new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository(), 'retry' ) );
 
 		// Trusted timestamping (OpenTimestamps) of the immutable-log hash.
 		( new TimestampService() )->register();

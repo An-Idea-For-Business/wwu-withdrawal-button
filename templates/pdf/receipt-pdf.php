@@ -46,13 +46,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 	<table>
 		<tr><td class="k"><?php esc_html_e( 'Order', 'wwu-withdrawal-button' ); ?></td><td><?php echo esc_html( $order_number ); ?></td></tr>
-		<tr><td class="k"><?php esc_html_e( 'Goods / services', 'wwu-withdrawal-button' ); ?></td><td><?php echo esc_html( $items ); ?></td></tr>
+		<tr><td class="k"><?php esc_html_e( 'Products withdrawn', 'wwu-withdrawal-button' ); ?></td><td><?php echo esc_html( $items ); ?></td></tr>
 		<tr><td class="k"><?php esc_html_e( 'Consumer', 'wwu-withdrawal-button' ); ?></td><td><?php echo esc_html( $name ); ?> (<?php echo esc_html( $email ); ?>)</td></tr>
 		<?php if ( '' !== $reason ) : ?>
 		<tr><td class="k"><?php esc_html_e( 'Reason (optional)', 'wwu-withdrawal-button' ); ?></td><td><?php echo esc_html( $reason ); ?></td></tr>
-		<?php endif; ?>
-		<?php if ( '' !== $products_selected ) : ?>
-		<tr><td class="k"><?php esc_html_e( 'Products withdrawn', 'wwu-withdrawal-button' ); ?></td><td><?php echo esc_html( $products_selected ); ?></td></tr>
 		<?php endif; ?>
 		<tr><td class="k"><?php esc_html_e( 'Date and time of submission', 'wwu-withdrawal-button' ); ?></td><td><strong><?php echo esc_html( $submitted_local ); ?></strong> (<?php echo esc_html( $submitted_at ); ?>)</td></tr>
 		<tr><td class="k"><?php esc_html_e( 'Addressee (trader)', 'wwu-withdrawal-button' ); ?></td><td><?php echo esc_html( $trader['name'] ); ?><?php echo '' !== $trader['address'] ? ', ' . esc_html( $trader['address'] ) : ''; ?><?php echo '' !== $trader['email'] ? ' — ' . esc_html( $trader['email'] ) : ''; ?></td></tr>
@@ -63,11 +60,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<p><?php echo esc_html( sprintf( /* translators: 1: name, 2: items. */ __( 'I, %1$s, hereby give notice that I withdraw from my contract of sale of the following goods/services: %2$s.', 'wwu-withdrawal-button' ), $name, $items ) ); ?></p>
 	</div>
 
+	<?php if ( ! empty( $row_hash ) ) : ?>
 	<div class="foot">
 		<p><?php esc_html_e( 'Tamper-evidence reference (SHA-256 of the immutable-log record):', 'wwu-withdrawal-button' ); ?></p>
 		<p class="hash"><?php echo esc_html( $row_hash ); ?></p>
 		<p><?php esc_html_e( 'Request ID:', 'wwu-withdrawal-button' ); ?> <?php echo esc_html( $request_uid ); ?></p>
 		<p><?php esc_html_e( 'Verify:', 'wwu-withdrawal-button' ); ?> <?php echo esc_html( $verify_url ); ?></p>
 	</div>
+	<?php endif; ?>
 </body>
 </html>

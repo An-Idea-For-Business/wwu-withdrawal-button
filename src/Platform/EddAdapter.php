@@ -20,6 +20,9 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Platform;
 
+use WebWakeUpWdb\WithdrawalButton\Domain\SubscriptionCancellation;
+use WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -283,12 +286,68 @@ final class EddAdapter implements OrderDataSource, SubscriptionAware {
 	}
 
 	/**
+	 * Cancel only complete contracts covered by this statement.
+	 *
+	 * @param NormalizedOrder   $order   Original order.
+	 * @param WithdrawalRequest $request Confirmed statement.
+	 * @param bool              $within  Within the withdrawal window.
+	 * @return array Subscription ID to outcome.
+	 */
+	public function cancel_for_withdrawal( NormalizedOrder $order, WithdrawalRequest $request, bool $within ): array {
+		$db        = new \EDD_Subscriptions_DB();
+		$rows      = $db->get_subscriptions(
+			array(
+				'parent_payment_id' => (int) $order->order_ref,
+				'number'            => -1,
+			)
+		);
+		$contracts = array();
+		$subs      = array();
+		foreach ( (array) $rows as $row ) {
+			$id  = (int) ( $row->id ?? 0 );
+			$sub = new \EDD_Subscription( $id );
+			if ( ! $id || (int) ( $sub->id ?? 0 ) !== $id || (int) ( $sub->parent_payment_id ?? 0 ) !== (int) $order->order_ref ) {
+				return array( $order->subscription_ref => 'manual' );
+			}
+			$subs[ $id ]      = $sub;
+			$contracts[ $id ] = array( array( (int) ( $sub->product_id ?? 0 ), (int) ( $sub->quantity ?? 1 ) ) );
+		}
+		if ( ! $contracts ) {
+			return array( $order->subscription_ref => 'manual' );
+		}
+		return SubscriptionCancellation::apply(
+			$order,
+			$request,
+			$contracts,
+			static function ( $id ) use ( $subs, $within ) {
+				if ( ! $within || ! $subs[ $id ]->can_cancel() ) {
+					return 'manual';
+				}
+				$result = $subs[ $id ]->cancel();
+				return false === $result || is_wp_error( $result ) ? 'failed' : 'cancelled';
+			}
+		);
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function is_refunded( string $order_ref ): bool {
 		$order  = $this->load( $order_ref );
 		$status = $order ? strtolower( (string) ( $this->attr( $order, 'status' ) ?? '' ) ) : '';
-		return in_array( $status, array( 'refunded', 'partially_refunded' ), true );
+		return 'refunded' === $status;
+	}
+
+	/**
+	 * Whether only part of the payment has been refunded.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return bool
+	 */
+	public function is_partially_refunded( string $order_ref ): bool {
+		$order  = $this->load( $order_ref );
+		$status = $order ? strtolower( (string) $this->attr( $order, 'status' ) ) : '';
+		return in_array( $status, array( 'partially_refunded', 'partially-refunded' ), true );
 	}
 
 	/**

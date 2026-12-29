@@ -80,7 +80,7 @@ interface OrderDataSource {
 	public function add_note( string $order_ref, string $note ): void;
 
 	/**
-	 * Whether the order has been refunded (fully or partially) on the platform.
+	 * Whether the order has been fully refunded on the platform.
 	 *
 	 * Used to reflect the merchant's refund in the consumer/admin status surfaces
 	 * (e.g. show "Refunded" once the money is back), independent of the plugin's

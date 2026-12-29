@@ -159,7 +159,7 @@ final class Shortcodes {
 				'withdraw_label' => $services->labels->withdraw_label( $order->country, $locale ),
 				'confirm_label'  => $services->labels->confirm_label( $order->country, $locale ),
 				'days_remaining' => $services->window->days_remaining( $order ),
-				'items'          => $order->items,
+				'items'          => array_values( ( new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order ) )->choices() ),
 			)
 		);
 	}
@@ -177,7 +177,7 @@ final class Shortcodes {
 			return '';
 		}
 		list( $adapter, $order ) = $ctx;
-		$status = (string) $adapter->get_meta( $order->order_ref, 'status' );
+		$status                  = \WebWakeUpWdb\WithdrawalButton\Frontend\EligibleOrders::request_status_label( $adapter, $order->order_ref, $order );
 		if ( '' === $status ) {
 			return '<p class="webwakeupwdb-notice">' . esc_html__( 'No withdrawal request for this order.', 'wwu-withdrawal-button' ) . '</p>';
 		}

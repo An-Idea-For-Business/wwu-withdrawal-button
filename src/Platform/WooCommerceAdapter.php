@@ -13,6 +13,9 @@ declare( strict_types=1 );
 
 namespace WebWakeUpWdb\WithdrawalButton\Platform;
 
+use WebWakeUpWdb\WithdrawalButton\Domain\SubscriptionCancellation;
+use WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -170,11 +173,77 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
 	}
 
 	/**
+	 * Cancel only complete contracts covered by this statement.
+	 *
+	 * @param NormalizedOrder   $order   Original order.
+	 * @param WithdrawalRequest $request Confirmed statement.
+	 * @param bool              $within  Within the withdrawal window.
+	 * @return array Subscription ID to outcome.
+	 */
+	public function cancel_for_withdrawal( NormalizedOrder $order, WithdrawalRequest $request, bool $within ): array {
+		$native = $this->load( $order->order_ref );
+		$subs   = $native && function_exists( 'wcs_get_subscriptions_for_order' )
+			? wcs_get_subscriptions_for_order( $native, array( 'order_type' => 'any' ) ) : array();
+		if ( ! $subs ) {
+			return array( $order->subscription_ref => 'manual' );
+		}
+		$contracts = array();
+		foreach ( $subs as $id => $sub ) {
+			$contracts[ $id ] = array();
+			if ( $request->products ) {
+				foreach ( $sub->get_items() as $item ) {
+					$variation          = (int) $item->get_variation_id();
+					$contracts[ $id ][] = array( $variation ? $variation : (int) $item->get_product_id(), (int) $item->get_quantity() );
+				}
+			}
+		}
+		$target = $within ? 'cancelled' : 'pending-cancel';
+		return SubscriptionCancellation::apply(
+			$order,
+			$request,
+			$contracts,
+			static function ( $id ) use ( $subs, $target ) {
+				$sub = $subs[ $id ];
+				if ( ! $sub->can_be_updated_to( $target ) || 'cancelled' === $sub->get_status() ) {
+					return 'manual';
+				}
+				// WCS falls back to ending access now if no future term exists.
+				if ( 'pending-cancel' === $target && $sub->calculate_date( 'end_of_prepaid_term' ) <= gmdate( 'Y-m-d H:i:s' ) ) {
+					return 'manual';
+				}
+				$ok = $sub->update_status( $target, __( 'Subscription status changed following the withdrawal request.', 'wwu-withdrawal-button' ) );
+				return $ok && $target === $sub->get_status() ? $target : 'failed';
+			}
+		);
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function is_refunded( string $order_ref ): bool {
 		$order = $this->load( $order_ref );
-		return $order instanceof \WC_Order && (float) $order->get_total_refunded() > 0;
+		return $order && self::fully_refunded( $order );
+	}
+
+	/**
+	 * Use cumulative refunds, including manual full refunds marked by status.
+	 *
+	 * @param \WC_Order $order Native order.
+	 * @return bool
+	 */
+	public static function fully_refunded( \WC_Order $order ): bool {
+		return 'refunded' === $order->get_status() || ( (float) $order->get_total() > 0 && (float) $order->get_total_refunded() >= (float) $order->get_total() );
+	}
+
+	/**
+	 * Whether only part of the payment has been refunded.
+	 *
+	 * @param string $order_ref Order reference.
+	 * @return bool
+	 */
+	public function is_partially_refunded( string $order_ref ): bool {
+		$order = $this->load( $order_ref );
+		return $order && (float) $order->get_total_refunded() > 0 && ! self::fully_refunded( $order );
 	}
 
 	/**

@@ -156,7 +156,9 @@ final class NoScriptFlow {
 
 		$this->render_page(
 			__( 'Withdrawal registered', 'wwu-withdrawal-button' ),
-			'<p>' . esc_html__( 'Your withdrawal has been registered. We have emailed you a confirmation on a durable medium.', 'wwu-withdrawal-button' ) . '</p>'
+			'<p>' . ( ! empty( $result['receipt_sent'] )
+				? esc_html__( 'Your withdrawal has been registered. We have emailed you a confirmation on a durable medium.', 'wwu-withdrawal-button' )
+				: esc_html__( 'Your withdrawal has been registered. Your confirmation email will follow.', 'wwu-withdrawal-button' ) ) . '</p>'
 		);
 	}
 

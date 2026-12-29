@@ -66,8 +66,13 @@
 		function readFields() {
 			var productCheckboxes = wrap.querySelectorAll( '[name="products[]"]:checked' );
 			var products = [];
+			var quantities = Object.create( null );
 			Array.prototype.forEach.call( productCheckboxes, function ( cb ) {
 				products.push( cb.value );
+				var field = form.elements.namedItem( 'product_qty[' + cb.value + ']' );
+				if ( field && field.value !== '' ) {
+					quantities[ cb.value ] = field.value;
+				}
 			} );
 			return {
 				order_ref: orderRef,
@@ -76,7 +81,8 @@
 				name: ( wrap.querySelector( '[name="name"]' ) || {} ).value || '',
 				email: ( wrap.querySelector( '[name="email"]' ) || {} ).value || '',
 				reason: ( wrap.querySelector( '[name="reason"]' ) || {} ).value || '',
-				products: products
+				products: products,
+				product_qty: quantities
 			};
 		}
 
@@ -96,6 +102,7 @@
 				btn.textContent = i18n.submitting || 'Submitting…';
 			}
 			post( 'withdrawal/statement', fields ).then( function ( res ) {
+				state.fields = fields;
 				state.requestUid = res.request_uid;
 				state.confirmToken = res.confirm_token;
 				form.setAttribute( 'hidden', 'hidden' );
@@ -112,12 +119,12 @@
 		confirmBtn.addEventListener( 'click', function () {
 			confirmBtn.disabled = true;
 			confirmBtn.textContent = i18n.confirming || 'Confirming…';
-			var body = readFields();
+			var body = state.fields;
 			body.request_uid = state.requestUid;
 			body.confirm_token = state.confirmToken;
-			post( 'withdrawal/confirm', body ).then( function () {
+			post( 'withdrawal/confirm', body ).then( function ( res ) {
 				step2.setAttribute( 'hidden', 'hidden' );
-				showResult( i18n.confirmed || 'Your withdrawal has been registered.', false );
+				showResult( ( res.receipt_sent === false ? i18n.receiptPending : i18n.confirmed ) || 'Your withdrawal has been registered.', false );
 			} ).catch( function ( err ) {
 				showResult( err.message, true );
 				confirmBtn.disabled = false;

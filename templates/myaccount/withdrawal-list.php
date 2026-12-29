@@ -82,7 +82,8 @@ $orders_url = isset( $orders_url ) ? (string) $orders_url : '';
 						<td class="webwakeupwdb-orders__action">
 							<?php if ( '' !== (string) $row['status'] ) : ?>
 								<span class="webwakeupwdb-status-pill"><?php echo esc_html( (string) $row['status'] ); ?></span>
-							<?php else : ?>
+							<?php endif; ?>
+							<?php if ( ! empty( $row['eligible'] ) ) : ?>
 								<a class="webwakeupwdb-button webwakeupwdb-button--sm" href="<?php echo esc_url( (string) $row['url'] ); ?>"><?php echo esc_html( (string) $row['label'] ); ?></a>
 							<?php endif; ?>
 						</td>

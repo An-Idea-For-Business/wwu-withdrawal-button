@@ -113,7 +113,7 @@ final class WooMyAccount {
 
 		if ( '' !== $order_ref && $adapter->verify_owner( $order_ref, $user_id ) ) {
 			$order = $adapter->get_order( $order_ref );
-			if ( $order ) {
+			if ( $order && $this->should_show( $order ) ) {
 				echo $this->render_form( $order, $adapter ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- template escapes.
 				return;
 			}
@@ -161,12 +161,9 @@ final class WooMyAccount {
 			return;
 		}
 
-		// If a request already exists, show a localized status notice instead of the
-		// button (shared label — never the raw internal status).
-		$status_label = EligibleOrders::request_status_label( $adapter, $order->order_ref );
+		$status_label = EligibleOrders::request_status_label( $adapter, $order->order_ref, $order );
 		if ( '' !== $status_label ) {
 			echo '<p class="webwakeupwdb-status-notice">' . esc_html( $status_label ) . '</p>';
-			return;
 		}
 
 		/*
@@ -231,7 +228,7 @@ final class WooMyAccount {
 				'withdraw_label' => $services->labels->withdraw_label( $order->country, $locale ),
 				'confirm_label'  => $services->labels->confirm_label( $order->country, $locale ),
 				'days_remaining' => $services->window->days_remaining( $order ),
-				'items'          => $order->items,
+				'items'          => array_values( ( new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $order ) )->choices() ),
 			)
 		);
 	}

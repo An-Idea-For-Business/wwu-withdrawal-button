@@ -29,12 +29,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<table style="width:100%;border-collapse:collapse;margin:16px 0;">
 		<tr><td style="padding:6px 0;width:40%;color:#666;"><?php esc_html_e( 'Order', 'wwu-withdrawal-button' ); ?></td><td style="padding:6px 0;"><?php echo esc_html( $order_number ); ?></td></tr>
 		<tr><td style="padding:6px 0;color:#666;"><?php esc_html_e( 'Consumer', 'wwu-withdrawal-button' ); ?></td><td style="padding:6px 0;"><?php echo esc_html( $name ); ?> (<?php echo esc_html( $email ); ?>)</td></tr>
-		<tr><td style="padding:6px 0;color:#666;"><?php esc_html_e( 'Goods / services', 'wwu-withdrawal-button' ); ?></td><td style="padding:6px 0;"><?php echo esc_html( $items ); ?></td></tr>
+		<tr><td style="padding:6px 0;color:#666;"><?php esc_html_e( 'Products withdrawn', 'wwu-withdrawal-button' ); ?></td><td style="padding:6px 0;"><?php echo esc_html( $items ); ?></td></tr>
 		<?php if ( '' !== $reason ) : ?>
 		<tr><td style="padding:6px 0;color:#666;"><?php esc_html_e( 'Reason', 'wwu-withdrawal-button' ); ?></td><td style="padding:6px 0;"><?php echo esc_html( $reason ); ?></td></tr>
 		<?php endif; ?>
 		<tr><td style="padding:6px 0;color:#666;"><?php esc_html_e( 'Submitted', 'wwu-withdrawal-button' ); ?></td><td style="padding:6px 0;"><?php echo esc_html( $submitted_local ); ?></td></tr>
 	</table>
+	<?php if ( ! empty( $verify_url ) ) : ?>
 	<p style="font-size:13px;color:#666;"><?php esc_html_e( 'The order has been marked "Withdrawal requested". Remember the refund obligation (within 14 days). This request is recorded in the immutable log.', 'wwu-withdrawal-button' ); ?></p>
 	<p><a href="<?php echo esc_url( $verify_url ); ?>" style="color:#1a1f3a;"><?php esc_html_e( 'View the evidence record', 'wwu-withdrawal-button' ); ?></a></p>
+	<?php else : ?>
+	<p><?php esc_html_e( 'The withdrawal is registered on the order. The evidence record is not yet available.', 'wwu-withdrawal-button' ); ?></p>
+	<?php endif; ?>
 </div>

@@ -51,7 +51,7 @@ do_action( 'woocommerce_email_header', $email_heading, $email ); ?>
 		<td class="td" style="text-align: left;"><?php echo esc_html( (string) ( $data['order_number'] ?? '' ) ); ?></td>
 	</tr>
 	<tr>
-		<th class="td" scope="row" style="text-align: left;"><?php esc_html_e( 'Goods / services', 'wwu-withdrawal-button' ); ?></th>
+		<th class="td" scope="row" style="text-align: left;"><?php esc_html_e( 'Products withdrawn', 'wwu-withdrawal-button' ); ?></th>
 		<td class="td" style="text-align: left;"><?php echo esc_html( (string) ( $data['items'] ?? '' ) ); ?></td>
 	</tr>
 	<tr>
@@ -62,12 +62,6 @@ do_action( 'woocommerce_email_header', $email_heading, $email ); ?>
 	<tr>
 		<th class="td" scope="row" style="text-align: left;"><?php esc_html_e( 'Reason (optional)', 'wwu-withdrawal-button' ); ?></th>
 		<td class="td" style="text-align: left;"><?php echo esc_html( (string) $data['reason'] ); ?></td>
-	</tr>
-	<?php endif; ?>
-	<?php if ( ! empty( $data['products_selected'] ) ) : ?>
-	<tr>
-		<th class="td" scope="row" style="text-align: left;"><?php esc_html_e( 'Products withdrawn', 'wwu-withdrawal-button' ); ?></th>
-		<td class="td" style="text-align: left;"><?php echo esc_html( (string) $data['products_selected'] ); ?></td>
 	</tr>
 	<?php endif; ?>
 	<tr>
@@ -84,12 +78,14 @@ do_action( 'woocommerce_email_header', $email_heading, $email ); ?>
 <p><a href="<?php echo esc_url( (string) $data['download_url'] ); ?>"><?php esc_html_e( 'Download your receipt (PDF)', 'wwu-withdrawal-button' ); ?></a></p>
 <?php endif; ?>
 
+<?php if ( ! empty( $data['row_hash'] ) ) : ?>
 <p><small>
 	<?php esc_html_e( 'Evidence reference:', 'wwu-withdrawal-button' ); ?> <?php echo esc_html( substr( (string) ( $data['row_hash'] ?? '' ), 0, 32 ) ); ?>…
 	<?php if ( ! empty( $data['verify_url'] ) ) : ?>
 		— <a href="<?php echo esc_url( (string) $data['verify_url'] ); ?>"><?php esc_html_e( 'Verify this receipt', 'wwu-withdrawal-button' ); ?></a>
 	<?php endif; ?>
 </small></p>
+<?php endif; ?>
 
 <?php
 if ( '' !== (string) $additional_content ) {
