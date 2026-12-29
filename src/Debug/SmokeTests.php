@@ -162,6 +162,49 @@ final class SmokeTests {
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
 		}
 
+		// Consumer-facing output: no merchant disclaimer or merchant hints, seller
+		// details in "Who we are", one paragraph per line.
+		$saved_settings  = get_option( 'webwakeupwdb_settings' );
+		$saved_exclusion = get_option( 'webwakeupwdb_exclusions' );
+		try {
+			update_option( 'webwakeupwdb_settings', array_merge( is_array( $saved_settings ) ? $saved_settings : array(), array( 'seller_name' => 'Acme Seller Srl', 'seller_address' => 'Via Roma 1, 20100 Milano', 'merchant_email' => 'recesso@example.com' ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_e' => array( 'products' => array( 123 ), 'categories' => array() ), 'manual' => array( 'products' => array( 124 ), 'categories' => array() ) ) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+
+			$public = do_shortcode( '[webwakeupwdb_policy lang="en"]' );
+			$tests[] = $this->assert( 'policy.public.no_disclaimer', false === strpos( $public, 'webwakeupwdb-policy__disclaimer' ) && false === stripos( $public, 'legal counsel' ), 'The public shortcode carries no merchant disclaimer.' );
+			$tests[] = $this->assert( 'policy.admin.disclaimer_helper_kept', false !== strpos( $builder::disclaimer_html(), 'webwakeupwdb-policy__disclaimer' ), 'disclaimer_html() still exists for the admin preview.' );
+
+			$hint = (string) ( \WebWakeUpWdb\WithdrawalButton\Domain\ExceptionTypes::get( '59_e' )['hint'] ?? '' );
+			$tests[] = $this->assert( 'policy.public.no_merchant_hint', '' !== $hint && false === strpos( $public, esc_html( $hint ) ) && false === stripos( $public, 'assess on return' ), 'Merchant guidance (registry hint) is not printed on the public page.' );
+			$tests[] = $this->assert( 'policy.public.manual_label', false === stripos( $public, 'no specific reason' ) && false !== strpos( $public, 'Other products excluded by the seller' ), 'The generic manual exclusion has a consumer label.' );
+
+			$trader = '';
+			foreach ( $builder::build( 'en' )->sections() as $section ) {
+				if ( 'trader' === ( $section['id'] ?? '' ) ) {
+					$trader = (string) $section['body_html'];
+				}
+			}
+			$tests[] = $this->assert( 'policy.trader.seller_details', false !== strpos( $trader, 'Acme Seller Srl' ) && false !== strpos( $trader, 'Via Roma 1, 20100 Milano' ) && false !== strpos( $trader, 'recesso@example.com' ), 'Who we are prints seller name, address and contact.' );
+			$tests[] = $this->assert( 'policy.trader.separate_paragraphs', 3 === substr_count( $trader, '<p>' ), 'Name, address and contact are separate paragraphs (got ' . substr_count( $trader, '<p>' ) . ').' );
+			$plain = $builder::build( 'en' )->to_plain();
+			$tests[] = $this->assert( 'policy.plain.keeps_line_breaks', false !== strpos( $plain, "Acme Seller Srl\nVia Roma 1, 20100 Milano\n" ), 'to_plain() keeps the trader lines on separate lines.' );
+		} finally {
+			if ( false === $saved_settings ) {
+				delete_option( 'webwakeupwdb_settings' );
+			} else {
+				update_option( 'webwakeupwdb_settings', $saved_settings );
+			}
+			if ( false === $saved_exclusion ) {
+				delete_option( 'webwakeupwdb_exclusions' );
+			} else {
+				update_option( 'webwakeupwdb_exclusions', $saved_exclusion );
+			}
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+		}
+
 		// Section allow-list (shortcode sections="right").
 		$only_ids = $ids_of( $builder::build( 'en', array( 'sections' => array( 'right' ) ) ) );
 		$tests[] = $this->assert( 'policy.sections_allowlist', array( 'right' ) === $only_ids, 'sections allow-list keeps only the requested ids (got: ' . wp_json_encode( $only_ids ) . ').' );

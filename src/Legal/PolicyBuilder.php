@@ -4,8 +4,9 @@
  * settings, the merchant's clause overrides, and the selected Art. 59 exemptions.
  *
  * Pure (no side effects): returns a {@see PolicyDocument}. Clause bodies come from
- * {@see ClauseLibrary} (override-aware; the per-clause sample disclaimer is stripped
- * because the document carries one global disclaimer in its wrapper). Section
+ * {@see ClauseLibrary} (override-aware; the per-clause sample disclaimer is stripped).
+ * The document is consumer-facing: the merchant-only "have it reviewed" disclaimer
+ * ({@see disclaimer_html()}) is shown in the admin preview only. Section
  * headings and framing are i18n `__()` strings; the exceptions section is driven by
  * {@see ExceptionTypes} + the `webwakeupwdb_exclusions['by_reason']` option.
  *
@@ -81,10 +82,10 @@ final class PolicyBuilder {
 	}
 
 	/**
-	 * The single global disclaimer shown with the assembled policy — both the live
-	 * shortcode and the frozen static copy render it, so the wording stays in one
-	 * place: the notice complements (does not replace) the merchant's own legal
-	 * texts, and is a generic template to have reviewed by counsel.
+	 * The merchant-facing disclaimer for the assembled policy: the notice complements
+	 * (does not replace) the merchant's own legal texts and is a generic template to
+	 * have reviewed by counsel. It is addressed to the merchant, so it belongs in the
+	 * admin preview only — never on the public page, the frozen copy or the PDF.
 	 *
 	 * @return string Safe HTML paragraph.
 	 */
@@ -155,12 +156,15 @@ final class PolicyBuilder {
 			if ( null === $def ) {
 				continue;
 			}
-			$line = '<strong>' . esc_html( (string) $def['label'] ) . '</strong>';
-			if ( ! empty( $def['legal_ref'] ) ) {
-				$line .= ' <span class="webwakeupwdb-policy__ref">(' . esc_html( (string) $def['legal_ref'] ) . ')</span>';
-			}
-			if ( ! empty( $def['hint'] ) ) {
-				$line .= '<br>' . esc_html( (string) $def['hint'] );
+			// Consumer wording only: the registry `hint` is guidance for the merchant
+			// ("tag the product, assess on return…") and must not reach the public page.
+			if ( 'manual' === (string) $rid ) {
+				$line = '<strong>' . esc_html__( 'Other products excluded by the seller', 'wwu-withdrawal-button' ) . '</strong>';
+			} else {
+				$line = '<strong>' . esc_html( (string) $def['label'] ) . '</strong>';
+				if ( ! empty( $def['legal_ref'] ) ) {
+					$line .= ' <span class="webwakeupwdb-policy__ref">(' . esc_html( (string) $def['legal_ref'] ) . ')</span>';
+				}
 			}
 			if ( 'conditional' === ExceptionTypes::group( (string) $rid ) ) {
 				$line .= '<br><em>' . esc_html__( 'This exception applies only where your prior express consent and acknowledgement were captured at checkout; otherwise the right of withdrawal still applies.', 'wwu-withdrawal-button' ) . '</em>';
@@ -196,18 +200,27 @@ final class PolicyBuilder {
 	 * @return array<string,string>
 	 */
 	private static function section_trader( string $lang, array $settings ): array {
-		$name  = (string) get_bloginfo( 'name' );
+		// Seller details (Settings -> Seller details), same fallbacks as the model form.
+		$name    = trim( (string) ( $settings['seller_name'] ?? '' ) );
+		$address = trim( (string) ( $settings['seller_address'] ?? '' ) );
+		if ( '' === $name ) {
+			$name = (string) get_bloginfo( 'name' );
+		}
 		$email = Sanitizer::first_email( (string) ( $settings['merchant_email'] ?? get_option( 'admin_email' ) ) );
 
-		$lines = array();
+		// One paragraph per fact so the lines never run into each other, also in the
+		// plain-text / PDF rendering.
+		$body = '';
 		if ( '' !== $name ) {
-			$lines[] = '<strong>' . esc_html( $name ) . '</strong>';
+			$body .= '<p><strong>' . esc_html( $name ) . '</strong></p>';
+		}
+		if ( '' !== $address ) {
+			$body .= '<p>' . esc_html( $address ) . '</p>';
 		}
 		if ( '' !== $email ) {
 			/* translators: %s is the trader's contact email address. */
-			$lines[] = esc_html( sprintf( __( 'Contact for withdrawals: %s', 'wwu-withdrawal-button' ), $email ) );
+			$body .= '<p>' . esc_html( sprintf( __( 'Contact for withdrawals: %s', 'wwu-withdrawal-button' ), $email ) ) . '</p>';
 		}
-		$body = '<p>' . implode( '<br>', $lines ) . '</p>';
 		return self::section( 'trader', __( 'Who we are', 'wwu-withdrawal-button' ), $body, 'builtin' );
 	}
 

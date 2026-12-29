@@ -497,7 +497,7 @@ final class DashboardPage {
 		$ok      = false;
 		if ( $page_id > 0 ) {
 			$doc    = \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::build();
-			$frozen = '<div class="webwakeupwdb-policy-wrap">' . \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::disclaimer_html() . $doc->to_html() . '</div>';
+			$frozen = '<div class="webwakeupwdb-policy-wrap">' . $doc->to_html() . '</div>';
 			$result = wp_update_post(
 				array(
 					'ID'           => $page_id,
@@ -536,7 +536,7 @@ final class DashboardPage {
 			'pdf/policy-pdf.php',
 			array(
 				'content_html'    => $doc->to_html(),
-				'disclaimer_html' => \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::disclaimer_html(),
+				'disclaimer_html' => '',
 				'site_name'       => (string) get_bloginfo( 'name' ),
 				'generated_local' => wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ),
 			)

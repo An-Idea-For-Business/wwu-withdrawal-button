@@ -55,8 +55,7 @@ final class Shortcodes {
 	/**
 	 * [webwakeupwdb_policy] — render the consolidated "Right of withdrawal — information
 	 * notice", assembled live from the merchant's settings + selected Art. 59
-	 * exemptions. Carries the global "complements, not replaces / have your lawyer
-	 * review it" disclaimer. Optional atts: lang (override), sections (csv allow-list).
+	 * exemptions. Consumer-facing: no merchant disclaimer. Optional atts: lang (override), sections (csv allow-list).
 	 *
 	 * @param array|string $atts Attributes.
 	 * @return string
@@ -69,7 +68,7 @@ final class Shortcodes {
 		}
 		$doc = \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::build( sanitize_text_field( (string) $atts['lang'] ), $opts );
 
-		return '<div class="webwakeupwdb-policy-wrap">' . \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::disclaimer_html() . $doc->to_html() . '</div>';
+		return '<div class="webwakeupwdb-policy-wrap">' . $doc->to_html() . '</div>';
 	}
 
 	/**
