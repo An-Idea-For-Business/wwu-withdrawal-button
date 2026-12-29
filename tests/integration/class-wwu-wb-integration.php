@@ -997,6 +997,23 @@ final class WWU_WB_Integration {
 			$consent = is_array( $consent ) ? implode( ' ', $consent ) : (string) $consent;
 			$tests[] = $this->assert( 'consent.service_amount_where_due', false !== stripos( $consent, 'where one is due' ) && false === stripos( $consent, 'I will pay a proportionate' ), 'The service consent does not promise a payment when none is due.' );
 
+			// Italian locale: the services wording is translated (and the clause is Italian), not English fallback.
+			add_filter( 'webwakeupwdb_store_regime', $f = static function () {
+				return 'services';
+			} );
+			// The site has no it_IT language installed, so load the bundled catalogue directly.
+			unload_textdomain( 'wwu-withdrawal-button' );
+			$switched = load_textdomain( 'wwu-withdrawal-button', dirname( __DIR__, 2 ) . '/languages/wwu-withdrawal-button-it_IT.mo' );
+			$it_text  = '';
+			foreach ( \WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder::build( 'it' )->sections() as $section ) {
+				if ( 'refund' === $section['id'] ) {
+					$it_text = wp_strip_all_tags( $section['body_html'] );
+				}
+			}
+			unload_textdomain( 'wwu-withdrawal-button' );
+			remove_filter( 'webwakeupwdb_store_regime', $f );
+			$tests[] = $this->assert( 'locale.it_refund_translated', $switched && false !== stripos( $it_text, 'importo proporzionale' ) && false === stripos( $it_text, 'proportionate' ), 'Under it_IT the services refund text is Italian: ' . mb_substr( $it_text, 0, 160 ) );
+
 			// WWU-37: persistence is confirmed before success is announced.
 			$fired = 0;
 			add_action( 'webwakeupwdb_service_performed_marked', static function () use ( &$fired ) {

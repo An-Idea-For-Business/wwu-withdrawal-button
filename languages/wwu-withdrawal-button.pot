@@ -974,14 +974,6 @@ msgstr ""
 msgid "Advanced (legacy auto-detect + privacy)"
 msgstr ""
 
-#: src/Admin/SettingsPage.php:1145
-msgid "Auto-exclude delivered digital (legacy)"
-msgstr ""
-
-#: src/Admin/SettingsPage.php:1145
-msgid "Treat virtual/downloadable items on completed orders as exempt. OFF by default — the proper path is the \"Digital content with immediate access\" reason with consent capture."
-msgstr ""
-
 #: src/Admin/SettingsPage.php:1147
 msgid "Store consumer IP with the consent"
 msgstr ""
@@ -1327,10 +1319,6 @@ msgstr ""
 
 #: src/Admin/SettingsPage.php:475
 msgid "Show default note example"
-msgstr ""
-
-#: src/Admin/SettingsPage.php:477
-msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
 msgstr ""
 
 #: src/Admin/SettingsPage.php:500
@@ -2105,14 +2093,6 @@ msgstr ""
 msgid "Withdrawal requested"
 msgstr ""
 
-#: src/Frontend/ExemptionNoteRenderer.php:128
-msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (%1$s — %2$s), which you expressly agreed to at checkout."
-msgstr ""
-
-#: src/Frontend/ExemptionNoteRenderer.php:139
-msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (%s), which you expressly agreed to at checkout."
-msgstr ""
-
 #: src/Frontend/FluentCartPortal.php:168
 msgid "Changed your mind? You can exercise your right of withdrawal on eligible orders."
 msgstr ""
@@ -2231,10 +2211,6 @@ msgstr ""
 
 #: src/Mail/ExemptionConfirmation.php:156
 msgid "For the following item type(s) you asked to start immediately and confirmed that you understand you lose the right of withdrawal once that happens:"
-msgstr ""
-
-#: src/Mail/ExemptionConfirmation.php:169
-msgid "Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your 14-day right of withdrawal for any other item in the order is unaffected."
 msgstr ""
 
 #: src/Mail/ExemptionConfirmation.php:171
@@ -2678,26 +2654,6 @@ msgstr ""
 msgid "For the following service(s) you asked for performance to start during the withdrawal period:"
 msgstr ""
 
-#: src/Domain/ConsentText.php:63
-msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will pay a proportionate amount for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
-msgstr ""
-
-#: src/Legal/PolicyBuilder.php:145
-msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. If you asked for a service to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us you were withdrawing."
-msgstr ""
-
-#: templates/partials/consumer-guidance.php:68
-msgid "We refund the payments you made for the order within 14 days, using the same payment method you used. For a service you asked to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us."
-msgstr ""
-
-#: src/Mail/ExemptionConfirmation.php:193
-msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you pay a proportionate amount for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
-msgstr ""
-
-#: src/Legal/PolicyBuilder.php:184
-msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you pay a proportionate amount for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
-msgstr ""
-
 #: src/Legal/PolicyBuilder.php:116
 msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract."
 msgstr ""
@@ -2728,4 +2684,68 @@ msgstr ""
 
 #: src/Frontend/WooBlockCheckoutConsent.php:111
 msgid "Exemption reasons whose acknowledgement this cart needs."
+msgstr ""
+
+#: src/Admin/SettingsPage.php:1161
+msgid "Auto-exclude delivered digital (legacy, no longer applied)"
+msgstr ""
+
+#: src/Mail/ExemptionConfirmation.php:199
+msgid "Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your right of withdrawal for any other item in the order is unaffected."
+msgstr ""
+
+#: src/Legal/PolicyBuilder.php:150
+msgid "For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us you were withdrawing."
+msgstr ""
+
+#: templates/partials/consumer-guidance.php:74
+msgid "For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us."
+msgstr ""
+
+#: src/Domain/ConsentText.php:63
+msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will owe a proportionate amount, where one is due, for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
+msgstr ""
+
+#: src/Legal/PolicyBuilder.php:146
+msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you."
+msgstr ""
+
+#: src/Frontend/ExemptionNoteRenderer.php:148
+msgid "The right of withdrawal does not apply to this order: every item falls under %s."
+msgstr ""
+
+#: src/Admin/SettingsPage.php:1163
+msgid "This option is still switched on in your settings but is ignored. Orders it used to hide now show the withdrawal function; tag your digital products and services instead."
+msgstr ""
+
+#: src/Admin/SettingsPage.php:1161
+msgid "This option no longer removes the right of withdrawal: a completed order is no proof of the customer's consent or of performance. Use the \"Digital content with immediate access\" or \"Service fully performed\" reasons, which capture the consent."
+msgstr ""
+
+#: templates/partials/consumer-guidance.php:71
+msgid "We refund the payments you made for the order within 14 days, using the same payment method you used."
+msgstr ""
+
+#: src/Mail/ExemptionConfirmation.php:193
+msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you owe a proportionate amount, where one is due, for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
+msgstr ""
+
+#: src/Legal/PolicyBuilder.php:189
+msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you owe a proportionate amount, where one is due, for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
+msgstr ""
+
+#: src/Frontend/ExemptionNoteRenderer.php:130
+msgid "a statutory exception (%s)"
+msgstr ""
+
+#: src/Frontend/ExemptionNoteRenderer.php:134
+msgid "a statutory exception that applies because you expressly agreed to it at checkout (%s)"
+msgstr ""
+
+#: src/Frontend/ExemptionNoteRenderer.php:138
+msgid "an exclusion set by the seller (%s)"
+msgstr ""
+
+#: src/Admin/SettingsPage.php:493
+msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
 msgstr ""

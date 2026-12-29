@@ -581,6 +581,27 @@ The action `webwakeupwdb_service_performed_marked( string $platform, string $ord
 
 ---
 
+### `webwakeupwdb_store_regime`
+
+| | |
+|---|---|
+| **Type** | `filter` |
+| **Fire site** | `src/Domain/StoreProfile.php` |
+
+**Signature**
+
+```php
+apply_filters( 'webwakeupwdb_store_regime', string $regime ) // 'goods' | 'services' | 'mixed'
+```
+
+**Purpose.** What the store sells; selects the consumer guidance (return of goods; proportionate amount for services). `mixed` shows both. Detected from the active platform (WooCommerce: a line needs shipping unless it is virtual, the downloadable flag is ignored; variable, grouped and external parents are not asked; empty or unknown catalogue and FluentCart: `mixed`; EDD alone: `services`) and cached for six hours, cleared when products change. Any other return value is ignored.
+
+```php
+add_filter( 'webwakeupwdb_store_regime', fn() => 'services' );
+```
+
+---
+
 ### `webwakeupwdb_store_sells_goods`
 
 | | |
@@ -594,11 +615,24 @@ The action `webwakeupwdb_service_performed_marked( string $platform, string $ord
 apply_filters( 'webwakeupwdb_store_sells_goods', bool $goods )
 ```
 
-**Purpose.** Whether the store sells shippable goods. When false the public notice and the "how it works" box drop the goods-only wording (send the goods back, the period runs from receiving the goods, delivery costs). Detected from the active platform (WooCommerce: any published simple product or variation that is neither virtual nor downloadable; variable, grouped and external parents are not asked; EDD alone: false; FluentCart: true) and cached for six hours.
+**Purpose.** Kept for compatibility: whether goods wording applies (true for `goods` and `mixed`). Prefer `webwakeupwdb_store_regime`.
+
+---
+
+### `webwakeupwdb_digital_performance_begun`
+
+| | |
+|---|---|
+| **Type** | `filter` |
+| **Fire site** | `src/Domain/ArticleFiftyNineEvaluator.php` |
+
+**Signature**
 
 ```php
-add_filter( 'webwakeupwdb_store_sells_goods', '__return_false' ); // services only
+apply_filters( 'webwakeupwdb_digital_performance_begun', bool $begun, NormalizedOrder $order, array $item )
 ```
+
+**Purpose.** Art. 16(1)(m) CRD: the right is lost for digital content only once performance has begun. Default true; false when the platform adapter records that the durable-medium confirmation of the order was not sent (`consent_confirmation_sent` = `0`). Orders without that record are unchanged. Return false from an integration that knows the customer has not yet been given access.
 
 ---
 

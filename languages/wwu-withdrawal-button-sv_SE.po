@@ -979,14 +979,6 @@ msgstr "Endast aktuell användare"
 msgid "Advanced (legacy auto-detect + privacy)"
 msgstr "Avancerat (äldre automatisk identifiering + integritet)"
 
-#: src/Admin/SettingsPage.php:1145
-msgid "Auto-exclude delivered digital (legacy)"
-msgstr "Automatiskt undanta levererat digitalt innehåll (äldre)"
-
-#: src/Admin/SettingsPage.php:1145
-msgid "Treat virtual/downloadable items on completed orders as exempt. OFF by default — the proper path is the \"Digital content with immediate access\" reason with consent capture."
-msgstr "Behandla virtuella/nedladdningsbara artiklar på avslutade beställningar som undantagna. AV som standard — rätt tillvägagångssätt är skälet \"Digitalt innehåll med omedelbar åtkomst\" med samtyckesregistrering."
-
 #: src/Admin/SettingsPage.php:1147
 msgid "Store consumer IP with the consent"
 msgstr "Lagra konsumentens IP-adress med samtycket"
@@ -1333,10 +1325,6 @@ msgstr "Visas för konsumenten i stället för standardmeddelandet («Ångerrät
 #: src/Admin/SettingsPage.php:475
 msgid "Show default note example"
 msgstr "Visa exempel på standardnotis"
-
-#: src/Admin/SettingsPage.php:477
-msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
-msgstr "Ångerrätten gäller inte för denna beställning: varje artikel omfattas av ett lagstadgat undantag från 14-dagarsrätten (Digitalt innehåll med omedelbar åtkomst — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), som du uttryckligen godkände i kassan."
 
 #: src/Admin/SettingsPage.php:500
 msgid "Pre-contractual information"
@@ -2110,14 +2098,6 @@ msgstr "Ångerbegäran hanterad"
 msgid "Withdrawal requested"
 msgstr "Ångerbegäran inlämnad"
 
-#: src/Frontend/ExemptionNoteRenderer.php:128
-msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (%1$s — %2$s), which you expressly agreed to at checkout."
-msgstr "Ångerrätten gäller inte för denna beställning: varje artikel omfattas av ett lagstadgat undantag från 14-dagarsrätten (%1$s — %2$s), som du uttryckligen godkände i kassan."
-
-#: src/Frontend/ExemptionNoteRenderer.php:139
-msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (%s), which you expressly agreed to at checkout."
-msgstr "Ångerrätten gäller inte för denna beställning: varje artikel omfattas av ett lagstadgat undantag från 14-dagarsrätten (%s), som du uttryckligen godkände i kassan."
-
 #: src/Frontend/FluentCartPortal.php:168
 msgid "Changed your mind? You can exercise your right of withdrawal on eligible orders."
 msgstr "Ändrat dig? Du kan utöva din ångerrätt på berättigade beställningar."
@@ -2237,10 +2217,6 @@ msgstr "Det här meddelandet bekräftar, på ett varaktigt medium, den uttryckli
 #: src/Mail/ExemptionConfirmation.php:156
 msgid "For the following item type(s) you asked to start immediately and confirmed that you understand you lose the right of withdrawal once that happens:"
 msgstr "För följande artikeltyp(er) begärde du att starta omedelbart och bekräftade att du förstår att du förlorar ångerrätten när det händer:"
-
-#: src/Mail/ExemptionConfirmation.php:169
-msgid "Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your 14-day right of withdrawal for any other item in the order is unaffected."
-msgstr "Eftersom du gav detta förhandsuttryckliga samtycke och bekräftelse gäller inte ångerrätten för ovanstående artikeltyp(er) när utförandet har påbörjats (Art. 59 Codice del Consumo / Art. 16 Direktiv 2011/83/EU). Din 14-dagars ångerrätt för övriga artiklar i beställningen är opåverkad."
 
 #: src/Mail/ExemptionConfirmation.php:171
 msgid "Keep this message as your record. It was sent automatically when you placed the order."
@@ -2670,26 +2646,6 @@ msgstr "För tjänster och prenumerationer. Lägger till en obligatorisk kryssru
 msgid "For the following service(s) you asked for performance to start during the withdrawal period:"
 msgstr "För följande tjänster begärde du att utförandet skulle påbörjas under ångerfristen:"
 
-#: src/Domain/ConsentText.php:63
-msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will pay a proportionate amount for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
-msgstr "Jag begär uttryckligen att den här tjänsten ska påbörjas under ångerfristen. Jag förstår att jag, om jag ångrar mig, betalar ett proportionerligt belopp för det som har tillhandahållits fram till dess att jag meddelar att jag ångrar mig, och att jag förlorar min ångerrätt först när tjänsten har utförts fullständigt."
-
-#: src/Legal/PolicyBuilder.php:145
-msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. If you asked for a service to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us you were withdrawing."
-msgstr "Om du ångrar dig återbetalar vi de betalningar vi mottagit utan onödigt dröjsmål och senast 14 dagar från den dag då vi får veta ditt beslut. Vi använder samma betalningsmedel som du, utan kostnad för dig. Om du har begärt att en tjänst ska påbörjas under ångerfristen betalar du ett proportionerligt belopp för det som tillhandahållits fram till dess att du meddelade att du ångrade dig."
-
-#: templates/partials/consumer-guidance.php:68
-msgid "We refund the payments you made for the order within 14 days, using the same payment method you used. For a service you asked to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us."
-msgstr "Vi återbetalar de betalningar du gjort för beställningen inom 14 dagar, med samma betalningssätt som du använde. För en tjänst som du begärde skulle påbörjas under ångerfristen betalar du ett proportionerligt belopp för det som tillhandahållits fram till dess att du meddelade oss."
-
-#: src/Mail/ExemptionConfirmation.php:193
-msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you pay a proportionate amount for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
-msgstr "Du kan fortfarande ångra dig under hela ångerfristen: använd ångerknappen i ditt orderområde. Om du ångrar dig betalar du ett proportionerligt belopp för det som tillhandahållits fram till dess att du meddelade oss (art. 57.3 Codice del Consumo / art. 14.3 direktiv 2011/83/EU). Du förlorar ångerrätten för dessa tjänster först när de har utförts fullständigt (art. 59.1 a Codice del Consumo / art. 16 a direktiv 2011/83/EU)."
-
-#: src/Legal/PolicyBuilder.php:184
-msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you pay a proportionate amount for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
-msgstr "Du kan ångra dig under hela ångerfristen, även om du begärde att tjänsten skulle påbörjas. Om du ångrar dig betalar du ett proportionerligt belopp för det som tillhandahållits; rätten går förlorad först när tjänsten har utförts fullständigt, och bara om du i kassan gav ditt uttryckliga samtycke i förväg och bekräftade att du förstått."
-
 #: src/Legal/PolicyBuilder.php:116
 msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract."
 msgstr "Du har %d dagar på dig att frånträda avtalet utan att ange något skäl. Fristen räknas från det att avtalet ingicks."
@@ -2741,3 +2697,67 @@ msgstr "Ångerknapp: markeringarna \"tjänster fullständigt utförda\" borttagn
 #: src/Frontend/WooBlockCheckoutConsent.php:111
 msgid "Exemption reasons whose acknowledgement this cart needs."
 msgstr "Undantagsskäl vars bekräftelse den här varukorgen kräver."
+
+#: src/Admin/SettingsPage.php:1161
+msgid "Auto-exclude delivered digital (legacy, no longer applied)"
+msgstr "Undanta levererat digitalt automatiskt (äldre, tillämpas inte längre)"
+
+#: src/Mail/ExemptionConfirmation.php:199
+msgid "Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your right of withdrawal for any other item in the order is unaffected."
+msgstr "Eftersom du har lämnat detta uttryckliga samtycke i förväg och bekräftat det gäller ångerrätten inte för de artikeltyper som anges ovan när genomförandet har påbörjats (artikel 59 Codice del Consumo / artikel 16 direktiv 2011/83/EU). Din ångerrätt för övriga artiklar i beställningen påverkas inte."
+
+#: src/Legal/PolicyBuilder.php:150
+msgid "For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us you were withdrawing."
+msgstr "För en tjänst som du har begärt ska påbörjas under ångerfristen är du skyldig att betala ett proportionerligt belopp, om något belopp ska betalas, för det som har tillhandahållits fram till dess att du meddelade oss att du ångrar dig."
+
+#: templates/partials/consumer-guidance.php:74
+msgid "For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us."
+msgstr "För en tjänst som du har begärt ska påbörjas under ångerfristen är du skyldig att betala ett proportionerligt belopp, om något belopp ska betalas, för det som har tillhandahållits fram till dess att du meddelade oss."
+
+#: src/Domain/ConsentText.php:63
+msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will owe a proportionate amount, where one is due, for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
+msgstr "Jag begär uttryckligen att den här tjänsten ska påbörjas under ångerfristen. Jag förstår att jag, om jag ångrar mig, är skyldig att betala ett proportionerligt belopp, om något belopp ska betalas, för det som har tillhandahållits fram till dess att jag meddelar att jag ångrar mig, och att jag förlorar min ångerrätt först när tjänsten har utförts fullständigt."
+
+#: src/Legal/PolicyBuilder.php:146
+msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you."
+msgstr "Om du ångrar dig återbetalar vi de betalningar vi har fått från dig utan onödigt dröjsmål och senast 14 dagar från den dag då vi underrättas om ditt beslut. Vi använder samma betalningsmedel som du använde, utan kostnad för dig."
+
+#: src/Frontend/ExemptionNoteRenderer.php:148
+msgid "The right of withdrawal does not apply to this order: every item falls under %s."
+msgstr "Ångerrätten gäller inte för den här beställningen: varje artikel omfattas av %s."
+
+#: src/Admin/SettingsPage.php:1163
+msgid "This option is still switched on in your settings but is ignored. Orders it used to hide now show the withdrawal function; tag your digital products and services instead."
+msgstr "Det här alternativet är fortfarande aktiverat i dina inställningar men ignoreras. Beställningar som det tidigare dolde visar nu ångerfunktionen; märk i stället dina digitala produkter och tjänster."
+
+#: src/Admin/SettingsPage.php:1161
+msgid "This option no longer removes the right of withdrawal: a completed order is no proof of the customer's consent or of performance. Use the \"Digital content with immediate access\" or \"Service fully performed\" reasons, which capture the consent."
+msgstr "Det här alternativet tar inte längre bort ångerrätten: en slutförd beställning är inget bevis på kundens samtycke eller på att tjänsten har utförts. Använd skälen ”Digitalt innehåll med omedelbar åtkomst” eller ”Tjänst fullständigt utförd”, som samlar in samtycket."
+
+#: templates/partials/consumer-guidance.php:71
+msgid "We refund the payments you made for the order within 14 days, using the same payment method you used."
+msgstr "Vi återbetalar de betalningar du gjort för beställningen inom 14 dagar, med samma betalningsmetod som du använde."
+
+#: src/Mail/ExemptionConfirmation.php:193
+msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you owe a proportionate amount, where one is due, for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
+msgstr "Du kan fortfarande ångra dig under hela ångerfristen: använd ångerknappen i ditt orderområde. Om du ångrar dig är du skyldig att betala ett proportionerligt belopp, om något belopp ska betalas, för det som har tillhandahållits fram till dess att du meddelade oss att du ångrar dig (artikel 57.3 Codice del Consumo / artikel 14.3 direktiv 2011/83/EU). Du förlorar ångerrätten för dessa tjänster först när de har utförts fullständigt (artikel 59.1 a Codice del Consumo / artikel 16 a direktiv 2011/83/EU)."
+
+#: src/Legal/PolicyBuilder.php:189
+msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you owe a proportionate amount, where one is due, for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
+msgstr "Du kan ångra dig under hela ångerfristen, även om du har begärt att tjänsten ska påbörjas. Om du ångrar dig är du skyldig att betala ett proportionerligt belopp, om något belopp ska betalas, för det som har tillhandahållits; rätten går förlorad först när tjänsten har utförts fullständigt, och endast om du vid köpet har lämnat ditt uttryckliga samtycke i förväg och bekräftat det."
+
+#: src/Frontend/ExemptionNoteRenderer.php:130
+msgid "a statutory exception (%s)"
+msgstr "ett lagstadgat undantag (%s)"
+
+#: src/Frontend/ExemptionNoteRenderer.php:134
+msgid "a statutory exception that applies because you expressly agreed to it at checkout (%s)"
+msgstr "ett lagstadgat undantag som gäller eftersom du uttryckligen har godkänt det vid köpet (%s)"
+
+#: src/Frontend/ExemptionNoteRenderer.php:138
+msgid "an exclusion set by the seller (%s)"
+msgstr "ett undantag som säljaren har bestämt (%s)"
+
+#: src/Admin/SettingsPage.php:493
+msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
+msgstr "Ångerrätten gäller inte för denna beställning: varje artikel omfattas av ett lagstadgat undantag från 14-dagarsrätten (Digitalt innehåll med omedelbar åtkomst — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), som du uttryckligen godkände i kassan."

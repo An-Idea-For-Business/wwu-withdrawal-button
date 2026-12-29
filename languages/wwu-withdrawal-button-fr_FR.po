@@ -979,14 +979,6 @@ msgstr "Utilisateur actuel uniquement"
 msgid "Advanced (legacy auto-detect + privacy)"
 msgstr "Avancé (détection automatique héritée + confidentialité)"
 
-#: src/Admin/SettingsPage.php:1145
-msgid "Auto-exclude delivered digital (legacy)"
-msgstr "Exclure automatiquement les numériques livrés (hérité)"
-
-#: src/Admin/SettingsPage.php:1145
-msgid "Treat virtual/downloadable items on completed orders as exempt. OFF by default — the proper path is the \"Digital content with immediate access\" reason with consent capture."
-msgstr "Traiter les articles virtuels/téléchargeables dans les commandes terminées comme exempts. Désactivé par défaut — la bonne voie est le motif “Contenu numérique avec accès immédiat” avec capture du consentement."
-
 #: src/Admin/SettingsPage.php:1147
 msgid "Store consumer IP with the consent"
 msgstr "Enregistrer l'IP du consommateur avec le consentement"
@@ -1333,10 +1325,6 @@ msgstr "Affiché au consommateur à la place du message par défaut («Le droit 
 #: src/Admin/SettingsPage.php:475
 msgid "Show default note example"
 msgstr "Afficher l'exemple de note par défaut"
-
-#: src/Admin/SettingsPage.php:477
-msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
-msgstr "Le droit de rétractation ne s'applique pas à cette commande : chaque article relève d'une exception légale au droit de 14 jours (Contenu numérique à accès immédiat — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), que vous avez expressément acceptée au moment de la commande."
 
 #: src/Admin/SettingsPage.php:500
 msgid "Pre-contractual information"
@@ -2110,14 +2098,6 @@ msgstr "Rétractation traitée"
 msgid "Withdrawal requested"
 msgstr "Rétractation demandée"
 
-#: src/Frontend/ExemptionNoteRenderer.php:128
-msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (%1$s — %2$s), which you expressly agreed to at checkout."
-msgstr "Le droit de rétractation ne s'applique pas à cette commande : chaque article relève d'une exception légale au droit de 14 jours (%1$s — %2$s), que vous avez expressément acceptée au moment de la commande."
-
-#: src/Frontend/ExemptionNoteRenderer.php:139
-msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (%s), which you expressly agreed to at checkout."
-msgstr "Le droit de rétractation ne s'applique pas à cette commande : chaque article relève d'une exception légale au droit de 14 jours (%s), que vous avez expressément acceptée au moment de la commande."
-
 #: src/Frontend/FluentCartPortal.php:168
 msgid "Changed your mind? You can exercise your right of withdrawal on eligible orders."
 msgstr "Vous avez changé d'avis ? Vous pouvez exercer votre droit de rétractation sur les commandes éligibles."
@@ -2237,10 +2217,6 @@ msgstr "Ce message confirme, sur support durable, la demande expresse et la reco
 #: src/Mail/ExemptionConfirmation.php:156
 msgid "For the following item type(s) you asked to start immediately and confirmed that you understand you lose the right of withdrawal once that happens:"
 msgstr "Pour le(s) type(s) d'article suivant(s) vous avez demandé de commencer immédiatement et confirmé avoir compris que vous perdez le droit de rétractation dès que cela se produit :"
-
-#: src/Mail/ExemptionConfirmation.php:169
-msgid "Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your 14-day right of withdrawal for any other item in the order is unaffected."
-msgstr "Étant donné que vous avez donné ce consentement exprès préalable et cette reconnaissance, le droit de rétractation ne s'applique pas au(x) type(s) d'article ci-dessus une fois l'exécution commencée (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Votre droit de rétractation de 14 jours pour tout autre article de la commande n'est pas affecté."
 
 #: src/Mail/ExemptionConfirmation.php:171
 msgid "Keep this message as your record. It was sent automatically when you placed the order."
@@ -2670,26 +2646,6 @@ msgstr "Pour les services et abonnements. Ajoute une case obligatoire au paiemen
 msgid "For the following service(s) you asked for performance to start during the withdrawal period:"
 msgstr "Pour les services suivants, vous avez demandé que l'exécution commence pendant le délai de rétractation :"
 
-#: src/Domain/ConsentText.php:63
-msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will pay a proportionate amount for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
-msgstr "Je demande expressément que ce service commence pendant le délai de rétractation. Je comprends que, si je me rétracte, je paierai un montant proportionnel à ce qui a été fourni jusqu'au moment où je vous informe de ma rétractation, et que je ne perds mon droit de rétractation qu'une fois le service entièrement exécuté."
-
-#: src/Legal/PolicyBuilder.php:145
-msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. If you asked for a service to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us you were withdrawing."
-msgstr "Si vous vous rétractez, nous vous remboursons les paiements reçus sans retard excessif et au plus tard 14 jours à compter du jour où nous sommes informés de votre décision. Nous utilisons le même moyen de paiement que vous, sans frais pour vous. Si vous avez demandé qu'un service commence pendant le délai de rétractation, vous payez un montant proportionnel à ce qui a été fourni jusqu'à ce que vous nous informiez de votre rétractation."
-
-#: templates/partials/consumer-guidance.php:68
-msgid "We refund the payments you made for the order within 14 days, using the same payment method you used. For a service you asked to start during the withdrawal period, you pay a proportionate amount for what was supplied until you told us."
-msgstr "Nous vous remboursons les paiements effectués pour la commande dans un délai de 14 jours, avec le même moyen de paiement que vous avez utilisé. Pour un service dont vous avez demandé le début pendant le délai de rétractation, vous payez un montant proportionnel à ce qui a été fourni jusqu'à ce que vous nous le communiquiez."
-
-#: src/Mail/ExemptionConfirmation.php:193
-msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you pay a proportionate amount for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
-msgstr "Vous pouvez toujours vous rétracter pendant tout le délai de rétractation : utilisez le bouton de rétractation dans votre espace commandes. Si vous vous rétractez, vous payez un montant proportionnel à ce qui a été fourni jusqu'à ce que vous nous informiez de votre rétractation (art. 57, al. 3, Codice del Consumo / art. 14, par. 3, directive 2011/83/UE). Vous ne perdez le droit de rétractation pour ces services qu'une fois qu'ils ont été entièrement exécutés (art. 59, al. 1, let. a, Codice del Consumo / art. 16, point a, directive 2011/83/UE)."
-
-#: src/Legal/PolicyBuilder.php:184
-msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you pay a proportionate amount for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
-msgstr "Vous pouvez vous rétracter pendant tout le délai de rétractation, même si vous avez demandé que le service commence. Si vous vous rétractez, vous payez un montant proportionnel à ce qui a été fourni ; le droit n'est perdu qu'une fois le service entièrement exécuté, et seulement si vous avez donné votre consentement préalable exprès et votre reconnaissance lors du paiement."
-
 #: src/Legal/PolicyBuilder.php:116
 msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract."
 msgstr "Vous disposez de %d jours pour vous rétracter de ce contrat sans donner de motif. Le délai court à compter de la conclusion du contrat."
@@ -2741,3 +2697,67 @@ msgstr "Bouton de rétractation : marques « services entièrement exécutés »
 #: src/Frontend/WooBlockCheckoutConsent.php:111
 msgid "Exemption reasons whose acknowledgement this cart needs."
 msgstr "Motifs d'exception dont ce panier nécessite la reconnaissance."
+
+#: src/Admin/SettingsPage.php:1161
+msgid "Auto-exclude delivered digital (legacy, no longer applied)"
+msgstr "Exclure automatiquement le numérique livré (historique, n'est plus appliqué)"
+
+#: src/Mail/ExemptionConfirmation.php:199
+msgid "Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your right of withdrawal for any other item in the order is unaffected."
+msgstr "Comme vous avez donné ce consentement exprès préalable et cette reconnaissance, le droit de rétractation ne s'applique pas aux types d'articles indiqués ci-dessus une fois l'exécution commencée (art. 59 Codice del Consumo / art. 16 directive 2011/83/UE). Votre droit de rétractation pour les autres articles de la commande n'est pas affecté."
+
+#: src/Legal/PolicyBuilder.php:150
+msgid "For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us you were withdrawing."
+msgstr "Pour un service dont vous avez demandé le début pendant le délai de rétractation, vous devez un montant proportionnel, lorsqu'un montant est dû, pour ce qui a été fourni jusqu'au moment où vous nous avez informés de votre rétractation."
+
+#: templates/partials/consumer-guidance.php:74
+msgid "For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us."
+msgstr "Pour un service dont vous avez demandé le début pendant le délai de rétractation, vous devez un montant proportionnel, lorsqu'un montant est dû, pour ce qui a été fourni jusqu'à votre information."
+
+#: src/Domain/ConsentText.php:63
+msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will owe a proportionate amount, where one is due, for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
+msgstr "Je demande expressément que ce service commence pendant le délai de rétractation. Je comprends que, si je me rétracte, je devrai un montant proportionnel, lorsqu'un montant est dû, pour ce qui a été fourni jusqu'au moment où je vous informe de ma rétractation, et que je ne perds mon droit de rétractation qu'une fois le service entièrement exécuté."
+
+#: src/Legal/PolicyBuilder.php:146
+msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you."
+msgstr "Si vous vous rétractez, nous vous remboursons les paiements reçus de votre part sans retard excessif et au plus tard dans les 14 jours suivant le jour où nous sommes informés de votre décision. Nous utilisons le même moyen de paiement que celui que vous avez utilisé, sans frais pour vous."
+
+#: src/Frontend/ExemptionNoteRenderer.php:148
+msgid "The right of withdrawal does not apply to this order: every item falls under %s."
+msgstr "Le droit de rétractation ne s'applique pas à cette commande : chaque article relève de %s."
+
+#: src/Admin/SettingsPage.php:1163
+msgid "This option is still switched on in your settings but is ignored. Orders it used to hide now show the withdrawal function; tag your digital products and services instead."
+msgstr "Cette option est toujours activée dans vos réglages mais elle est ignorée. Les commandes qu'elle masquait affichent désormais la fonction de rétractation ; étiquetez plutôt vos produits numériques et vos services."
+
+#: src/Admin/SettingsPage.php:1161
+msgid "This option no longer removes the right of withdrawal: a completed order is no proof of the customer's consent or of performance. Use the \"Digital content with immediate access\" or \"Service fully performed\" reasons, which capture the consent."
+msgstr "Cette option ne supprime plus le droit de rétractation : une commande terminée ne prouve ni le consentement du client ni l'exécution. Utilisez les motifs « Contenu numérique à accès immédiat » ou « Service entièrement exécuté », qui recueillent le consentement."
+
+#: templates/partials/consumer-guidance.php:71
+msgid "We refund the payments you made for the order within 14 days, using the same payment method you used."
+msgstr "Nous remboursons les paiements que vous avez effectués pour la commande dans un délai de 14 jours, par le même moyen de paiement que vous avez utilisé."
+
+#: src/Mail/ExemptionConfirmation.php:193
+msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you owe a proportionate amount, where one is due, for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
+msgstr "Vous pouvez toujours vous rétracter pendant tout le délai de rétractation : utilisez le bouton de rétractation de votre espace commandes. Si vous vous rétractez, vous devez un montant proportionnel, lorsqu'un montant est dû, pour ce qui a été fourni jusqu'au moment où vous nous avez informés de votre rétractation (art. 57, par. 3, Codice del Consumo / art. 14, par. 3, directive 2011/83/UE). Vous ne perdez le droit de rétractation pour ces services qu'une fois qu'ils ont été entièrement exécutés (art. 59, par. 1, point a, Codice del Consumo / art. 16, point a, directive 2011/83/UE)."
+
+#: src/Legal/PolicyBuilder.php:189
+msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you owe a proportionate amount, where one is due, for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
+msgstr "Vous pouvez vous rétracter pendant tout le délai de rétractation, même si vous avez demandé le début du service. Si vous vous rétractez, vous devez un montant proportionnel, lorsqu'un montant est dû, pour ce qui a été fourni ; le droit n'est perdu qu'une fois le service entièrement exécuté, et seulement si vous avez donné votre consentement exprès préalable et votre reconnaissance lors de l'achat."
+
+#: src/Frontend/ExemptionNoteRenderer.php:130
+msgid "a statutory exception (%s)"
+msgstr "une exception légale (%s)"
+
+#: src/Frontend/ExemptionNoteRenderer.php:134
+msgid "a statutory exception that applies because you expressly agreed to it at checkout (%s)"
+msgstr "une exception légale qui s'applique parce que vous l'avez expressément acceptée lors de l'achat (%s)"
+
+#: src/Frontend/ExemptionNoteRenderer.php:138
+msgid "an exclusion set by the seller (%s)"
+msgstr "une exclusion fixée par le vendeur (%s)"
+
+#: src/Admin/SettingsPage.php:493
+msgid "The right of withdrawal does not apply to this order: every item falls under a statutory exception to the 14-day right (Digital content with immediate access — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), which you expressly agreed to at checkout."
+msgstr "Le droit de rétractation ne s'applique pas à cette commande : chaque article relève d'une exception légale au droit de 14 jours (Contenu numérique à accès immédiat — Art. 16(1)(m) CRD / Art. 59(1)(o) CdC), que vous avez expressément acceptée au moment de la commande."
