@@ -56,6 +56,20 @@ final class ConsentRetention {
 	private const BATCH = 100;
 
 	/**
+	 * Consent records read per window (Easy Digital Downloads, FluentCart).
+	 *
+	 * @var int
+	 */
+	private const LIST_LIMIT_EDD = 2000;
+
+	/**
+	 * Consent records read per window (FluentCart).
+	 *
+	 * @var int
+	 */
+	private const LIST_LIMIT_FLUENTCART = 5000;
+
+	/**
 	 * Register the cron callback.
 	 *
 	 * @return void
@@ -106,8 +120,8 @@ final class ConsentRetention {
 
 		$this->purge_receipts( $cutoff );
 		$this->purge_woocommerce_consents( $cutoff, $years );
-		$this->purge_option_or_meta_consents( $cutoff, 'edd', $this->edd_order_refs() );
-		$this->purge_option_or_meta_consents( $cutoff, 'fluentcart', $this->fluentcart_order_refs() );
+		$this->purge_option_or_meta_consents( $cutoff, 'edd', $this->edd_order_refs( $this->cursor( 'edd' ) ), self::LIST_LIMIT_EDD );
+		$this->purge_option_or_meta_consents( $cutoff, 'fluentcart', $this->fluentcart_order_refs( $this->cursor( 'fluentcart' ) ), self::LIST_LIMIT_FLUENTCART );
 	}
 
 	/**
@@ -229,29 +243,33 @@ final class ConsentRetention {
 
 	/**
 	 * Erase the IP from the consent records of one platform's orders (Easy Digital Downloads,
-	 * FluentCart) through its adapter. The age of a record is the consent timestamp. Refs
-	 * come oldest first, so the sweep stops at the first order that is still inside the horizon.
+	 * FluentCart) through its adapter. The age of a record is the consent timestamp, which is
+	 * independent of the order id: an order whose consent is recent or has no readable date is
+	 * skipped, never a reason to stop. A cursor remembers how far the sweep got, so a long list
+	 * is read window by window and every expired record is reached on a later run.
 	 *
 	 * @param int      $cutoff   Unix timestamp.
 	 * @param string   $platform Adapter key.
-	 * @param string[] $refs     Order references holding a consent record, oldest first.
+	 * @param string[] $refs     Order references holding a consent record not yet purged, after the cursor, ascending.
+	 * @param int      $limit    Size of the window the list was read with.
 	 * @return void
 	 */
-	private function purge_option_or_meta_consents( int $cutoff, string $platform, array $refs ): void {
-		if ( empty( $refs ) ) {
-			return;
-		}
-		$adapter = Services::instance()->platforms->get( $platform );
+	private function purge_option_or_meta_consents( int $cutoff, string $platform, array $refs, int $limit ): void {
+		$adapter = empty( $refs ) ? null : Services::instance()->platforms->get( $platform );
 		if ( null === $adapter ) {
+			$this->set_cursor( $platform, 0 );
 			return;
 		}
 
 		$purged = 0;
+		$last   = 0;
+		$more   = false;
 		foreach ( $refs as $ref ) {
 			if ( $purged >= self::BATCH ) {
-				wp_schedule_single_event( time() + ( 5 * MINUTE_IN_SECONDS ), self::CRON_HOOK );
+				$more = true;
 				break;
 			}
+			$last = (int) $ref;
 			if ( '' !== (string) $adapter->get_meta( $ref, 'consent_purged' ) ) {
 				continue;
 			}
@@ -262,7 +280,7 @@ final class ConsentRetention {
 			foreach ( $entries as $entry ) {
 				$at = strtotime( (string) ( ( (array) $entry )['consented_at'] ?? '' ) );
 				if ( false === $at || $at >= $cutoff ) {
-					break 2; // Newer than the horizon (oldest first): nothing more to do.
+					continue 2; // Not expired (or no readable date): leave this order, look at the next.
 				}
 			}
 			list( $entries, $changed ) = self::erase_ips( $entries );
@@ -273,9 +291,37 @@ final class ConsentRetention {
 			++$purged;
 		}
 
+		// A full window means more orders follow it: continue after the last one looked at.
+		$window_full = count( $refs ) >= $limit;
+		$this->set_cursor( $platform, $more || $window_full ? $last : 0 );
+		if ( $more || $window_full ) {
+			wp_schedule_single_event( time() + ( 5 * MINUTE_IN_SECONDS ), self::CRON_HOOK );
+		}
+
 		if ( $purged > 0 ) {
 			Debug::log( 'retention', 'consent.purged', array( 'platform' => $platform, 'count' => $purged ) );
 		}
+	}
+
+	/**
+	 * Where the last sweep of a platform's consent records stopped (an order id; 0 = from the start).
+	 *
+	 * @param string $platform Adapter key.
+	 * @return int
+	 */
+	private function cursor( string $platform ): int {
+		return (int) get_option( 'webwakeupwdb_retention_cursor_' . $platform, 0 );
+	}
+
+	/**
+	 * Remember where the sweep stopped.
+	 *
+	 * @param string $platform Adapter key.
+	 * @param int    $ref      Last order id looked at; 0 to start over.
+	 * @return void
+	 */
+	private function set_cursor( string $platform, int $ref ): void {
+		update_option( 'webwakeupwdb_retention_cursor_' . $platform, $ref, false );
 	}
 
 	/**
@@ -283,7 +329,7 @@ final class ConsentRetention {
 	 *
 	 * @return string[]
 	 */
-	private function edd_order_refs(): array {
+	private function edd_order_refs( int $after = 0 ): array {
 		if ( ! function_exists( 'edd_get_order_meta' ) ) {
 			return array();
 		}
@@ -292,9 +338,11 @@ final class ConsentRetention {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- core-prefixed table name, bound values, bounded cron.
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT c.edd_order_id FROM {$table} c WHERE c.meta_key = %s AND NOT EXISTS ( SELECT 1 FROM {$table} p WHERE p.edd_order_id = c.edd_order_id AND p.meta_key = %s ) ORDER BY c.edd_order_id ASC LIMIT 2000",
+				"SELECT c.edd_order_id FROM {$table} c WHERE c.meta_key = %s AND c.edd_order_id > %d AND NOT EXISTS ( SELECT 1 FROM {$table} p WHERE p.edd_order_id = c.edd_order_id AND p.meta_key = %s ) ORDER BY c.edd_order_id ASC LIMIT %d",
 				'webwakeupwdb_consent',
-				'webwakeupwdb_consent_purged'
+				$after,
+				'webwakeupwdb_consent_purged',
+				self::LIST_LIMIT_EDD
 			)
 		);
 		return array_map( 'strval', (array) $ids );
@@ -305,14 +353,17 @@ final class ConsentRetention {
 	 *
 	 * @return string[]
 	 */
-	private function fluentcart_order_refs(): array {
+	private function fluentcart_order_refs( int $after = 0 ): array {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- bounded daily cron over this plugin's own options.
 		$names = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value NOT LIKE %s ORDER BY option_id ASC LIMIT 5000",
+				"SELECT option_name, CAST( SUBSTRING( option_name, 17 ) AS UNSIGNED ) AS order_id FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value LIKE %s AND option_value NOT LIKE %s HAVING order_id > %d ORDER BY order_id ASC LIMIT %d",
 				$wpdb->esc_like( 'webwakeupwdb_fc_' ) . '%',
-				'%' . $wpdb->esc_like( '"consent_purged"' ) . '%'
+				'%' . $wpdb->esc_like( '"consent"' ) . '%',
+				'%' . $wpdb->esc_like( '"consent_purged"' ) . '%',
+				$after,
+				self::LIST_LIMIT_FLUENTCART
 			)
 		);
 		$ids   = array();

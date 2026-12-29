@@ -47,6 +47,7 @@ final class WWU_WB_Integration {
 		'log_erasure'          => 'suite_log_erasure',
 		'migration_failure'    => 'suite_migration_failure',
 		'receipt_retry'        => 'suite_receipt_retry',
+		'retention_sweep'      => 'suite_retention_sweep',
 	);
 
 	/**
@@ -2026,6 +2027,87 @@ final class WWU_WB_Integration {
 		remove_filter( 'pre_wp_mail', $count, 10 );
 		wp_unschedule_hook( $hook );
 		$order->delete( true );
+		return $tests;
+	}
+
+	/**
+	 * Suite: the consent retention sweep reaches every expired record, whatever the order ids and dates (M2).
+	 *
+	 * @return array
+	 */
+	private function suite_retention_sweep(): array {
+		global $wpdb;
+		$tests   = array();
+		$edd_on  = function_exists( 'edd_update_order_meta' );
+		$fc_on   = null !== \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'fluentcart' );
+		$saved   = get_option( 'webwakeupwdb_settings' );
+		$main    = (array) $saved;
+		$main['retention_years'] = 1;
+		update_option( 'webwakeupwdb_settings', $main );
+		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		$old    = gmdate( 'c', time() - ( 3 * YEAR_IN_SECONDS ) );
+		$recent = gmdate( 'c', time() - DAY_IN_SECONDS );
+		$entry  = static function ( string $at ) {
+			return array( array( 'reason_id' => '59_a', 'ip' => '203.0.113.9', 'consented_at' => $at ) );
+		};
+		$job = new \WebWakeUpWdb\WithdrawalButton\Core\ConsentRetention();
+
+		if ( $fc_on ) {
+			// 5,100 operational options without consent come first, then a recent record, a malformed one, then expired ones.
+			$prefix = $wpdb->options;
+			$wpdb->query( "INSERT INTO {$prefix} (option_name, option_value, autoload) SELECT CONCAT('webwakeupwdb_fc_', 880000 + seq), 'a:1:{s:6:\"status\";s:4:\"paid\";}', 'no' FROM (SELECT a.n + b.n * 10 + c.n * 100 + d.n * 1000 + e.n * 10000 AS seq FROM (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) a, (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) b, (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) c, (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) d, (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) e) t WHERE seq < 5100" ); // phpcs:ignore WordPress.DB
+			update_option( 'webwakeupwdb_fc_990101', array( 'consent' => $entry( $recent ) ), false );
+			update_option( 'webwakeupwdb_fc_990102', array( 'consent' => $entry( 'not a date' ) ), false );
+			update_option( 'webwakeupwdb_fc_990103', array( 'consent' => $entry( $old ) ), false );
+			update_option( 'webwakeupwdb_fc_990104', array( 'consent' => $entry( $old ) ), false );
+			$job->purge();
+			$ip = static function ( string $id ) {
+				return (string) ( get_option( 'webwakeupwdb_fc_' . $id )['consent'][0]['ip'] ?? 'x' );
+			};
+			$tests[] = $this->assert( 'sweep.fc_past_recent_malformed_and_operational', '' === $ip( '990103' ) && '' === $ip( '990104' ), 'Expired FluentCart records after a recent one, a malformed one and 5,100 operational options are erased.' );
+			$tests[] = $this->assert( 'sweep.fc_recent_and_malformed_kept', '203.0.113.9' === $ip( '990101' ) && '203.0.113.9' === $ip( '990102' ), 'The recent record and the one without a readable date keep their IP and are not marked purged.' );
+
+			// More consent-bearing records than one window: the cursor continues on the next run.
+			$wpdb->query( "DELETE FROM {$prefix} WHERE option_name LIKE 'webwakeupwdb\\_fc\\_%'" ); // phpcs:ignore WordPress.DB
+			$val = $wpdb->esc_like( '' ) . serialize( array( 'consent' => $entry( $recent ) ) );
+			$wpdb->query( $wpdb->prepare( "INSERT INTO {$prefix} (option_name, option_value, autoload) SELECT CONCAT('webwakeupwdb_fc_', 770000 + seq), %s, 'no' FROM (SELECT a.n + b.n * 10 + c.n * 100 + d.n * 1000 AS seq FROM (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) a, (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) b, (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) c, (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) d) t WHERE seq < 5200", $val ) ); // phpcs:ignore WordPress.DB
+			update_option( 'webwakeupwdb_fc_990201', array( 'consent' => $entry( $old ) ), false );
+			delete_option( 'webwakeupwdb_retention_cursor_fluentcart' );
+			$job->purge();
+			$first = '' === (string) ( get_option( 'webwakeupwdb_fc_990201' )['consent'][0]['ip'] ?? 'x' );
+			$cur   = (int) get_option( 'webwakeupwdb_retention_cursor_fluentcart', 0 );
+			$job->purge();
+			$second = '' === (string) ( get_option( 'webwakeupwdb_fc_990201' )['consent'][0]['ip'] ?? 'x' );
+			$tests[] = $this->assert( 'sweep.fc_cursor_continues', ! $first && $cur > 0 && $second && 0 === (int) get_option( 'webwakeupwdb_retention_cursor_fluentcart', 0 ), 'With more records than one window the first run stops with a cursor and the next run reaches the expired record, then starts over.' );
+			$wpdb->query( "DELETE FROM {$prefix} WHERE option_name LIKE 'webwakeupwdb\\_fc\\_%'" ); // phpcs:ignore WordPress.DB
+			delete_option( 'webwakeupwdb_retention_cursor_fluentcart' );
+		} else {
+			$tests[] = $this->skip( 'sweep.fc', 'FluentCart is not active on this site.' );
+		}
+
+		if ( $edd_on ) {
+			$m = static function ( int $id, array $c ) {
+				edd_update_order_meta( $id, 'webwakeupwdb_consent', $c );
+			};
+			$m( 991001, $entry( $recent ) );
+			$m( 991002, $entry( 'garbage' ) );
+			$m( 991003, $entry( $old ) );
+			$job->purge();
+			$e = static function ( int $id ) {
+				return (string) ( edd_get_order_meta( $id, 'webwakeupwdb_consent', true )[0]['ip'] ?? 'x' );
+			};
+			$tests[] = $this->assert( 'sweep.edd_past_recent_and_malformed', '' === $e( 991003 ) && '203.0.113.9' === $e( 991001 ) && '203.0.113.9' === $e( 991002 ), 'An expired EDD record with a higher id than a recent one and a malformed one is erased; the others are not.' );
+			foreach ( array( 991001, 991002, 991003 ) as $id ) {
+				edd_delete_order_meta( $id, 'webwakeupwdb_consent' );
+				edd_delete_order_meta( $id, 'webwakeupwdb_consent_purged' );
+			}
+			delete_option( 'webwakeupwdb_retention_cursor_edd' );
+		} else {
+			$tests[] = $this->skip( 'sweep.edd', 'Easy Digital Downloads is not active on this site.' );
+		}
+
+		false === $saved ? delete_option( 'webwakeupwdb_settings' ) : update_option( 'webwakeupwdb_settings', $saved );
+		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 		return $tests;
 	}
 
