@@ -379,13 +379,7 @@ final class SettingsPage {
 		} elseif ( $fc_native ) {
 			echo '<div class="wwu-ui-notice info" style="margin:12px 0;max-width:860px;"><p style="margin:0;">' . esc_html__( "FluentCart's own withdrawal add-on was detected. In Auto mode this plugin steps aside on FluentCart orders, so customers see a single withdrawal button.", 'wwu-withdrawal-button' ) . '</p></div>';
 		} else {
-			echo '<div class="wwu-ui-notice warning" style="margin:12px 0;max-width:860px;"><p style="margin:0 0 6px;"><strong>' . esc_html__( 'FluentCart now ships its own native withdrawal add-on (since FluentCart 1.4.2).', 'wwu-withdrawal-button' ) . '</strong></p><p style="margin:0;">' . wp_kses_post(
-				sprintf(
-					/* translators: %s: filter name wrapped in <code>. */
-					__( 'This plugin does not yet auto-detect it. If you have enabled FluentCart\'s "customer rights" add-on, set the handling below to <strong>Off</strong> (or have your developer return true from the %s filter) so customers do not see two withdrawal flows on FluentCart orders. Automatic detection will ship in an update. Your WooCommerce and EDD handling is unaffected.', 'wwu-withdrawal-button' ),
-					'<code>webwakeupwdb_fluentcart_native_active</code>'
-				)
-			) . '</p></div>';
+			echo '<div class="wwu-ui-notice info" style="margin:12px 0;max-width:860px;"><p style="margin:0;">' . esc_html__( "FluentCart also offers its own withdrawal add-on, Customer Rights. If you activate it, Auto mode detects it and this plugin steps aside on FluentCart orders, so customers see a single withdrawal button. WooCommerce and Easy Digital Downloads orders are not affected.", 'wwu-withdrawal-button' ) . '</p></div>';
 		}
 
 		echo '<table class="form-table" role="presentation"><tbody>';
@@ -409,7 +403,7 @@ final class SettingsPage {
 		echo '<p class="description" style="max-width:760px;margin-top:8px;">' . wp_kses_post(
 			sprintf(
 				/* translators: %s: filter name wrapped in <code>. */
-				__( 'FluentCart shipped a dedicated withdrawal add-on ("customer rights") in 1.4.2. Automatic detection is not wired into this plugin yet, so for now: if you use FluentCart\'s add-on, pick <strong>Off</strong> here (or return true from the %s filter) to avoid two flows; pick <strong>Always</strong> to keep ours regardless. A future update will detect the add-on so Auto can step aside on its own.', 'wwu-withdrawal-button' ),
+				__( 'You sell with FluentCart and later activate its Customer Rights add-on. With <strong>Auto</strong>, our button disappears from FluentCart orders and customers see only the one from FluentCart. Choose <strong>Always</strong> to keep ours as well, or <strong>Off</strong> if you handle withdrawals on FluentCart orders another way. If the add-on is active but not recognised, a developer can return true from the %s filter.', 'wwu-withdrawal-button' ),
 				'<code>webwakeupwdb_fluentcart_native_active</code>'
 			)
 		) . '</p>';

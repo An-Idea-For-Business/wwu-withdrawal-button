@@ -442,7 +442,7 @@ add_filter(
 | | |
 |---|---|
 | **Type** | `filter` |
-| **Fire site** | `src/Platform/FluentCartAdapter.php:95` |
+| **Fire site** | `src/Platform/FluentCartAdapter.php:101` |
 
 **Signature**
 
@@ -452,15 +452,15 @@ apply_filters( 'webwakeupwdb_fluentcart_native_active', bool $detected )
 
 | Param | Type | Description |
 |---|---|---|
-| `$detected` | `bool` | Whether the adapter auto-detected FluentCart as active (class-existence check). |
+| `$detected` | `bool` | Whether FluentCart's own withdrawal add-on (Customer Rights) was detected: the constant `FLUENT_CART_CUSTOMER_RIGHTS_PLUGIN_PATH` is defined or the class `FluentCartCustomerRights` exists. |
 
-**Purpose.** Overrides the FluentCart active-detection heuristic. Set to `false` to disable the FluentCart adapter entirely even when the plugin is loaded; set to `true` to enable it in test environments where FluentCart classes are mocked.
+**Purpose.** Tells the plugin whether FluentCart's own withdrawal add-on is active. It matters only when the FluentCart handling is set to *Auto*: with `true` the plugin steps aside on FluentCart orders, with `false` it shows its own button. *Always* and *Off* ignore it. The filter does not switch the FluentCart adapter on or off.
 
 **Example**
 
 ```php
-// Disable FluentCart integration on staging.
-add_filter( 'webwakeupwdb_fluentcart_native_active', '__return_false' );
+// The add-on is active under a custom build that is not recognised: step aside in Auto mode.
+add_filter( 'webwakeupwdb_fluentcart_native_active', '__return_true' );
 ```
 
 ---
@@ -1492,7 +1492,7 @@ Fires when a `confirmed` evidence row that could not be written at the time (dat
 | `webwakeupwdb_exemption_confirmation_html` | filter | Replace the HTML body of the Art. 59 exemption confirmation email. |
 | `webwakeupwdb_exemption_consent` | filter | Override captured consent data for a specific exemption reason. |
 | `webwakeupwdb_exemption_note_text` | filter | Override the consumer "why exempt" note on fully-exempt orders. |
-| `webwakeupwdb_fluentcart_native_active` | filter | Override whether the FluentCart adapter is treated as active. |
+| `webwakeupwdb_fluentcart_native_active` | filter | Whether FluentCart's own withdrawal add-on (Customer Rights) is active; in Auto mode the plugin then steps aside. |
 | `webwakeupwdb_fluentcart_product_category_ids` | filter | Override category term IDs for a FluentCart product. |
 | `webwakeupwdb_force_enqueue_frontend` | filter | Force-enqueue frontend assets on pages not auto-detected. |
 | `webwakeupwdb_in_scope_countries` | filter | Add or remove countries from the mandatory in-scope set. |

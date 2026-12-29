@@ -312,6 +312,7 @@ final class RequestsDashboard {
 
 		$order_url = $this->order_admin_url( $platform, $order_ref );
 		if ( '' !== $order_url ) {
+			/* translators: Link that opens the order screen, where the merchant issues the refund. "Open" is a verb. */
 			$out[] = '<a href="' . esc_url( $order_url ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open order (refund)', 'wwu-withdrawal-button' ) . '</a>';
 		}
 

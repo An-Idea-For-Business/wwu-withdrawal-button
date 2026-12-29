@@ -3,9 +3,18 @@
 All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); the project uses Semantic Versioning.
 
+## [1.5.1] — 2026-12-29 — Admin texts
+
+Text-only release: no change to behaviour, schema, options, hooks or templates.
+
+- **FluentCart notice and example** (`Admin\SettingsPage::render_platforms_section()`): both still described the state before 1.2.5 ("not auto-detected yet, set Off"). They now describe what `FluentCartAdapter::native_addon_active()` does: Auto steps aside when the Customer Rights add-on is active. One obsolete string ("FluentCart now ships its own native withdrawal add-on…") is removed and two are replaced; all five translations are updated.
+- **"Open order (refund)"** (`Admin\RequestsDashboard`): the link was translated as a status in Italian, German, French and Spanish. Fixed, with a translators comment that says "Open" is a verb.
+- **Hook reference:** `webwakeupwdb_fluentcart_native_active` was documented as a switch for the FluentCart adapter. It tells whether FluentCart's own add-on is active; the entry is rewritten.
+- **Catalogue:** source references regenerated (one path was broken).
+
 ## [1.5.0] — 2026-12-29 — Services and subscriptions, platforms, deadline, evidence and personal data
 
-One release. It replaces the 1.4.3, 1.5.0 and 1.5.1 builds that were prepared on the way and never published (the last published version is 1.4.2). The user-facing description, with the upgrade notice, is the 1.5.0 entry of `readme.txt`; this entry holds the technical notes, grouped by area. Hook, REST and template changes are listed in `docs/reference/wwu-wb-hooks-filters-REFERENCE.md` and `docs/reference/wwu-wb-rest-api-REFERENCE.md`.
+One release. It replaces the 1.4.3, 1.5.0 and 1.5.1 test builds that were prepared on the way and never published (that 1.5.1 build is not the 1.5.1 release above) (the last published version is 1.4.2). The user-facing description, with the upgrade notice, is the 1.5.0 entry of `readme.txt`; this entry holds the technical notes, grouped by area. Hook, REST and template changes are listed in `docs/reference/wwu-wb-hooks-filters-REFERENCE.md` and `docs/reference/wwu-wb-rest-api-REFERENCE.md`.
 
 **Behaviour changes for existing stores:** the *Service fully performed* exemption keeps the button until the line is marked performed; the legacy "auto-exclude delivered digital" option is ignored; mixed orders offer only the covered products; goods without a delivery date are no longer flagged late; Complianz clauses reach the documents on sites where the switches were already on; FluentCart "Off" now switches every surface off; unpaid FluentCart orders are not eligible; personal data in the evidence log is erased at the end of the retention period. Schema 6 and 7 are applied on upgrade (see "Evidence log and retention").
 
@@ -46,7 +55,7 @@ Dompdf 3.1.6 (closes published advisories) on every build, including the PHP 7.4
 
 ### Earlier technical notes folded into this release
 #### Platforms, deadline, retention, timestamps, cleanup
-See the 1.5.1 entry in `readme.txt` for the user-facing description. Technical notes:
+See the 1.5.0 entry in `readme.txt` for the user-facing description. Technical notes:
 - `Authentication::capability()` defaults to `manage_woocommerce` only when WooCommerce is loaded, else `manage_options`.
 - `WindowCalculator::start()` returns the start and whether it is an estimate; goods without delivery evidence are never "late" (`is_within_window()` true). `webwakeupwdb_delivery_date` (DateTimeImmutable|int|string|null) supplies real delivery; `webwakeupwdb_is_public_holiday` (bool, DateTimeImmutable) extends the end to the next working day (Reg. 1182/71 art. 3(4), max 14 steps); the end is 23:59:59 in `wp_timezone()`; `webwakeupwdb_compute_deadline` still has the last word.
 - `NormalizedOrder::is_all_digital()` is public and based on the virtual flag only.
