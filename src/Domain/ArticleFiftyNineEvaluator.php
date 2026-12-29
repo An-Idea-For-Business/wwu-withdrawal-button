@@ -147,7 +147,7 @@ final class ArticleFiftyNineEvaluator {
 	 * @param string          $reason Reason id.
 	 * @return bool
 	 */
-	private function consent_captured( NormalizedOrder $order, array $item, string $reason ): bool {
+	public function consent_captured( NormalizedOrder $order, array $item, string $reason ): bool {
 		/**
 		 * Filter the captured exemption consent entries for an order.
 		 *

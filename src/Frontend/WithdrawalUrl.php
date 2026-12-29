@@ -72,7 +72,8 @@ final class WithdrawalUrl {
 	 */
 	public static function public_page_url(): string {
 		$page_id = (int) ( Settings::main()['public_form_page_id'] ?? 0 );
-		if ( $page_id <= 0 ) {
+		$page    = $page_id > 0 ? get_post( $page_id ) : null;
+		if ( ! $page || 'page' !== $page->post_type || 'publish' !== $page->post_status || '' !== $page->post_password ) {
 			return '';
 		}
 		$url = get_permalink( $page_id );

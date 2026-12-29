@@ -15,6 +15,14 @@
  * @package WebWakeUpWdb\WithdrawalButton
  */
 
+use WebWakeUpWdb\WithdrawalButton\Core\Settings;
+use WebWakeUpWdb\WithdrawalButton\Debug\SmokeTests;
+use WebWakeUpWdb\WithdrawalButton\Domain\StoreProfile;
+use WebWakeUpWdb\WithdrawalButton\Frontend\Template;
+use WebWakeUpWdb\WithdrawalButton\Frontend\WithdrawalUrl;
+use WebWakeUpWdb\WithdrawalButton\Legal\PolicyBuilder;
+use WebWakeUpWdb\WithdrawalButton\REST\Routes\DebugTestsRoute;
+
 // phpcs:disable
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -32,6 +40,7 @@ final class WWU_WB_Integration {
 	 * @var array<string,string>
 	 */
 	public const SUITES = array(
+		'review_three'         => 'suite_review_three',
 		'policy'               => 'suite_policy',
 		'complianz_docs'       => 'suite_complianz_docs',
 		'exemption_variations' => 'suite_exemption_variations',
@@ -48,7 +57,10 @@ final class WWU_WB_Integration {
 	 * @return array
 	 */
 	public function run( string $suite = 'all' ): array {
-		$names   = ( 'all' === $suite || ! isset( self::SUITES[ $suite ] ) ) ? array_keys( self::SUITES ) : array( $suite );
+		if ( 'all' !== $suite && ! isset( self::SUITES[ $suite ] ) ) {
+			throw new \InvalidArgumentException( 'Unknown integration suite.' );
+		}
+		$names   = 'all' === $suite ? array_keys( self::SUITES ) : array( $suite );
 		$summary = array( 'pass' => 0, 'fail' => 0, 'skip' => 0, 'total' => 0 );
 		$report  = array();
 		foreach ( $names as $name ) {
@@ -63,6 +75,118 @@ final class WWU_WB_Integration {
 			$report[] = array( 'name' => $name, 'tests' => $tests );
 		}
 		return array( 'summary' => $summary, 'suites' => $report );
+	}
+
+	/** R3-09, R3-12–14 and WWU-16. */
+	private function suite_review_three(): array {
+		$tests = array();
+		// R3-01. Exercise the other adapters with native-shaped items without requiring those plugins.
+		$native = (object) array( 'id' => 701, 'product_id' => 0, 'post_id' => 0, 'title' => 'Service' );
+		$model  = (object) array( 'items' => array( $native ), 'order_items' => new ArrayIterator( array( $native ) ) );
+		foreach ( array( new \WebWakeUpWdb\WithdrawalButton\Platform\EddAdapter(), new \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter() ) as $adapter ) {
+			$map = new ReflectionMethod( $adapter, 'map_items' );
+			$map->setAccessible( true );
+			$tests[] = $this->assert( 'line_id.' . $adapter->key(), 701 === $map->invoke( $adapter, $model )[0]['line_id'], 'Keeps the native order-item ID.' );
+		}
+
+		$smoke = new SmokeTests();
+		$route = new DebugTestsRoute();
+		$writes = array();
+		$monitor = static function ( $sql ) use ( &$writes ) {
+			if ( preg_match( '/^\s*(INSERT|UPDATE|DELETE|REPLACE|ALTER|CREATE|DROP|TRUNCATE)\b/i', $sql, $match ) ) {
+				$writes[] = $match[1];
+			}
+			return $sql;
+		};
+		$before = Settings::main();
+		add_filter( 'query', $monitor );
+		try {
+			foreach ( array_merge( array_keys( self::SUITES ), array( 'typo', 'all!', '' ) ) as $name ) {
+				$request = new WP_REST_Request( 'POST' );
+				$request->set_param( 'suite', $name );
+				$response = $route->handle( $request );
+				$tests[] = $this->assert( "inspector.reject.$name", is_wp_error( $response ) && 400 === $response->get_error_data()['status'], 'Unknown or moved suite rejected.' );
+			}
+			foreach ( array( $smoke, $this ) as $runner ) {
+				try {
+					$runner->run( 'typo' );
+					$rejected = false;
+				} catch ( InvalidArgumentException $e ) {
+					$rejected = true;
+				}
+				$tests[] = $this->assert( 'dispatch.' . get_class( $runner ), $rejected, 'Unknown suite never expands to all.' );
+			}
+			$single = $smoke->run( 'foundation' );
+			$all = $smoke->run( 'all' );
+			$tests[] = $this->assert( 'inspector.dispatch', array( 'foundation' ) === array_column( $single['suites'], 'name' ) && SmokeTests::suite_names() === array_column( $all['suites'], 'name' ), 'Explicit suite and all run exactly the requested suites.' );
+			add_filter( 'pre_option_webwakeupwdb_secret', '__return_empty_string' );
+			$smoke->run( 'log' );
+			$smoke->run( 'durable_medium' );
+		} finally {
+			remove_filter( 'pre_option_webwakeupwdb_secret', '__return_empty_string' );
+			remove_filter( 'query', $monitor );
+		}
+		$tests[] = $this->assert( 'inspector.read_only', ! $writes && $before === Settings::main(), 'No SQL writes, even transiently. Detected ' . implode( ', ', $writes ) );
+
+		$page = wp_insert_post( array( 'post_type' => 'page', 'post_title' => 'Withdrawal', 'post_status' => 'publish' ) );
+		$settings = static fn() => array( 'public_form_page_id' => $page );
+		add_filter( 'pre_option_webwakeupwdb_settings', $settings );
+		Settings::flush();
+		try {
+			$tests[] = $this->assert( 'url.public', $page && get_permalink( $page ) === WithdrawalUrl::public_page_url(), 'Published page is recommended.' );
+			foreach ( array( 'draft', 'private', 'publish' ) as $status ) {
+				wp_update_post( array( 'ID' => $page, 'post_status' => $status, 'post_password' => 'publish' === $status ? 'locked' : '' ) );
+				$tests[] = $this->assert( "url.hidden.$status", '' === WithdrawalUrl::public_page_url(), 'Draft, private and password-protected pages cannot be recommended.' );
+			}
+			wp_delete_post( $page, true );
+			$tests[] = $this->assert( 'url.deleted', '' === WithdrawalUrl::public_page_url(), 'Deleted page cannot be recommended.' );
+
+			$render = static fn() => array( PolicyBuilder::build( 'en' )->to_plain(), Template::render( 'partials/consumer-guidance.php' ) );
+			$reference = array();
+			foreach ( array( 'goods', 'mixed', 'services' ) as $regime ) {
+				$force = static fn() => $regime;
+				add_filter( 'webwakeupwdb_store_regime', $force );
+				$reference[ $regime ] = $render();
+				remove_filter( 'webwakeupwdb_store_regime', $force );
+			}
+			foreach ( array( 'goods', 'mixed', 'services' ) as $detected ) {
+				$cache = static fn() => $detected;
+				add_filter( 'pre_transient_webwakeupwdb_store_regime', $cache );
+				try {
+					foreach ( array( true, false ) as $goods ) {
+						$legacy = static fn() => $goods;
+						add_filter( 'webwakeupwdb_store_sells_goods', $legacy );
+						try {
+							$expected = $goods ? ( 'mixed' === $detected ? 'mixed' : 'goods' ) : 'services';
+							$tests[] = $this->assert( "profile.legacy.$detected." . (int) $goods, $expected === StoreProfile::regime() && $reference[ $expected ] === $render(), 'Policy and guidance honour the legacy flag.' );
+							$modern = static fn() => $goods ? 'services' : 'goods';
+							add_filter( 'webwakeupwdb_store_regime', $modern );
+							$tests[] = $this->assert( "profile.priority.$detected." . (int) $goods, $goods !== StoreProfile::sells_goods() && $goods === StoreProfile::sells_services() && $reference[ $modern() ] === $render(), 'New filter takes precedence.' );
+						} finally {
+							remove_filter( 'webwakeupwdb_store_sells_goods', $legacy );
+							remove_filter( 'webwakeupwdb_store_regime', $modern );
+						}
+					}
+				} finally {
+					remove_filter( 'pre_transient_webwakeupwdb_store_regime', $cache );
+				}
+			}
+			$services = static fn() => 'services';
+			add_filter( 'webwakeupwdb_store_regime', $services );
+			unload_textdomain( 'wwu-withdrawal-button' );
+			try {
+				$loaded = load_textdomain( 'wwu-withdrawal-button', dirname( __DIR__, 2 ) . '/languages/wwu-withdrawal-button-fr_FR.mo' );
+				$cutoff = 'vous nous avez informés de votre rétractation';
+				$tests[] = $this->assert( 'locale.fr_cutoff', $loaded && false !== strpos( Template::render( 'partials/consumer-guidance.php' ), $cutoff ) && false !== strpos( PolicyBuilder::build( 'fr' )->to_plain(), $cutoff ) && false !== strpos( \WebWakeUpWdb\WithdrawalButton\Domain\ConsentText::for_reason( '59_a' ), 'je vous informe de ma rétractation' ) && false !== strpos( \WebWakeUpWdb\WithdrawalButton\Mail\ExemptionConfirmation::preview_html( '59_a' ), $cutoff ), 'All French surfaces identify the notification of withdrawal.' );
+			} finally {
+				unload_textdomain( 'wwu-withdrawal-button', true );
+				remove_filter( 'webwakeupwdb_store_regime', $services );
+			}
+		} finally {
+			remove_filter( 'pre_option_webwakeupwdb_settings', $settings );
+			Settings::flush();
+		}
+		return $tests;
 	}
 
 	/**
@@ -260,6 +384,16 @@ final class WWU_WB_Integration {
 				foreach ( array( array( 'if_returns' => 'no' ), array( 'if_returns' => 'no', 'if_returns_custom' => 'yes', 'if_returns_custom_link' => 'https://example.com/x/' ), array() ) as $i => $opts ) {
 					update_option( 'complianz_tc_options_terms-conditions', $opts );
 					$tests[] = $this->assert( 'complianz.terms.no_article_adds.' . $i, isset( $docs->inject( array(), 'all', 'terms-conditions', array() )['webwakeupwdb_withdrawal_terms'] ), 'Complianz terms without a withdrawal article (variant ' . $i . '): ours is added.' );
+				}
+				// R3-11. The old filter can suppress injection without a companion option.
+				add_filter( 'webwakeupwdb_complianz_terms_native_withdrawal', '__return_true' );
+				try {
+					$tests[] = $this->assert( 'complianz.legacy', $docs::terms_have_native_withdrawal_link() && array() === $docs->inject( array(), 'all', 'terms-conditions', array() ), 'Legacy integrations suppress duplicate articles.' );
+					add_filter( 'webwakeupwdb_complianz_terms_have_withdrawal_article', '__return_false' );
+					$tests[] = $this->assert( 'complianz.precedence', ! $docs::terms_have_native_withdrawal_link() && ! empty( $docs->inject( array(), 'all', 'terms-conditions', array() ) ), 'The article filter wins.' );
+				} finally {
+					remove_filter( 'webwakeupwdb_complianz_terms_native_withdrawal', '__return_true' );
+					remove_filter( 'webwakeupwdb_complianz_terms_have_withdrawal_article', '__return_false' );
 				}
 			} finally {
 				if ( false === $saved_tc ) {
@@ -610,67 +744,135 @@ final class WWU_WB_Integration {
 			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_a' => array( 'products' => array( $pid ), 'categories' => array() ) ) ) );
 			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
 
-			// Plain (non-JSON) date written by hand or an integration: whole order.
-			$adapter->set_meta( $ref, 'service_performed', '2026-01-01T00:00:00+00:00' );
-			$tests[] = $this->assert( 'service_performed.legacy_plain_date_is_whole_order', ! $ev->has_withdrawable_item( $state() ), 'A plain ISO date in the meta is read as "whole order".' );
-			$adapter->set_meta( $ref, 'service_performed', '' );
+			// R3-03. Neither an old aggregate nor a malformed date can establish performance.
+			$line = (string) $state()->items[0]['line_id'];
+			$key  = $perf::PREFIX . $line;
+			$adapter->set_meta( $ref, 'service_performed', gmdate( 'c' ) );
+			foreach ( array( '', '0', 'true', '{"1":"2026-01-01"', '{"1":"2026-01-01"}', '2026-02-29', '2026-02-30T12:00:00Z', '2026-01-01T25:00:00Z', array( 'x' ) ) as $i => $bad ) {
+				$adapter->set_meta( $ref, $key, $bad );
+				$tests[] = $this->assert( "performed.invalid.$i", $ev->has_withdrawable_item( $state() ), 'Invalid evidence keeps the line withdrawable.' );
+			}
+			$adapter->set_meta( $ref, $key, '2024-02-29T12:00:00Z' );
+			$tests[] = $this->assert( 'performed.leap_day', ! $ev->has_withdrawable_item( $state() ), 'Valid ISO date accepted.' );
 
-			// Two services in one order: a mark on one line must not remove the right on the other.
-			$product2 = new \WC_Product_Simple();
-			$product2->set_name( 'WWU smoke service two' );
-			$product2->set_virtual( true );
-			$product2->set_regular_price( '30' );
-			$pid2      = $product2->save();
-			$cleanup[] = $product2;
-			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array( '59_a' => array( 'products' => array( $pid, $pid2 ), 'categories' => array() ) ) ) );
-			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush( 'webwakeupwdb_exclusions' );
+			// R3-01. Two separate appointments for the same product plus two sibling variations.
+			$parent = new WC_Product_Variable();
+			$parent->set_name( 'Appointments' );
+			$parent_id = $parent->save();
+			$cleanup[] = $parent;
 			$two = wc_create_order();
-			$two->add_product( wc_get_product( $pid ), 1 );
-			$two->add_product( wc_get_product( $pid2 ), 1 );
-			$two->set_billing_email( 'buyer@example.com' );
-			$two->set_billing_country( 'IT' );
-			$two->set_status( 'completed' );
+			$cleanup[] = $two;
+			$a = (string) $two->add_product( $product, 1 );
+			$b = (string) $two->add_product( $product, 1 );
+			$siblings = array();
+			foreach ( array( 'Morning', 'Evening' ) as $slot ) {
+				$v = new WC_Product_Variation();
+				$v->set_parent_id( $parent_id );
+				$v->set_attributes( array( 'slot' => $slot ) );
+				$v->set_regular_price( '5' );
+				$v->save();
+				$cleanup[] = $v;
+				$siblings[] = (string) $two->add_product( $v, 1 );
+			}
+			list( $c, $d ) = $siblings;
+			$other = (string) $two->add_product( $digital_product, 1 );
+			$unconsented = new WC_Product_Simple();
+			$unconsented->set_name( 'No consent' );
+			$uid = $unconsented->save();
+			$cleanup[] = $unconsented;
+			$no = (string) $two->add_product( $unconsented, 1 );
 			$two->update_meta_data( WEBWAKEUPWDB_META_PREFIX . 'consent', array(
-				array( 'product_id' => $pid, 'reason_id' => '59_a', 'consent_kind' => 'service_performed' ),
-				array( 'product_id' => $pid2, 'reason_id' => '59_a', 'consent_kind' => 'service_performed' ),
+				array( 'product_id' => $pid, 'reason_id' => '59_a' ),
+				array( 'product_id' => $parent_id, 'reason_id' => '59_a' ),
 			) );
 			$two->save();
-			$cleanup[] = $two;
+			update_option( 'webwakeupwdb_exclusions', array( 'by_reason' => array(
+				'59_a' => array( 'products' => array( $pid, $parent_id, $uid ) ),
+				'59_o' => array( 'products' => array( $did ) ),
+			) ) );
+			\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
 			$ref2 = (string) $two->get_id();
-			$st2  = static function () use ( $adapter, $ref2 ) {
-				return $adapter->get_order( $ref2 );
-			};
-			$withdrawable_ids = static function () use ( $ev, $st2 ) {
-				$o = $st2();
+			$state2 = $adapter->get_order( $ref2 );
+			$eligible = static function () use ( $ev, $state2 ) {
 				$ids = array();
-				foreach ( $o->items as $it ) {
-					$one        = clone $o;
-					$one->items = array( $it );
+				foreach ( $state2->items as $item ) {
+					$one = clone $state2;
+					$one->items = array( $item );
 					if ( $ev->has_withdrawable_item( $one ) ) {
-						$ids[] = (int) $it['product_id'];
+						$ids[] = (string) $item['line_id'];
 					}
 				}
 				return $ids;
 			};
-			$perf::mark( 'woocommerce', $ref2, true, (string) $pid );
-			$tests[] = $this->assert( 'service_performed.per_line_other_line_stays', array( $pid2 ) === $withdrawable_ids(), 'Marking one service line leaves the other one withdrawable.' );
-			$actions = (array) apply_filters( 'woocommerce_order_actions', array(), wc_get_order( $two->get_id() ) );
-			$tests[]  = $this->assert( 'service_performed.per_line_actions', isset( $actions[ 'webwakeupwdb_clear_service_line_' . $pid ] ) && isset( $actions[ 'webwakeupwdb_mark_service_line_' . $pid2 ] ) && isset( $actions['webwakeupwdb_mark_service_performed'] ) && isset( $actions['webwakeupwdb_clear_service_performed'] ), 'A two-service order offers a mark/clear action per line plus the whole-order ones.' );
-			$perf::mark( 'woocommerce', $ref2, true, (string) $pid2 );
-			$tests[] = $this->assert( 'service_performed.per_line_both_marked', array() === $withdrawable_ids(), 'Both lines marked: both exempt.' );
-			$perf::mark( 'woocommerce', $ref2, false, (string) $pid );
-			$tests[] = $this->assert( 'service_performed.per_line_clear_one', array( $pid ) === $withdrawable_ids(), 'Clearing one line brings back only that line.' );
-			// The submitted per-line order action is wired (dynamic slug) and marks just that line.
-			$perf::mark( 'woocommerce', $ref2, false );
-			$_POST['wc_order_action'] = 'webwakeupwdb_mark_service_line_' . $pid2; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$actions = apply_filters( 'woocommerce_order_actions', array(), $two );
+			$prefix = 'webwakeupwdb_mark_service_line_';
+			$tests[] = $this->assert( 'performed.actions', isset( $actions[ $prefix . $a ], $actions[ $prefix . $b ], $actions[ $prefix . $c ], $actions[ $prefix . $d ] ) && $actions[ $prefix . $a ] !== $actions[ $prefix . $b ] && ! isset( $actions[ $prefix . $no ] ), 'Separate, distinguishable actions for each consented service.' );
+			$mark = static fn( $id, $on = true ) => $perf::mark( 'woocommerce', $ref2, $on, $id );
+			$before = did_action( 'webwakeupwdb_service_performed_marked' );
+			// Product IDs and native item IDs can numerically coincide in a real store.
+			foreach ( array_diff( array( $line, (string) $parent_id, (string) $pid, $other, $no, '*', '0', '999999999' ), array( $a, $b, $c, $d ) ) as $invalid ) {
+				$tests[] = $this->assert( 'performed.reject.' . $invalid, ! $mark( $invalid ), 'Only this order’s consented service lines can be marked.' );
+			}
+			$tests[] = $this->assert( 'performed.no_invalid_events', $before === did_action( 'webwakeupwdb_service_performed_marked' ), 'No event on invalid requests.' );
+			$_POST['wc_order_action'] = $prefix . $a;
 			( new \WebWakeUpWdb\WithdrawalButton\Platform\WooCommerce\ServicePerformedAction() )->register();
-			do_action( 'woocommerce_order_action_webwakeupwdb_mark_service_line_' . $pid2, wc_get_order( $two->get_id() ) );
+			do_action( 'woocommerce_order_action_' . $prefix . $a, $two );
 			unset( $_POST['wc_order_action'] );
-			$tests[] = $this->assert( 'service_performed.per_line_submitted_action', array( $pid ) === $withdrawable_ids(), 'The submitted per-line action marks only its own line.' );
-			$perf::mark( 'woocommerce', $ref2, true );
-			$tests[] = $this->assert( 'service_performed.per_line_all_marker', array() === $withdrawable_ids(), 'The whole-order mark covers every line.' );
-			$perf::mark( 'woocommerce', $ref2, false );
-			$tests[] = $this->assert( 'service_performed.per_line_clear_all', array( $pid, $pid2 ) === $withdrawable_ids() && '' === (string) $adapter->get_meta( $ref2, 'service_performed' ), 'Clearing all wipes every mark and stores nothing.' );
+			$tests[] = $this->assert( 'performed.duplicate', array( $b, $c, $d, $other, $no ) === $eligible(), 'Only the chosen appointment loses eligibility.' );
+			$tests[] = $this->assert( 'performed.siblings', $mark( $c ) && array( $b, $d, $other, $no ) === $eligible(), 'Sibling variation is still eligible.' );
+
+			// R3-02. Bulk changes are individual dates, including after a previous individual mark.
+			$events = array();
+			$watch = static function ( $platform, $ref, $on, $id ) use ( &$events ) {
+				$events[] = array( $on, $id );
+			};
+			add_action( 'webwakeupwdb_service_performed_marked', $watch, 10, 4 );
+			try {
+				$meta = static function ( $id ) use ( $ref2, $perf ) {
+					$fresh = wc_get_order( $ref2 );
+					$fresh->read_meta_data( true );
+					return $fresh->get_meta( WEBWAKEUPWDB_META_PREFIX . $perf::PREFIX . $id );
+				};
+				$tests[] = $this->assert( 'performed.all', $mark( null ) && array( $other, $no ) === $eligible() && ! $meta( $other ) && ! $meta( $no ), 'Bulk operation only touches consented 59_a lines.' );
+				$tests[] = $this->assert( 'performed.clear_one', $mark( $a, false ) && array( $a, $other, $no ) === $eligible() && ! $meta( $a ) && $meta( $b ) && array( false, $a ) === end( $events ), 'Clear after bulk restores just one line and emits its ID.' );
+				$tests[] = $this->assert( 'performed.clear_all', $mark( null, false ) && 6 === count( $eligible() ), 'Bulk clear restores all services.' );
+
+				// WWU-37. Remove the write behind the writer's back before its readback.
+				$lost = static function ( $meta_id, $oid, $key ) use ( $ref2, $perf, $a ) {
+					if ( (string) $oid === $ref2 && WEBWAKEUPWDB_META_PREFIX . $perf::PREFIX . $a === $key ) {
+						$fresh = wc_get_order( $oid );
+						$fresh->read_meta_data( true );
+						$fresh->delete_meta_data( $key );
+						$fresh->save_meta_data();
+					}
+				};
+				$notes = static fn() => count( wc_get_order_notes( array( 'order_id' => $ref2, 'limit' => 0 ) ) );
+				$before = array( $notes(), count( $events ) );
+				add_action( 'added_order_meta', $lost, 10, 3 );
+				try {
+					$tests[] = $this->assert( 'performed.failed_save', ! $mark( $a ) && ! $meta( $a ) && $before === array( $notes(), count( $events ) ), 'A lost write reports failure without a note or event.' );
+				} finally {
+					remove_action( 'added_order_meta', $lost, 10 );
+				}
+
+				// R3-06. Interleave another line's change while the first writer still holds its snapshot.
+				foreach ( array( true, false ) as $on ) {
+					$mark( $b, false );
+					$interleave = static function ( $meta_id, $oid, $key ) use ( $ref2, $perf, $a, $b, $mark, $on ) {
+						if ( (string) $oid === $ref2 && WEBWAKEUPWDB_META_PREFIX . $perf::PREFIX . $b === $key ) {
+							$mark( $a, $on );
+						}
+					};
+					add_action( 'added_order_meta', $interleave, 10, 3 );
+					try {
+						$tests[] = $this->assert( 'performed.interleave.' . (int) $on, $mark( $b ) && $on === (bool) $meta( $a ) && $meta( $b ) && array( array( $on, $a ), array( true, $b ) ) === array_slice( $events, -2 ), 'Independent changes persist and match both events.' );
+					} finally {
+						remove_action( 'added_order_meta', $interleave, 10 );
+					}
+				}
+			} finally {
+				remove_action( 'webwakeupwdb_service_performed_marked', $watch, 10 );
+			}
 
 			$plain = new \WC_Order();
 			$plain->save();
@@ -771,6 +973,60 @@ final class WWU_WB_Integration {
 			$html = $render();
 			$tests[] = $this->assert( 'service_checkout.classic_field_total_zero', 0.0 === (float) WC()->cart->get_total( 'edit' ) && false !== strpos( $html, 'webwakeupwdb_consent[59_a]' ), 'The checkbox is still shown when a coupon brings the order total to 0 (free first period).' );
 
+			// POST through the Store API with the empty data Woo returns after a callback failure.
+			// Stop before payment even if validation regresses.
+			$stop = static function () {
+				throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( 'unexpected_checkout', 'Missing acknowledgement accepted.', 400 );
+			};
+			add_action( 'woocommerce_store_api_checkout_update_order_from_request', $stop, 999 );
+			try {
+				woocommerce_store_api_register_endpoint_data( array( 'endpoint' => 'cart', 'namespace' => 'webwakeupwdb', 'data_callback' => '__return_empty_array' ) );
+				$post = new WP_REST_Request( 'POST', '/wc/store/v1/checkout' );
+				$post->set_header( 'Nonce', wp_create_nonce( 'wc_store_api' ) );
+				$post->set_param( 'billing_address', array(
+					'first_name' => 'Test', 'last_name' => 'Buyer', 'email' => 'buyer@example.org',
+					'country' => 'IT', 'address_1' => 'Via Test 1', 'city' => 'Roma', 'state' => 'RM', 'postcode' => '00100', 'phone' => '0612345678',
+				) );
+				$response = rest_do_request( $post );
+				$tests[] = $this->assert( 'blocks.store_api', 400 === $response->get_status() && 'webwakeupwdb_missing_acknowledgement' === ( $response->get_data()['code'] ?? '' ), 'Missing acknowledgement must reach the customer as a checkout error: ' . ( $response->get_data()['code'] ?? 'no error' ) );
+			} finally {
+				remove_action( 'woocommerce_store_api_checkout_update_order_from_request', $stop, 999 );
+				( new \WebWakeUpWdb\WithdrawalButton\Frontend\WooBlockCheckoutConsent() )->register_cart_extension();
+			}
+
+			// R3-05. Exercise the registered Store API hook with a real cart and stale draft meta.
+			$draft_order = new WC_Order();
+			$field = 'webwakeupwdb/c59a';
+			$draft_order->update_meta_data( '_wc_other/' . $field, '1' );
+			$submit = static function ( $fields, $extensions = array(), $method = 'POST' ) use ( $draft_order ) {
+				$request = new WP_REST_Request( $method, '/wc/store/v1/checkout' );
+				$request->set_param( 'additional_fields', $fields );
+				$request->set_param( 'extensions', $extensions );
+				try {
+					do_action( 'woocommerce_store_api_checkout_update_order_from_request', $draft_order, $request );
+					return true;
+				} catch ( \Automattic\WooCommerce\StoreApi\Exceptions\RouteException $e ) {
+					if ( 'webwakeupwdb_missing_acknowledgement' !== $e->getErrorCode() || 400 !== $e->getCode() || '' === $e->getMessage() ) {
+						throw $e;
+					}
+					return false;
+				}
+			};
+			$tests[] = $this->assert( 'blocks.missing_extension', ! $submit( array() ) && ! $draft_order->get_meta( WEBWAKEUPWDB_META_PREFIX . 'consent' ), 'Missing extension and stale saved checkbox cannot bypass validation.' );
+			$tests[] = $this->assert( 'blocks.wrong_extension', ! $submit( array( $field => 'false' ), array( 'webwakeupwdb' => array( 'reasons' => array() ) ) ), 'False and misleading extension data rejected.' );
+			$tests[] = $this->assert( 'blocks.draft', $submit( array(), array(), 'PUT' ), 'Draft edits are allowed.' );
+			$existing = new WP_REST_Request( 'POST', '/wc/store/v1/checkout/123' );
+			$existing->set_url_params( array( 'id' => '123' ) );
+			$paid = true;
+			try {
+				do_action( 'woocommerce_store_api_checkout_update_order_from_request', $draft_order, $existing );
+			} catch ( \Automattic\WooCommerce\StoreApi\Exceptions\RouteException $e ) {
+				$paid = false;
+			}
+			$tests[] = $this->assert( 'blocks.pay_existing_order', $paid, 'Paying an existing order is not blocked by a product left in the cart.' );
+			$draft_order->delete_meta_data( '_wc_other/' . $field );
+			$tests[] = $this->assert( 'blocks.valid', $submit( array( $field => true ) ) && '1' === $draft_order->get_meta( '_wc_other/' . $field ), 'Explicit acknowledgement is available for capture.' );
+
 			$before = wc_notice_count( 'error' );
 			$classic->validate_fields();
 			$tests[] = $this->assert( 'service_checkout.classic_required', wc_notice_count( 'error' ) > $before, 'Checkout is refused while the checkbox is not ticked.' );
@@ -779,6 +1035,23 @@ final class WWU_WB_Integration {
 			WC()->cart->empty_cart();
 			WC()->cart->add_to_cart( $parent_id, 1, $variation_id, array( 'attribute_plan' => 'Monthly' ), array( 'subscription_renewal' => array( 'renewal_order_id' => 1 ) ) );
 			$tests[] = $this->assert( 'service_checkout.renewal_no_field', '' === trim( $render() ), 'A renewal in the cart does not ask for the request.' );
+			$tests[] = $this->assert( 'blocks.renewal', $submit( array() ), 'Default renewal exempt.' );
+			$opt_in = static fn() => array( 'treat_renewals_as_withdrawable' => true );
+			add_filter( 'pre_option_webwakeupwdb_settings', $opt_in );
+			Settings::flush();
+			try {
+				$tests[] = $this->assert( 'blocks.renewal_opt_in', ! $submit( array() ), 'Opted-in renewal requires its own acknowledgement.' );
+			} finally {
+				remove_filter( 'pre_option_webwakeupwdb_settings', $opt_in );
+				Settings::flush();
+			}
+			WC()->cart->empty_cart();
+
+			$ordinary = new WC_Product_Simple();
+			$ordinary->set_name( 'Ordinary' );
+			$ordinary->set_regular_price( '5' );
+			$cleanup[] = $ordinary;
+			$tests[] = $this->assert( 'blocks.ordinary', WC()->cart->add_to_cart( $ordinary->save() ) && $submit( array() ), 'Untagged cart needs no acknowledgement.' );
 			WC()->cart->empty_cart();
 
 			// Renewal order: no button (existing gate) and no consent needed.
@@ -818,7 +1091,38 @@ final class WWU_WB_Integration {
 				// The fixture variable PARENT is not virtual, its only variation is: services.
 				$tests[] = $this->assert( 'store_profile.virtual_variations_only_is_services', 'services' === $sp::regime(), 'A non-virtual variable parent with only virtual variations is a services store (got ' . $sp::regime() . ').' );
 
+				// R3-07/08/10. The real published physical variation is older than the draft candidates.
+				$physical = new WC_Product_Variation();
+				$physical->set_parent_id( $parent_id );
+				$physical->set_regular_price( '' );
+				$physical->save();
+				$cleanup_products[] = $physical;
+				$tests[] = $this->assert( 'profile.empty_price', 'services' === $sp::regime(), 'An unpriced variation is not an offering.' );
+				$hidden = $make( new WC_Product_Variable(), 'Draft parent', false, false, 'draft' );
+				for ( $i = 1; $i <= 26; $i++ ) {
+					$v = new WC_Product_Variation();
+					$v->set_parent_id( $hidden->get_id() );
+					$make( $v, 'Hidden', false, false );
+					if ( $i >= 24 ) {
+						$tests[] = $this->assert( "profile.hidden.$i", 'services' === $sp::regime(), 'Draft parents never count.' );
+					}
+				}
+				foreach ( array( '0', '7' ) as $price ) {
+					$physical->set_regular_price( $price );
+					$physical->save();
+					$tests[] = $this->assert( "profile.price.$price", 'mixed' === $sp::regime(), 'A priced variation beyond the first page counts, including zero.' );
+				}
+				$physical->set_virtual( true );
+				$physical->save();
+				$tests[] = $this->assert( 'profile.variation_update', 'services' === $sp::regime(), 'Virtual-only variation save invalidates mixed.' );
+
 				$child = $make( new \WC_Product_Simple(), 'WWU smoke child', true, false );
+				$child->set_virtual( false );
+				$child->save();
+				$tests[] = $this->assert( 'profile.product_physical', 'mixed' === $sp::regime(), 'A physical product warms the mixed cache.' );
+				$child->set_virtual( true );
+				$child->save();
+				$tests[] = $this->assert( 'profile.product_update', 'services' === $sp::regime(), 'Virtual-only product save invalidates mixed.' );
 				$group = new \WC_Product_Grouped();
 				$group->set_children( array( $child->get_id() ) );
 				$make( $group, 'WWU smoke group', false, false );
@@ -1026,17 +1330,8 @@ final class WWU_WB_Integration {
 			$tests[] = $this->assert( 'locale.it_refund_translated', $switched && false !== stripos( $it_text, 'importo proporzionale' ) && false === stripos( $it_text, 'proportionate' ), 'Under it_IT the services refund text is Italian: ' . mb_substr( $it_text, 0, 160 ) );
 
 			// WWU-37: persistence is confirmed before success is announced.
-			$fired = 0;
-			add_action( 'webwakeupwdb_service_performed_marked', static function () use ( &$fired ) {
-				++$fired;
-			} );
-			$tests[] = $this->assert( 'performed.unknown_order_rejected', false === $perf::mark( 'woocommerce', '99999999' ) && 0 === $fired, 'Marking an order that does not exist returns false, writes nothing and fires no action.' );
-			$order = wc_create_order();
-			$order->save();
-			$oid   = (string) $order->get_id();
-			$tests[] = $this->assert( 'performed.mark_persists', true === $perf::mark( 'woocommerce', $oid ) && isset( $perf::marks( 'woocommerce', $oid )['*'] ) && 1 === $fired, 'A real order is marked, persisted and announced once.' );
-			$tests[] = $this->assert( 'performed.clear_persists', true === $perf::mark( 'woocommerce', $oid, false ) && ! isset( $perf::marks( 'woocommerce', $oid )['*'] ), 'Clearing is persisted too.' );
-			$order->delete( true );
+			$fired = did_action( 'webwakeupwdb_service_performed_marked' );
+			$tests[] = $this->assert( 'performed.unknown_order_rejected', ! $perf::mark( 'woocommerce', '99999999' ) && $fired === did_action( 'webwakeupwdb_service_performed_marked' ), 'Unknown order emits no event.' );
 		} finally {
 			foreach ( array( 'webwakeupwdb_exclusions' => $saved_excl, 'webwakeupwdb_settings' => $saved_main, 'webwakeupwdb_clauses' => $saved_cl ) as $k => $v ) {
 				false === $v ? delete_option( $k ) : update_option( $k, $v );

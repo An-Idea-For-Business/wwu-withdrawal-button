@@ -354,6 +354,7 @@ final class WooCommerceAdapter implements OrderDataSource, SubscriptionAware {
 			}
 			$product = $item->get_product();
 			$items[] = array(
+				'line_id'      => (int) $item->get_id(),
 				'product_id'   => $product ? $product->get_id() : 0,
 				'name'         => $item->get_name(),
 				'qty'          => (int) $item->get_quantity(),

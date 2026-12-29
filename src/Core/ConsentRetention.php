@@ -309,8 +309,9 @@ final class ConsentRetention {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- bounded daily cron over this plugin's own options.
 		$names = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value NOT LIKE %s ORDER BY option_id ASC LIMIT 5000",
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name NOT LIKE %s AND option_value NOT LIKE %s ORDER BY option_id ASC LIMIT 5000",
 				$wpdb->esc_like( 'webwakeupwdb_fc_' ) . '%',
+				'%' . $wpdb->esc_like( '_service_performed_' ) . '%',
 				'%' . $wpdb->esc_like( '"consent_purged"' ) . '%'
 			)
 		);

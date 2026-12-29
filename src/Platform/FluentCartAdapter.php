@@ -692,6 +692,7 @@ final class FluentCartAdapter implements OrderDataSource, SubscriptionAware {
 				$digital = in_array( strtolower( $type ), array( 'digital', 'downloadable', 'license', 'licensed' ), true );
 				$pid     = (int) ( $this->attr( $it, 'post_id' ) ?? $this->attr( $it, 'product_id' ) ?? 0 );
 				$items[] = array(
+					'line_id'      => (int) $this->attr( $it, 'id' ),
 					'product_id'   => $pid,
 					'name'         => (string) ( $this->attr( $it, 'title' ) ?? $this->attr( $it, 'post_title' ) ?? $this->attr( $it, 'name' ) ?? '' ),
 					'qty'          => (int) ( $this->attr( $it, 'quantity' ) ?? 1 ),

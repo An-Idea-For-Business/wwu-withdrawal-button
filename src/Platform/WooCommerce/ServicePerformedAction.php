@@ -16,8 +16,6 @@ declare( strict_types=1 );
 namespace WebWakeUpWdb\WithdrawalButton\Platform\WooCommerce;
 
 use WebWakeUpWdb\WithdrawalButton\Core\Services;
-use WebWakeUpWdb\WithdrawalButton\Domain\ExceptionTypes;
-use WebWakeUpWdb\WithdrawalButton\Domain\ExemptionResolver;
 use WebWakeUpWdb\WithdrawalButton\Domain\ServicePerformance;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -44,7 +42,7 @@ final class ServicePerformedAction {
 	public const ACTION_CLEAR = 'webwakeupwdb_clear_service_performed';
 
 	/**
-	 * Per-line order-action slug prefixes (followed by the line's product id).
+	 * Per-line order-action slug prefixes (followed by the native order-item ID).
 	 *
 	 * @var string
 	 */
@@ -61,7 +59,7 @@ final class ServicePerformedAction {
 		add_action( 'woocommerce_order_action_' . self::ACTION_MARK, array( $this, 'mark' ) );
 		add_action( 'woocommerce_order_action_' . self::ACTION_CLEAR, array( $this, 'clear' ) );
 
-		// Per-line actions have a dynamic slug (the product id), so the hook is added for
+		// Per-line actions have a dynamic slug (the order-item ID), so the hook is added for
 		// the one being submitted. WooCommerce itself verifies the nonce and the
 		// capability before it fires `woocommerce_order_action_{slug}`.
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- only picks which hook to wire; WooCommerce verifies the nonce.
@@ -94,27 +92,28 @@ final class ServicePerformedAction {
 		if ( ! $order instanceof \WC_Order ) {
 			return $actions;
 		}
-		$lines = $this->service_lines( $order );
-		if ( empty( $lines ) ) {
-			return $actions;
-		}
-		$marks = ServicePerformance::marks( 'woocommerce', (string) $order->get_id() );
-
-		if ( count( $lines ) > 1 ) {
-			foreach ( $lines as $id => $name ) {
-				if ( isset( $marks[ (string) $id ] ) ) {
+		$adapter = Services::instance()->platforms->get( 'woocommerce' );
+		$norm    = $adapter ? $adapter->get_order( (string) $order->get_id() ) : null;
+		$lines   = $norm ? ServicePerformance::lines( $norm ) : array();
+		$marked  = 0;
+		foreach ( $lines as $id => $item ) {
+			$done    = ServicePerformance::marked( $norm, $id );
+			$marked += (int) $done;
+			if ( count( $lines ) > 1 ) {
+				$name = trim( $item['name'] . ' #' . $id );
+				if ( $done ) {
 					/* translators: %s: product name. */
 					$actions[ self::LINE_CLEAR_PREFIX . $id ] = sprintf( __( 'Withdrawal: clear "fully performed" for %s', 'wwu-withdrawal-button' ), $name );
-				} elseif ( ! isset( $marks[ ServicePerformance::ALL ] ) ) {
+				} else {
 					/* translators: %s: product name. */
 					$actions[ self::LINE_MARK_PREFIX . $id ] = sprintf( __( 'Withdrawal: mark %s as fully performed', 'wwu-withdrawal-button' ), $name );
 				}
 			}
 		}
-		if ( ! empty( $marks ) ) {
+		if ( $marked ) {
 			$actions[ self::ACTION_CLEAR ] = __( 'Withdrawal: clear "services fully performed"', 'wwu-withdrawal-button' );
 		}
-		if ( ! isset( $marks[ ServicePerformance::ALL ] ) ) {
+		if ( $marked < count( $lines ) ) {
 			$actions[ self::ACTION_MARK ] = __( 'Withdrawal: mark services as fully performed', 'wwu-withdrawal-button' );
 		}
 		return $actions;
@@ -142,30 +141,5 @@ final class ServicePerformedAction {
 		if ( $order instanceof \WC_Order ) {
 			ServicePerformance::mark( 'woocommerce', (string) $order->get_id(), false );
 		}
-	}
-
-	/**
-	 * The order's lines tagged with a service-performed reason.
-	 *
-	 * @param \WC_Order $order Order.
-	 * @return array<int,string> Product id (variation id for a variation) => name.
-	 */
-	private function service_lines( \WC_Order $order ): array {
-		$adapter = Services::instance()->platforms->get( 'woocommerce' );
-		$norm    = null !== $adapter ? $adapter->get_order( (string) $order->get_id() ) : null;
-		$lines   = array();
-		if ( null === $norm ) {
-			return $lines;
-		}
-		foreach ( $norm->items as $item ) {
-			$item   = (array) $item;
-			$reason = ExemptionResolver::reason_for_item( $item, $norm );
-			$def    = null !== $reason ? ExceptionTypes::get( $reason ) : null;
-			if ( null !== $def && ExceptionTypes::CONSENT_SERVICE_PERFORMED === ( $def['consent_kind'] ?? '' ) ) {
-				$id           = (int) ( $item['product_id'] ?? 0 );
-				$lines[ $id ] = '' !== (string) ( $item['name'] ?? '' ) ? (string) $item['name'] : '#' . $id;
-			}
-		}
-		return $lines;
 	}
 }
