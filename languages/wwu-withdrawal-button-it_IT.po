@@ -2261,10 +2261,16 @@ msgid "an exclusion set by the seller (%s)"
 msgstr "un'esclusione stabilita dal venditore (%s)"
 
 #. translators: %s: the reasons, e.g. "a statutory exception (…); a statutory exception that applies because you expressly agreed to it at checkout (…)".
-#: src/Frontend/ExemptionNoteRenderer.php:152
+#: src/Frontend/ExemptionNoteRenderer.php:154
 #, php-format
 msgid "The right of withdrawal does not apply to this order: every item falls under %s."
 msgstr "Il diritto di recesso non si applica a questo ordine: ogni articolo rientra in %s."
+
+#. translators: %s: the reasons, as in the sentence for a whole order. Shown once the other products were withdrawn or refunded.
+#: src/Frontend/ExemptionNoteRenderer.php:156
+#, php-format
+msgid "Nothing else in this order can be withdrawn: every remaining item falls under %s."
+msgstr "Nient'altro in questo ordine può essere oggetto di recesso: ogni articolo rimasto rientra in %s."
 
 #: src/Frontend/FluentCartPortal.php:172
 msgid "Changed your mind? You can exercise your right of withdrawal on eligible orders."
