@@ -181,6 +181,7 @@ final class TimestampService {
 			return;
 		}
 		$repo = new TimestampRepository();
+		$this->reconcile_legacy_opentimestamps( $repo, 50 );
 		foreach ( $repo->pending( 20 ) as $stamp ) {
 			// Each proof is upgraded with the provider that created it, not with whichever
 			// provider is configured now (the merchant may have switched since).
@@ -199,6 +200,32 @@ final class TimestampService {
 		// unreachable at confirm time), so a transient outage never leaves evidence
 		// permanently un-anchored.
 		$this->retry_unstamped( $provider, 10 );
+	}
+
+	/**
+	 * Hold OpenTimestamps proofs stored by 1.4.2 to the same test as new ones: a Bitcoin attestation.
+	 *
+	 * Reads only the stored bytes (no network). A proof that contains a Bitcoin attestation keeps
+	 * its confirmed state and gets its block height; one that does not goes back to pending, with
+	 * its bytes kept, and the normal upgrade completes it later. Bounded per run; handled rows
+	 * leave the selection, so the job ends by itself.
+	 *
+	 * @param TimestampRepository $repo  Repository.
+	 * @param int                 $limit Max rows per run.
+	 * @return int Rows put back to pending.
+	 */
+	public function reconcile_legacy_opentimestamps( TimestampRepository $repo, int $limit = 50 ): int {
+		$reset = 0;
+		foreach ( $repo->legacy_confirmed_without_height( $limit ) as $row ) {
+			$height = OpenTimestampsProvider::bitcoin_height( (string) ( $row['proof_blob'] ?? '' ) );
+			if ( null !== $height ) {
+				$repo->set_block( (int) $row['id'], $height );
+			} else {
+				$repo->mark_pending( (int) $row['id'] );
+				++$reset;
+			}
+		}
+		return $reset;
 	}
 
 	/**

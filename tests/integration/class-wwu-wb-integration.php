@@ -48,6 +48,7 @@ final class WWU_WB_Integration {
 		'migration_failure'    => 'suite_migration_failure',
 		'receipt_retry'        => 'suite_receipt_retry',
 		'retention_sweep'      => 'suite_retention_sweep',
+		'timestamp_legacy'     => 'suite_timestamp_legacy',
 	);
 
 	/**
@@ -2108,6 +2109,60 @@ final class WWU_WB_Integration {
 
 		false === $saved ? delete_option( 'webwakeupwdb_settings' ) : update_option( 'webwakeupwdb_settings', $saved );
 		\WebWakeUpWdb\WithdrawalButton\Core\Settings::flush();
+		return $tests;
+	}
+
+	/**
+	 * Suite: OpenTimestamps proofs stored as confirmed by 1.4.2 are held to the Bitcoin-attestation test (M11).
+	 *
+	 * @return array
+	 */
+	private function suite_timestamp_legacy(): array {
+		global $wpdb;
+		$tests = array();
+		$repo  = new \WebWakeUpWdb\WithdrawalButton\Timestamp\TimestampRepository();
+		$svc   = new \WebWakeUpWdb\WithdrawalButton\Timestamp\TimestampService();
+		$table = \WebWakeUpWdb\WithdrawalButton\Storage\Database\TimestampTable::name();
+		$tag   = "\x05\x88\x96\x0d\x73\xd7\x19\x01";
+		$good  = "\x00junk" . $tag . "\x03" . "\xc0\xc4\x2b";
+		$pend  = "\x00pending calendar reply, no attestation";
+		$calls = 0;
+		$guard = static function ( $pre ) use ( &$calls ) {
+			++$calls;
+			return new \WP_Error( 'blocked', 'no network in this test' );
+		};
+		add_filter( 'pre_http_request', $guard );
+
+		$mk = function ( string $provider, string $blob, ?int $block ) use ( $repo, $wpdb, $table ) {
+			$id = $repo->insert( 999000 + wp_rand( 1, 99999 ), str_repeat( 'a', 64 ), str_repeat( 'b', 32 ), $provider, $blob );
+			$repo->mark_confirmed( $id, $blob, $block );
+			return $id;
+		};
+		$p1 = $mk( 'opentimestamps', $pend, null );
+		$p2 = $mk( 'opentimestamps', $pend, null );
+		$p3 = $mk( 'opentimestamps', $pend, null );
+		$g1 = $mk( 'opentimestamps', $good, null );
+		$ok = $mk( 'opentimestamps', $good, 713280 );
+		$r1 = $mk( 'rfc3161', 'DER-token-bytes', null );
+		$st = static function ( int $id ) use ( $wpdb, $table ) {
+			return $wpdb->get_row( $wpdb->prepare( "SELECT status, bitcoin_block, proof_blob, confirmed_at FROM {$table} WHERE id = %d", $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		};
+
+		$n1 = $svc->reconcile_legacy_opentimestamps( $repo, 2 );
+		$n2 = $svc->reconcile_legacy_opentimestamps( $repo, 2 );
+		$n3 = $svc->reconcile_legacy_opentimestamps( $repo, 2 );
+		$tests[] = $this->assert( 'legacy_ots.bounded_and_finishes', 3 === $n1 + $n2 + $n3 && 0 === $n3, 'Batches of two put the three pending-only proofs back to pending and then stop (' . $n1 . ', ' . $n2 . ', ' . $n3 . ').' );
+		$a = $st( $p1 );
+		$tests[] = $this->assert( 'legacy_ots.pending_back', 'pending' === $a['status'] && $pend === $a['proof_blob'] && null === $a['confirmed_at'], 'A pending-only proof returns to pending and keeps its stored bytes.' );
+		$b = $st( $g1 );
+		$tests[] = $this->assert( 'legacy_ots.genuine_kept', 'confirmed' === $b['status'] && 713280 === (int) $b['bitcoin_block'] && $good === $b['proof_blob'], 'A proof with a Bitcoin attestation stays confirmed and gets its block height.' );
+		$c = $st( $r1 );
+		$d = $st( $ok );
+		$tests[] = $this->assert( 'legacy_ots.rfc3161_untouched', 'confirmed' === $c['status'] && null === $c['bitcoin_block'] && 'DER-token-bytes' === $c['proof_blob'] && 'confirmed' === $d['status'] && 713280 === (int) $d['bitcoin_block'], 'An RFC 3161 proof and an already-complete OpenTimestamps proof are left alone.' );
+		$tests[] = $this->assert( 'legacy_ots.no_network', 0 === $calls, 'The reconciliation sends nothing to outside services.' );
+
+		remove_filter( 'pre_http_request', $guard );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id IN ( %d, %d, %d, %d, %d, %d )", $p1, $p2, $p3, $g1, $ok, $r1 ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return $tests;
 	}
 
