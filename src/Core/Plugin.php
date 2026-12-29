@@ -179,6 +179,7 @@ final class Plugin {
 
 		// No-JavaScript fallback flow (admin-post handlers).
 		( new \WebWakeUpWdb\WithdrawalButton\Frontend\NoScriptFlow() )->register();
+		( new \WebWakeUpWdb\WithdrawalButton\Frontend\GuestLookupFallback() )->register();
 
 		// Durable-medium acknowledgement: listens on webwakeupwdb_withdrawal_confirmed.
 		( new ConfirmationDispatcher() )->register();
