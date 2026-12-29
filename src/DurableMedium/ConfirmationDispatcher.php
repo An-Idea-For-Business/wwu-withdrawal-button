@@ -48,6 +48,13 @@ final class ConfirmationDispatcher {
 	private const MAX_RETRIES = 3;
 
 	/**
+	 * Option prefix of the marker for an acknowledgement still waiting for delivery.
+	 *
+	 * @var string
+	 */
+	private const MARKER_PREFIX = 'webwakeupwdb_receipt_wait_';
+
+	/**
 	 * Wire the listener.
 	 *
 	 * @return void
@@ -217,6 +224,7 @@ final class ConfirmationDispatcher {
 			return false;
 		}
 		$adapter->set_meta( $order->order_ref, 'receipt_sent_' . $request_uid, 1 );
+		delete_option( self::MARKER_PREFIX . $request_uid );
 		$failed = get_transient( 'webwakeupwdb_mail_failed' );
 		if ( ( $failed['uid'] ?? '' ) === $request_uid ) {
 			delete_transient( 'webwakeupwdb_mail_failed' );
@@ -264,9 +272,36 @@ final class ConfirmationDispatcher {
 		$args = array( $uid, $order->platform, $order->order_ref, $attempt );
 		if ( $attempt <= self::MAX_RETRIES && ( wp_next_scheduled( self::RETRY_HOOK, $args )
 			|| wp_schedule_single_event( time() + ( 5 * MINUTE_IN_SECONDS * $attempt ), self::RETRY_HOOK, $args ) ) ) {
+			// Outstanding delivery, kept apart from the cron event: a temporary deactivation
+			// clears the event, and activation schedules it again from this marker (ids only).
+			update_option( self::MARKER_PREFIX . $uid, array( 'platform' => $order->platform, 'ref' => $order->order_ref, 'attempt' => $attempt ), false );
 			return;
 		}
+		delete_option( self::MARKER_PREFIX . $uid );
 		$adapter->add_note( $order->order_ref, __( 'Withdrawal email delivery failed. Please resend the acknowledgement manually.', 'wwu-withdrawal-button' ) . ' ' . $uid );
+	}
+
+	/**
+	 * Schedule again the acknowledgement retries that lost their event (the plugin was deactivated
+	 * in the meantime). Runs on activation.
+	 *
+	 * @return void
+	 */
+	public static function requeue(): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- this plugin's own options, normally none.
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT 200", $wpdb->esc_like( self::MARKER_PREFIX ) . '%' ) );
+		foreach ( (array) $names as $name ) {
+			$marker = get_option( (string) $name );
+			$uid    = substr( (string) $name, strlen( self::MARKER_PREFIX ) );
+			if ( ! is_array( $marker ) || '' === $uid ) {
+				continue;
+			}
+			$args = array( $uid, (string) ( $marker['platform'] ?? '' ), (string) ( $marker['ref'] ?? '' ), (int) ( $marker['attempt'] ?? 1 ) );
+			if ( $args[3] >= 1 && $args[3] <= self::MAX_RETRIES && ! wp_next_scheduled( self::RETRY_HOOK, $args ) ) {
+				wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RETRY_HOOK, $args );
+			}
+		}
 	}
 
 	/**
@@ -281,6 +316,7 @@ final class ConfirmationDispatcher {
 	public function retry( string $uid, string $platform, string $ref, int $attempt ): void {
 		$adapter = Services::instance()->platforms->get( $platform );
 		if ( ! $adapter || $attempt < 1 || $attempt > self::MAX_RETRIES || $adapter->get_meta( $ref, 'receipt_sent_' . $uid ) ) {
+			delete_option( self::MARKER_PREFIX . $uid );
 			return;
 		}
 		$order   = $adapter->get_order( $ref );

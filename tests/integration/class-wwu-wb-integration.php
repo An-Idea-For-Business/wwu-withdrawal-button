@@ -46,6 +46,7 @@ final class WWU_WB_Integration {
 		'fluentcart_cancel'    => 'suite_fluentcart_cancel',
 		'log_erasure'          => 'suite_log_erasure',
 		'migration_failure'    => 'suite_migration_failure',
+		'receipt_retry'        => 'suite_receipt_retry',
 	);
 
 	/**
@@ -1970,6 +1971,61 @@ final class WWU_WB_Integration {
 		$root->query( "DROP USER IF EXISTS 'wwulim'@'%'" );
 		$root->close();
 		false === $saved ? delete_option( $migr::OPTION_DB_VERSION ) : update_option( $migr::OPTION_DB_VERSION, $saved );
+		return $tests;
+	}
+
+	/**
+	 * Suite: an acknowledgement that failed to send survives a temporary deactivation (M12).
+	 *
+	 * @return array
+	 */
+	private function suite_receipt_retry(): array {
+		$tests   = array();
+		$adapter = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'woocommerce' );
+		$hook    = \WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher::RETRY_HOOK;
+		$order   = wc_create_order();
+		$order->set_billing_email( 'ack@example.com' );
+		$order->set_billing_country( 'IT' );
+		$order->set_billing_first_name( 'Ack' );
+		$order->save();
+		$ref   = (string) $order->get_id();
+		$uid   = wp_generate_uuid4();
+		$stmt  = array( 'name' => 'Ack Test', 'order_ref' => $ref, 'email' => 'ack@example.com', 'reason' => '', 'products' => array(), 'product_quantities' => array() );
+		$log   = new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository();
+		$id    = $log->append( array( 'request_uid' => $uid, 'platform' => 'woocommerce', 'order_ref' => $ref, 'customer_email' => 'ack@example.com', 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt, 'submitted_at' => gmdate( 'Y-m-d\TH:i:s\Z' ) ), 'ip_address' => '203.0.113.9' ) );
+		$sent  = 0;
+		$mode  = false;
+		$count = static function ( $pre, $atts ) use ( &$sent, &$mode ) {
+			if ( in_array( 'ack@example.com', (array) $atts['to'], true ) || 'ack@example.com' === $atts['to'] ) {
+				$sent += $mode ? 1 : 0;
+			}
+			return $mode;
+		};
+		add_filter( 'pre_wp_mail', $count, 10, 2 );
+		$d = new \WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher();
+
+		$mode = false;
+		$ok   = $d->dispatch( $uid, $adapter->get_order( $ref ), \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalRequest::from_stored( $stmt ), $id, $adapter, 0 );
+		$args = array( $uid, 'woocommerce', $ref, 1 );
+		$tests[] = $this->assert( 'receipt.failed_and_scheduled', false === $ok && false !== wp_next_scheduled( $hook, $args ) && 0 === $sent, 'The first mail fails and one retry is scheduled.' );
+
+		// Temporary deactivation clears the event; activation puts it back.
+		\WebWakeUpWdb\WithdrawalButton\Core\Install::deactivate( false );
+		$tests[] = $this->assert( 'receipt.cleared_by_deactivation', false === wp_next_scheduled( $hook, $args ), 'Deactivation removes the cron event.' );
+		\WebWakeUpWdb\WithdrawalButton\Core\Install::setup_site();
+		$tests[] = $this->assert( 'receipt.rescheduled_on_activation', false !== wp_next_scheduled( $hook, $args ), 'Activation schedules the retry again.' );
+
+		// Mail works again: the retry sends exactly one acknowledgement.
+		$mode = true;
+		$d->retry( $uid, 'woocommerce', $ref, 1 );
+		$d->retry( $uid, 'woocommerce', $ref, 1 );
+		$tests[] = $this->assert( 'receipt.exactly_one', 1 === $sent, 'After the shop is back, exactly one acknowledgement is delivered (' . $sent . ').' );
+		\WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher::requeue();
+		$tests[] = $this->assert( 'receipt.marker_cleared', false === get_option( 'webwakeupwdb_receipt_wait_' . $uid, false ) && false === wp_next_scheduled( $hook, array( $uid, 'woocommerce', $ref, 2 ) ), 'The outstanding marker is gone once it is delivered, so activation does not schedule it again.' );
+
+		remove_filter( 'pre_wp_mail', $count, 10 );
+		wp_unschedule_hook( $hook );
+		$order->delete( true );
 		return $tests;
 	}
 
