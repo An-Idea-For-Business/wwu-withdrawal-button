@@ -1568,7 +1568,8 @@ final class WWU_WB_Integration {
 			return array( $this->skip( 'fluentcart_cancel', 'Needs FluentCart.' ) );
 		}
 		$tests   = array();
-		$adapter = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->platforms->get( 'fluentcart' );
+		// A fresh adapter: the shared one keeps a per-request order cache that earlier suites have filled.
+		$adapter = new \WebWakeUpWdb\WithdrawalButton\Platform\FluentCartAdapter();
 		$cust    = \FluentCart\App\Models\Customer::query()->create( array( 'email' => 'cancel@example.com', 'first_name' => 'C', 'last_name' => 'X' ) );
 		$ids     = array();
 		$make    = function ( array $sub ) use ( $cust, &$ids ) {
