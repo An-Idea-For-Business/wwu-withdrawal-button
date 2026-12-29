@@ -3,8 +3,8 @@
  * Migration 6 — index for the evidence listings (event, id).
  *
  * The Requests dashboard and the evidence views filter the log by `event` and page by id;
- * without an index that is a full scan of the table on every view. dbDelta adds the missing
- * key and leaves existing rows and keys untouched.
+ * without an index that is a full scan of the table on every view. Repair only plugin-owned index
+ * definitions and leave existing rows and unrelated keys untouched.
  *
  * @package WebWakeUpWdb\WithdrawalButton
  */
@@ -31,7 +31,7 @@ final class Migration_6 {
 	 */
 	public static function up(): bool {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-		dbDelta( LogTable::create_sql() );
+		LogTable::upgrade();
 		return LogTable::has_schema( array( 'idx_event' ), array() );
 	}
 }

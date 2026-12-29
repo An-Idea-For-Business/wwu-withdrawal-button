@@ -282,25 +282,34 @@ final class ConfirmationDispatcher {
 	}
 
 	/**
-	 * Schedule again the acknowledgement retries that lost their event (the plugin was deactivated
-	 * in the meantime). Runs on activation.
+	 * Restore missing receipt events on activation and during the daily sweep.
 	 *
+	 * @param bool $restart Restart the scan after deactivation cleared every event.
 	 * @return void
 	 */
-	public static function requeue(): void {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- this plugin's own options, normally none.
-		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT 200", $wpdb->esc_like( self::MARKER_PREFIX ) . '%' ) );
-		foreach ( (array) $names as $name ) {
-			$marker = get_option( (string) $name );
-			$uid    = substr( (string) $name, strlen( self::MARKER_PREFIX ) );
-			if ( ! is_array( $marker ) || '' === $uid ) {
-				continue;
+	public static function requeue( bool $restart = false ): void {
+		$cursor = 'webwakeupwdb_receipt_cursor';
+		if ( $restart ) {
+			delete_option( $cursor );
+		}
+		$more = \WebWakeUpWdb\WithdrawalButton\Storage\OptionBatch::scan(
+			self::MARKER_PREFIX,
+			$cursor,
+			200,
+			static function ( string $name ): void {
+				$marker = get_option( $name );
+				$uid    = substr( $name, strlen( self::MARKER_PREFIX ) );
+				if ( ! is_array( $marker ) || '' === $uid ) {
+					return;
+				}
+				$args = array( $uid, (string) ( $marker['platform'] ?? '' ), (string) ( $marker['ref'] ?? '' ), (int) ( $marker['attempt'] ?? 1 ) );
+				if ( $args[3] >= 1 && $args[3] <= self::MAX_RETRIES && ! wp_next_scheduled( self::RETRY_HOOK, $args ) ) {
+					wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RETRY_HOOK, $args );
+				}
 			}
-			$args = array( $uid, (string) ( $marker['platform'] ?? '' ), (string) ( $marker['ref'] ?? '' ), (int) ( $marker['attempt'] ?? 1 ) );
-			if ( $args[3] >= 1 && $args[3] <= self::MAX_RETRIES && ! wp_next_scheduled( self::RETRY_HOOK, $args ) ) {
-				wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RETRY_HOOK, $args );
-			}
+		);
+		if ( $more ) {
+			wp_schedule_single_event( time() + ( 5 * MINUTE_IN_SECONDS ), \WebWakeUpWdb\WithdrawalButton\Core\ConsentRetention::CRON_HOOK );
 		}
 	}
 
@@ -315,7 +324,10 @@ final class ConfirmationDispatcher {
 	 */
 	public function retry( string $uid, string $platform, string $ref, int $attempt ): void {
 		$adapter = Services::instance()->platforms->get( $platform );
-		if ( ! $adapter || $attempt < 1 || $attempt > self::MAX_RETRIES || $adapter->get_meta( $ref, 'receipt_sent_' . $uid ) ) {
+		if ( ! $adapter ) {
+			return; // Keep the marker so the daily sweep can retry when the platform returns.
+		}
+		if ( $attempt < 1 || $attempt > self::MAX_RETRIES || $adapter->get_meta( $ref, 'receipt_sent_' . $uid ) ) {
 			delete_option( self::MARKER_PREFIX . $uid );
 			return;
 		}

@@ -160,6 +160,7 @@ This release changes behaviour in several places, so read the points marked "Cha
 
 **Fixes also present in 1.4.2**
 * Shops that store WooCommerce orders as posts (not HPOS): the daily retention job read the same hundred oldest orders at every run and never erased the IP address from the consents of the others. It now reads only the orders that still have one to erase.
+* FluentCart: an order opened once with leading zeros in its number (004 for 4) kept a separate withdrawal record. The records are joined during the update.
 * A statement is confirmed on the order as it is at that moment: if a chosen product was replaced, or everything left became exempt, the customer is asked to start again.
 * A subscription switched to a product the order never sold is left to the merchant instead of being cancelled automatically.
 * The order email of a block checkout paid at once had no withdrawal link (the order was read while still pending); orders are now read again after they change, on the three platforms.

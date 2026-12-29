@@ -49,10 +49,10 @@ function webwakeupwdb_uninstall_cleanup_site(): void {
 	}
 
 	// Any other configuration option of the plugin (everything except the signing secret, the
-	// FluentCart per-order records and the evidence still waiting to be written, which follow
-	// the erase choice below).
+	// FluentCart per-order records and the work still waiting: evidence to write, receipts to send,
+	// order copies to erase. They follow the erase choice below).
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_fc\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_evidence\\_%' AND option_name <> 'webwakeupwdb_secret'" );
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_fc\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_evidence\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_receipt\\_wait\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_erase\\_copy\\_%' AND option_name <> 'webwakeupwdb_secret'" );
 
 	// Cached values (they would expire on their own, but nothing would read them again).
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -74,8 +74,8 @@ function webwakeupwdb_uninstall_cleanup_site(): void {
 		$wpdb->query( "DROP TABLE IF EXISTS {$log_table}" );
 		$wpdb->query( "DROP TABLE IF EXISTS {$ts_table}" );
 
-		// FluentCart per-order records (options).
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_fc\\_%' OR option_name LIKE 'webwakeupwdb\\_evidence\\_%'" );
+		// FluentCart per-order records and the waiting work (options).
+		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_fc\\_%' OR option_name LIKE 'webwakeupwdb\\_evidence\\_%' OR option_name LIKE 'webwakeupwdb\\_receipt\\_wait\\_%' OR option_name LIKE 'webwakeupwdb\\_erase\\_copy\\_%'" );
 		// Order meta: WooCommerce (posts storage and HPOS, with the block checkout's own fields) and
 		// Easy Digital Downloads. Only keys that start with the plugin's prefix on that platform.
 		$woo_keys = "meta_key LIKE '\\_webwakeupwdb\\_%' OR meta_key LIKE '\\_wc\\_other/webwakeupwdb/%'";

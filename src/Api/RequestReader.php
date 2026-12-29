@@ -109,10 +109,14 @@ final class RequestReader {
 			$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} t WHERE {$where_sql}", ...$args ) );
 		}
 
+		// A failed upgrade may have added just one of the two columns.
+		$columns   = LogTable::columns();
+		$erasure   = in_array( 'erased_by', $columns, true ) ? ', t.erased_by' : '';
+		$erasure  .= in_array( 'erased_at', $columns, true ) ? ', t.erased_at' : '';
 		$page_args = array_merge( $args, array( $per_page, $offset ) );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders
 		$db_rows = $wpdb->get_results(
-			$wpdb->prepare( "SELECT t.id, t.request_uid, t.platform, t.order_ref, t.payload_json, t.created_at, t.erased_by, t.erased_at FROM {$table} t WHERE {$where_sql} ORDER BY t.id DESC LIMIT %d OFFSET %d", ...$page_args ),
+			$wpdb->prepare( "SELECT t.id, t.request_uid, t.platform, t.order_ref, t.payload_json, t.created_at{$erasure} FROM {$table} t WHERE {$where_sql} ORDER BY t.id DESC LIMIT %d OFFSET %d", ...$page_args ),
 			ARRAY_A
 		);
 		$db_rows = is_array( $db_rows ) ? $db_rows : array();
@@ -270,7 +274,7 @@ final class RequestReader {
 			'country'       => (string) ( $payload['country'] ?? '' ),
 			// Null once the statement is erased at the end of the retention period.
 			'within_window' => LogRepository::is_erased( $row ) ? null : (bool) ( $payload['within_window'] ?? true ),
-			'erased_at'     => LogRepository::is_erased( $row ) ? $this->iso( (string) ( $row['erased_at'] ?? '' ) ) : null,
+			'erased_at'     => LogRepository::is_erased( $row ) && ! empty( $row['erased_at'] ) ? $this->iso( (string) $row['erased_at'] ) : null,
 			'created_at'    => $this->iso( (string) ( $row['created_at'] ?? '' ) ),
 		);
 	}

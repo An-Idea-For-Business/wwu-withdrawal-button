@@ -107,6 +107,7 @@ final class ConsentRetention {
 		// Record that the sweep ran (for the exemptions status panel).
 		update_option( 'webwakeupwdb_consent_last_purge', gmdate( 'c' ), false );
 		\WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::requeue();
+		\WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher::requeue();
 
 		$years  = (int) ( Settings::main()['retention_years'] ?? 10 );
 		$years  = max( 1, min( 30, $years ) );

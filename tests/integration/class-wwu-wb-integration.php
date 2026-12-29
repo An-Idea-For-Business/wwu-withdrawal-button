@@ -65,6 +65,10 @@ final class WWU_WB_Integration {
 		'platform_compat'      => 'suite_platform_compat',
 		'capped_lookup'        => 'suite_capped_lookup',
 		'css_parser'           => 'suite_css_parser',
+		'alias_migration'      => 'suite_alias_migration',
+		'retention_recovery'   => 'suite_retention_recovery',
+		'receipt_backlog'      => 'suite_receipt_backlog',
+		'partial_schema'       => 'suite_partial_schema',
 	);
 
 	/**
@@ -2233,10 +2237,10 @@ final class WWU_WB_Integration {
 		$rows['v1_sub']  = $this->raw_log_row( array( 'uid' => $uid_b, 'ref' => $oref, 'event' => 'statement_submitted', 'payload' => array( 'statement' => $stmt, 'user_agent' => 'UA' ), 'created' => $old, 'version' => 1, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
 		$rows['v1_conf'] = $this->raw_log_row( array( 'uid' => $uid_a, 'ref' => $oref, 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt, 'within_window' => true, 'order_number' => 'N-1' ), 'created' => $old, 'version' => 1, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
 		$rows['v1_fail'] = $this->raw_log_row( array( 'uid' => $uid_a, 'ref' => $oref, 'event' => 'receipt_failed', 'payload' => array( 'reason' => 'rejected ' . $secret['email'] ), 'created' => $old, 'version' => 1, 'email' => $secret['email'] ) );
-		$rows['v2_conf'] = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => '4243', 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => '', 'ip' => '' ) );
+		$rows['v2_conf'] = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => $oref, 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => '', 'ip' => '' ) );
 		$rows['consent'] = $this->raw_log_row( array( 'uid' => 'consent-4244', 'ref' => '4244', 'event' => 'exemption_consent', 'payload' => array( 'entries' => array( array( 'text_hash' => 'abc' ) ) ), 'created' => $old, 'version' => 2, 'email' => $secret['email'] ) );
 		$rows['recent']  = $repo->append( array( 'request_uid' => wp_generate_uuid4(), 'platform' => 'woocommerce', 'order_ref' => '4245', 'customer_email' => 'recent@example.com', 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'ip_address' => '203.0.113.9' ) );
-		$rows['v2_last'] = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => '4246', 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
+		$rows['v2_last'] = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => $oref, 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
 		$expired = array( 'v1_sub', 'v1_conf', 'v1_fail', 'v2_conf', 'v2_last' );
 		$tests[] = $this->assert( 'erase.rows_written', 0 === $repo->verify_chain(), 'Rows written under chain versions 1 and 2 and the current one verify in full before the job.' );
 
@@ -2358,10 +2362,10 @@ final class WWU_WB_Integration {
 			}
 			return $repo->append_once( array( 'request_uid' => wp_generate_uuid4(), 'platform' => '', 'order_ref' => '', 'event' => 'retention_erased', 'payload' => array( 'rows' => $list, 'cutoff' => gmdate( 'Y-m-d\TH:i:s\Z', $cutoff ) ) ) );
 		};
-		$mk = function ( int $n ) use ( $old, $stmt, $secret ) {
+		$mk = function ( int $n ) use ( $old, $stmt, $secret, $oref ) {
 			$out = array();
 			for ( $i = 0; $i < $n; $i++ ) {
-				$out[] = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => (string) ( 5000 + $i ), 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
+				$out[] = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => $oref, 'event' => 'confirmed', 'payload' => array( 'statement' => $stmt ), 'created' => $old, 'version' => 2, 'email' => $secret['email'], 'ip' => '203.0.113.9' ) );
 			}
 			return $out;
 		};
@@ -2445,7 +2449,7 @@ final class WWU_WB_Integration {
 		$tests[] = $this->assert( 'erase.more_events_than_cache', 14 === $n && 0 === $repo->verify_chain(), 'Seven erasure events for fourteen rows verify (erased ' . $n . ').' );
 		$wpdb->update( $table, array( 'order_ref' => '777' ), array( 'id' => $many[1] ) );
 		$tests[] = $this->assert( 'erase.damage_found_after_eviction', $many[1] === $repo->verify_chain(), 'A changed row among them is reported.' );
-		$wpdb->update( $table, array( 'order_ref' => '5001' ), array( 'id' => $many[1] ) );
+		$wpdb->update( $table, array( 'order_ref' => $oref ), array( 'id' => $many[1] ) );
 		$tests[] = $this->assert( 'erase.more_events_restored', 0 === $repo->verify_chain(), 'Restoring it makes the chain intact.' );
 
 		// A queued retry copy past the horizon is removed, a recent one stays.
@@ -3080,5 +3084,208 @@ final class WWU_WB_Integration {
 			$error = $e->getMessage();
 		}
 		return array( $this->assert( 'css_parser.rules_are_text', false !== strpos( $text, 'color: red' ), 'An order email sent after a receipt PDF can still be styled. ' . $error ) );
+	}
+
+	/** Padded FluentCart options and immutable evidence must resolve to one order (E). */
+	private function suite_alias_migration(): array {
+		global $wpdb;
+		$tests  = array();
+		$table  = \WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable::name();
+		$base   = (int) $wpdb->get_var( "SELECT COALESCE(MAX(id),0) FROM {$table}" );
+		$prefix = 'webwakeupwdb_fc_';
+		$id     = (string) wp_rand( 100000000, 999999999 );
+		$alias  = '00' . $id;
+		$uid    = wp_generate_uuid4();
+		$second = wp_generate_uuid4();
+		$migr   = \WebWakeUpWdb\WithdrawalButton\Storage\Database\Migrations\Migration_7::class;
+		try {
+			$this->raw_log_row( array(
+				'uid' => $uid, 'platform' => 'fluentcart', 'ref' => $alias, 'event' => 'confirmed', 'created' => gmdate( 'Y-m-d H:i:s' ),
+				'payload' => array( 'statement' => array( 'products' => array( 'Book' ), 'product_qty' => array( 'Book' => 1 ) ) ),
+			) );
+			update_option( $prefix . $alias, array( 'confirmed_uid' => $uid, 'status' => 'pending' ), false );
+			$ok = $migr::up();
+			$state = get_option( $prefix . $id );
+			$tests[] = $this->assert( 'alias.moved', $ok && false === get_option( $prefix . $alias ) && $uid === $state['confirmed_uid'] && array( 'Book' => 1 ) === $state['withdrawn'], 'Legacy quantities come from the original padded evidence.' );
+			update_option( $prefix . '0' . $id, array( 'confirmed_uid' => $second, 'withdrawn' => array( 'Book' => 2, 'Pen' => 1 ), 'locale' => 'it_IT' ), false );
+			$ok = $migr::up() && $migr::up();
+			$state = get_option( $prefix . $id );
+			$tests[] = $this->assert( 'alias.merged_once', $ok && $uid === $state['confirmed_uid'] && isset( $state['legacy_confirmed_uids'][ $second ] ) && array( 'Book' => 3, 'Pen' => 1 ) === $state['withdrawn'] && 'it_IT' === $state['locale'], 'Both confirmations survive and rerunning migration does not add the quantities twice.' );
+			update_option( $prefix . '0000' . $id, array( 'confirmed_uid' => $second ), false );
+			$tests[] = $this->assert( 'alias.no_evidence', $migr::up() && $state['withdrawn'] === get_option( $prefix . $id )['withdrawn'], 'A duplicate UID without a log row cannot replace known partial totals with a whole-order withdrawal.' );
+			update_option( $prefix . '000' . $id, array( 'confirmed_uid' => wp_generate_uuid4(), 'withdrawn' => array() ), false );
+			$tests[] = $this->assert( 'alias.whole', $migr::up() && array() === get_option( $prefix . $id )['withdrawn'] && 0 === ( new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository() )->verify_chain(), 'A whole-order withdrawal stays closed without rewriting evidence.' );
+		} finally {
+			foreach ( array( '', '0', '00', '000', '0000' ) as $zeros ) {
+				delete_option( $prefix . $zeros . $id );
+			}
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id > %d", $base ) );
+			delete_transient( 'webwakeupwdb_chain_status' );
+		}
+		return $tests;
+	}
+
+	/** Preserve legacy totals and recover copies after the platform comes back (F, I). */
+	private function suite_retention_recovery(): array {
+		global $wpdb;
+		$tests    = array();
+		$services = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance();
+		$registry = $services->platforms;
+		$adapter  = $registry->get( 'woocommerce' );
+		$job      = new \WebWakeUpWdb\WithdrawalButton\Storage\LogErasure();
+		$repo     = new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository();
+		$table    = \WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable::name();
+		$base     = (int) $wpdb->get_var( "SELECT COALESCE(MAX(id),0) FROM {$table}" );
+		$cutoff   = time() - 10 * YEAR_IN_SECONDS;
+		$old      = gmdate( 'Y-m-d H:i:s', $cutoff - YEAR_IN_SECONDS );
+		$order    = wc_create_order();
+		$ref      = (string) $order->get_id();
+		$uid      = wp_generate_uuid4();
+		$pending  = wp_generate_uuid4();
+		$payload  = array( 'statement' => array( 'name' => 'Example', 'products' => array( 'Book' ), 'product_quantities' => array( 'Book' => 1 ) ) );
+		$marker   = '';
+		try {
+			// One of three units withdrawn by a version that kept no totals.
+			$adapter->batch_meta( $ref, array( 'confirmed_uid' => $uid ) );
+			$this->raw_log_row( array( 'uid' => $uid, 'ref' => $ref, 'event' => 'confirmed', 'payload' => $payload, 'created' => $old, 'version' => 1 ) );
+			$job->run( $cutoff );
+			$normalized        = $adapter->get_order( $ref );
+			$normalized->items = array( array( 'product_id' => 0, 'name' => 'Book', 'qty' => 3 ) );
+			$scope             = new \WebWakeUpWdb\WithdrawalButton\Domain\WithdrawalScope( $adapter, $normalized );
+			$tests[] = $this->assert( 'recovery.remaining', 2 === ( $scope->choices()['Book']['qty'] ?? 0 ) && array( 'Book' => 1 ) === $adapter->get_meta( $ref, 'withdrawn' ) && $repo::is_erased( $repo->find( $uid, 'confirmed' ) ) && 0 === $repo->verify_chain(), 'Two of three units remain available after erasure and the chain still verifies.' );
+
+			// The platform is switched off when an abandoned statement expires.
+			$adapter->batch_meta( $ref, array( 'pending' => array( 'request_uid' => $pending ) + $payload, 'recovery_' . $pending => $payload ) );
+			$this->raw_log_row( array( 'uid' => $pending, 'ref' => $ref, 'event' => 'statement_submitted', 'payload' => $payload, 'created' => $old ) );
+			$services->platforms = new \WebWakeUpWdb\WithdrawalButton\Platform\PlatformRegistry( array() );
+			$job->run( $cutoff );
+			$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'webwakeupwdb_erase_copy_' ) . '%' ) );
+			foreach ( $names as $name ) {
+				if ( $pending === ( get_option( $name )['request_uid'] ?? '' ) ) {
+					$marker = $name;
+					break;
+				}
+			}
+			$tests[] = $this->assert( 'recovery.references_only', '' !== $marker && $repo::is_erased( $repo->find( $pending, 'statement_submitted' ) ) && array( 'platform' => 'woocommerce', 'order_ref' => $ref, 'request_uid' => $pending ) == get_option( $marker ), 'The row is erased and the retry holds three identifiers only.' );
+			$services->platforms = $registry;
+			$adapter->set_meta( $ref, 'pending', array( 'request_uid' => $uid ) );
+			$job->run( $cutoff );
+			$tests[] = $this->assert( 'recovery.cleared', '' !== $marker && false === get_option( $marker ) && empty( $adapter->get_meta( $ref, 'recovery_' . $pending ) ) && $uid === ( $adapter->get_meta( $ref, 'pending' )['request_uid'] ?? '' ), 'A later sweep clears the old recovery copy and preserves the newer pending UID.' );
+
+			// One of two confirmations was altered: the sound one is erased all the same and the order is closed.
+			$adapter->batch_meta( $ref, array( 'withdrawn' => '', 'pending' => array() ) );
+			$sound = wp_generate_uuid4();
+			$bad   = $this->raw_log_row( array( 'uid' => wp_generate_uuid4(), 'ref' => $ref, 'event' => 'confirmed', 'payload' => $payload, 'created' => $old ) );
+			$this->raw_log_row( array( 'uid' => $sound, 'ref' => $ref, 'event' => 'confirmed', 'payload' => $payload, 'created' => $old ) );
+			$wpdb->update( $table, array( 'payload_json' => '{}' ), array( 'id' => $bad ) );
+			$job->run( $cutoff );
+			$tests[] = $this->assert( 'recovery.altered_sibling', array() === $adapter->get_meta( $ref, 'withdrawn' ) && $repo::is_erased( $repo->find( $sound, 'confirmed' ) ), 'Altered evidence neither supplies totals nor blocks the erasure of the rest.' );
+
+			// Personal data does not outlive its period because the shop deleted the order.
+			$missing = wp_generate_uuid4();
+			$this->raw_log_row( array( 'uid' => $missing, 'ref' => '999999999', 'event' => 'confirmed', 'payload' => $payload, 'created' => $old ) );
+			$job->run( $cutoff );
+			$tests[] = $this->assert( 'recovery.missing_order', $repo::is_erased( $repo->find( $missing, 'confirmed' ) ), 'A deleted order does not keep the statement for ever.' );
+		} finally {
+			$services->platforms = $registry;
+			if ( $marker ) {
+				delete_option( $marker );
+			}
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id > %d", $base ) );
+			delete_transient( 'webwakeupwdb_chain_status' );
+			$order->delete( true );
+			$adapter->flush();
+		}
+		return $tests;
+	}
+
+	/** Receipt recovery advances past outstanding markers and wraps on the daily sweep (G). */
+	private function suite_receipt_backlog(): array {
+		$dispatcher = \WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher::class;
+		$hook       = $dispatcher::RETRY_HOOK;
+		$prefix     = 'webwakeupwdb_receipt_wait_';
+		$jobs       = array();
+		$tests      = array();
+		try {
+			for ( $i = 0; $i <= 200; ++$i ) {
+				$uid = wp_generate_uuid4();
+				$jobs[] = array( $uid, 'woocommerce', '1', 1 );
+				add_option( $prefix . $uid, array( 'platform' => 'woocommerce', 'ref' => '1', 'attempt' => 1 ), '', false );
+			}
+			$dispatcher::requeue( true );
+			$tests[] = $this->assert( 'backlog.bounded', false !== wp_next_scheduled( $hook, $jobs[0] ) && false === wp_next_scheduled( $hook, $jobs[200] ), 'One pass processes at most 200 markers.' );
+			$dispatcher::requeue();
+			$tests[] = $this->assert( 'backlog.next_page', false !== wp_next_scheduled( $hook, $jobs[200] ), 'The next page schedules marker 201 even while earlier markers still exist.' );
+			wp_clear_scheduled_hook( $hook, $jobs[0] );
+			( new \WebWakeUpWdb\WithdrawalButton\Core\ConsentRetention() )->purge();
+			$tests[] = $this->assert( 'backlog.daily', false !== wp_next_scheduled( $hook, $jobs[0] ), 'The daily sweep recovers a missing event after the cursor wraps.' );
+		} finally {
+			foreach ( $jobs as $args ) {
+				wp_clear_scheduled_hook( $hook, $args );
+				delete_option( $prefix . $args[0] );
+			}
+			delete_option( 'webwakeupwdb_receipt_cursor' );
+		}
+		return $tests;
+	}
+
+	/** Verify index definitions and interrupted upgrades on a disposable log table (H, J). */
+	private function suite_partial_schema(): array {
+		global $wpdb;
+		$tests  = array();
+		$schema = \WebWakeUpWdb\WithdrawalButton\Storage\Database\LogTable::class;
+		$table  = $schema::name();
+		$migr   = \WebWakeUpWdb\WithdrawalButton\Core\Migrator::class;
+		$saved  = get_option( $migr::OPTION_DB_VERSION );
+		$repo   = new \WebWakeUpWdb\WithdrawalButton\Storage\LogRepository();
+		$job    = new \WebWakeUpWdb\WithdrawalButton\Storage\LogErasure();
+		$reader = new \WebWakeUpWdb\WithdrawalButton\Api\RequestReader();
+		$copy   = $table . '_w8_test';
+		$deny   = static function ( $sql ) use ( $copy ) {
+			return preg_match( '/^\s*(ALTER|CREATE)\s/i', $sql ) && false !== strpos( $sql, $copy ) ? '' : $sql;
+		};
+		$redirect = static function ( $sql ) use ( $table, $copy ) {
+			return str_replace( $table, $copy, $sql );
+		};
+		if ( false === $wpdb->query( "CREATE TABLE {$copy} LIKE {$table}" ) ) {
+			return array( $this->assert( 'partial.fixture', false, 'Could not create the isolated test table.' ) );
+		}
+		add_filter( 'query', $redirect, 1 );
+		try {
+			$uid = wp_generate_uuid4();
+			$this->raw_log_row( array( 'uid' => $uid, 'ref' => '42', 'event' => 'confirmed', 'created' => '2010-01-01 00:00:00', 'payload' => array( 'statement' => array( 'products' => array() ) ) ) );
+			$this->raw_log_row( array( 'uid' => $uid, 'ref' => '42', 'event' => 'receipt_failed', 'created' => '2010-01-01 00:00:00' ) );
+			$wpdb->query( "ALTER TABLE {$table} DROP INDEX idx_event, ADD INDEX idx_event (id, event), ADD INDEX shop_owned (order_ref)" );
+			update_option( $migr::OPTION_DB_VERSION, '6' );
+			add_filter( 'query', $deny );
+			$migr::migrate( 6, 7 );
+			$tests[] = $this->assert( 'partial.denied', '6' === (string) get_option( $migr::OPTION_DB_VERSION ) && ! $schema::has_schema( array( 'idx_event' ) ), 'A same-name index with reversed columns cannot pass the migration when ALTER is denied.' );
+			remove_filter( 'query', $deny );
+			$wpdb->query( "ALTER TABLE {$table} DROP COLUMN erased_at" );
+			update_option( $migr::OPTION_DB_VERSION, '7' ); // Even a stale success marker cannot authorize erasure.
+			add_filter( 'query', $deny );
+			foreach ( array( 'one_column', 'no_columns' ) as $case ) {
+				if ( 'no_columns' === $case ) {
+					remove_filter( 'query', $deny );
+					$wpdb->query( "ALTER TABLE {$table} DROP INDEX idx_erase, DROP COLUMN erased_by" );
+					add_filter( 'query', $deny );
+				}
+				$list = $reader->list( array(), 1, 10 );
+				$tests[] = $this->assert( 'partial.read_' . $case, 1 === $list['total'] && $uid === ( $list['rows'][0]['request_uid'] ?? '' ) && 0 === $repo->verify_chain(), 'The API and verifier work with the old projection.' );
+				$tests[] = $this->assert( 'partial.no_erase_' . $case, 0 === $job->run( time() ) && 2 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ), 'No erasure event is appended on a partial schema.' );
+			}
+			remove_filter( 'query', $deny );
+			update_option( $migr::OPTION_DB_VERSION, '6' );
+			$migr::migrate( 6, 7 );
+			$tests[] = $this->assert( 'partial.repaired', $schema::ready_for_erasure() && $schema::has_schema( array( 'shop_owned' ) ) && 0 === $repo->verify_chain(), 'Retry repairs the plugin index and columns, preserving the shop index and evidence.' );
+		} finally {
+			remove_filter( 'query', $deny );
+			remove_filter( 'query', $redirect, 1 );
+			$wpdb->query( "DROP TABLE IF EXISTS {$copy}" );
+			update_option( $migr::OPTION_DB_VERSION, $saved );
+			delete_option( $migr::OPTION_FAILED );
+			delete_transient( $migr::RETRY_LOCK );
+		}
+		return $tests;
 	}
 }

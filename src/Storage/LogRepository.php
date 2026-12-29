@@ -598,7 +598,7 @@ final class LogRepository {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- table name from LogTable::name(); values are bound.
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT id, request_uid, platform, order_ref, customer_email, event, payload_json, ip_address, ip_full, prev_hash, row_hash, chain_version, erased_by, created_at FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d",
+					"SELECT * FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d",
 					$last_id,
 					$batch
 				),

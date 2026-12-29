@@ -138,7 +138,7 @@ final class Install {
 		// Daily consent-retention purge (GDPR storage limitation).
 		ConsentRetention::schedule();
 		\WebWakeUpWdb\WithdrawalButton\Storage\LogRepository::requeue();
-		\WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher::requeue();
+		\WebWakeUpWdb\WithdrawalButton\DurableMedium\ConfirmationDispatcher::requeue( true );
 
 		// Invalidate any Complianz blocked-scripts cache so our marker is honoured.
 		\WebWakeUpWdb\WithdrawalButton\Compat\Complianz::bust_cache();

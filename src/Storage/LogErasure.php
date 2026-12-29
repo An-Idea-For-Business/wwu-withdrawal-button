@@ -40,6 +40,9 @@ final class LogErasure {
 	 */
 	public const BATCH = 100;
 
+	/** Outstanding order cleanups contain references only. */
+	private const COPY_PREFIX = 'webwakeupwdb_erase_copy_';
+
 	/**
 	 * Events whose payload carries no personal data and stays: the consent wording and its hash.
 	 *
@@ -55,6 +58,20 @@ final class LogErasure {
 	 * @return int Rows erased.
 	 */
 	public function run( int $cutoff, int $batch = self::BATCH ): int {
+		if ( $batch < 1 || ! LogTable::ready_for_erasure() ) {
+			return 0;
+		}
+		OptionBatch::scan(
+			self::COPY_PREFIX,
+			'webwakeupwdb_erase_cursor',
+			$batch,
+			function ( string $name ): void {
+				$reference = get_option( $name );
+				if ( is_array( $reference ) && $this->clear_order_copies( $reference ) ) {
+					delete_option( $name );
+				}
+			}
+		);
 		$this->purge_queued_rows( $cutoff );
 
 		$repo = new LogRepository();
@@ -91,7 +108,9 @@ final class LogErasure {
 
 		// 2. The plugin's own copies in the shop's order data (repeatable, so before the rows go).
 		foreach ( $rows as $row ) {
-			$this->clear_order_copies( $row );
+			if ( ! $this->clear_or_defer( $row ) ) {
+				return 0;
+			}
 		}
 
 		// 3. Only now blank the rows. One statement, so a row is either untouched or erased.
@@ -134,10 +153,11 @@ final class LogErasure {
 	 */
 	private function candidates( LogRepository $repo, string $cutoff_gmt, int $batch ): array {
 		global $wpdb;
-		$table = LogTable::name();
-		$keep  = implode( ',', array_fill( 0, count( self::KEEP_PAYLOAD ), '%s' ) );
-		$found = array();
-		$last  = 0;
+		$table  = LogTable::name();
+		$keep   = implode( ',', array_fill( 0, count( self::KEEP_PAYLOAD ), '%s' ) );
+		$found  = array();
+		$cursor = 'webwakeupwdb_erase_scan';
+		$last   = (int) get_option( $cursor, 0 );
 		for ( $page = 0; $page < 10 && count( $found ) < $batch; $page++ ) {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders -- table name is constant-derived; generated placeholders, bound values.
 			$chunk = $wpdb->get_results(
@@ -148,11 +168,15 @@ final class LogErasure {
 				ARRAY_A
 			);
 			if ( empty( $chunk ) || ! is_array( $chunk ) ) {
+				delete_option( $cursor );
 				break;
 			}
 			foreach ( $chunk as $row ) {
 				$last = (int) $row['id'];
 				if ( $repo->verify_row( $row ) ) {
+					if ( 'confirmed' === $row['event'] && ! $this->preserve_totals( $row ) ) {
+						continue;
+					}
 					$found[] = $row;
 					if ( count( $found ) >= $batch ) {
 						break;
@@ -162,36 +186,105 @@ final class LogErasure {
 				}
 			}
 		}
+		// Long runs of deferred orders must not starve the rest of the log.
+		if ( 10 === $page && count( $found ) < $batch ) {
+			update_option( $cursor, $last, false );
+		}
 		return $found;
 	}
 
 	/**
-	 * Remove the copies of one request's statement that the plugin keeps on the shop's order.
+	 * Preserve the legacy quantity source before erasing any confirmed row. Only a failing database defers the erasure.
 	 *
-	 * Only this plugin's own meta: the offline copy of an unsaved confirmation (`recovery_<uid>`)
-	 * and the unconfirmed statement waiting for its token (`pending`, when it is this request's).
-	 * The order itself and other plugins' data are not touched.
-	 *
-	 * @param array $row Log row being erased.
-	 * @return void
+	 * @param array $row Verified confirmation.
+	 * @return bool Whether the evidence can be erased safely.
 	 */
-	private function clear_order_copies( array $row ): void {
-		if ( ! in_array( (string) $row['event'], array( 'statement_submitted', 'confirmed' ), true ) ) {
-			return;
+	private function preserve_totals( array $row ): bool {
+		$platform = (string) $row['platform'];
+		$ref      = (string) $row['order_ref'];
+		$adapter  = Services::instance()->platforms->get( $platform );
+		$order    = $adapter ? $adapter->get_order( $ref ) : null;
+		if ( ! $order ) {
+			// A deleted order or a removed platform must not keep personal data for ever. Should the
+			// platform come back, an order without totals counts as withdrawn (WithdrawalScope).
+			return '' === $GLOBALS['wpdb']->last_error;
 		}
-		$adapter = Services::instance()->platforms->get( (string) $row['platform'] );
+		if ( is_array( $adapter->get_meta( $ref, 'withdrawn' ) ) ) {
+			return true;
+		}
+		$uid = (string) $adapter->get_meta( $ref, 'confirmed_uid' );
+		if ( '' === $uid && ! $adapter->get_meta( $ref, 'status' ) && 'wb-requested' !== $order->status ) {
+			return true;
+		}
+		$history = LegacyWithdrawals::state( $platform, $ref, $uid );
+		if ( null === $history ) {
+			return false;
+		}
+		$totals = $history['withdrawn'] ?? array();
+		$adapter->set_meta( $ref, 'withdrawn', $totals );
+		if ( method_exists( $adapter, 'refresh' ) ) {
+			$adapter->refresh( $ref );
+		}
+		return $adapter->get_meta( $ref, 'withdrawn' ) === $totals;
+	}
+
+	/**
+	 * A disabled adapter must not strand a copy when the source row disappears.
+	 *
+	 * @param array $row Log event or queued evidence.
+	 * @return bool Whether cleanup succeeded or a durable retry exists.
+	 */
+	private function clear_or_defer( array $row ): bool {
+		if ( ! in_array( $row['event'] ?? '', array( 'statement_submitted', 'confirmed' ), true ) ) {
+			return true;
+		}
+		$reference = array(
+			'platform'    => (string) $row['platform'],
+			'order_ref'   => (string) $row['order_ref'],
+			'request_uid' => (string) $row['request_uid'],
+		);
+		if ( $this->clear_order_copies( $reference ) ) {
+			return true;
+		}
+		$name = self::COPY_PREFIX . md5( implode( '|', $reference ) );
+		update_option( $name, $reference, false );
+		return get_option( $name ) === $reference;
+	}
+
+	/**
+	 * Clear only this UID and verify the write before retiring the retry marker.
+	 *
+	 * @param array $reference Platform, order reference and request UID.
+	 * @return bool Whether the matching copies have gone.
+	 */
+	private function clear_order_copies( array $reference ): bool {
+		$adapter = Services::instance()->platforms->get( (string) $reference['platform'] );
+		$ref     = (string) $reference['order_ref'];
+		$uid     = (string) $reference['request_uid'];
 		if ( ! $adapter ) {
-			return;
+			return false;
 		}
-		$ref = (string) $row['order_ref'];
-		$uid = (string) $row['request_uid'];
-		if ( ! empty( $adapter->get_meta( $ref, 'recovery_' . $uid ) ) ) {
-			$adapter->set_meta( $ref, 'recovery_' . $uid, array() );
+		if ( ! $adapter->get_order( $ref ) ) {
+			return '' === $GLOBALS['wpdb']->last_error; // The copies went with the order.
+		}
+		$recovery = 'recovery_' . $uid;
+		$pending  = $adapter->get_meta( $ref, 'pending' );
+		$clear    = array();
+		if ( ! empty( $adapter->get_meta( $ref, $recovery ) ) ) {
+			$clear[ $recovery ] = array();
+		}
+		if ( ( $pending['request_uid'] ?? null ) === $uid ) {
+			$clear['pending'] = array();
+		}
+		if ( ! $clear ) {
+			return true;
+		}
+		$adapter->batch_meta( $ref, $clear );
+		if ( method_exists( $adapter, 'refresh' ) ) {
+			$adapter->refresh( $ref );
 		}
 		$pending = $adapter->get_meta( $ref, 'pending' );
-		if ( is_array( $pending ) && isset( $pending['request_uid'] ) && $uid === (string) $pending['request_uid'] ) {
-			$adapter->set_meta( $ref, 'pending', array() );
-		}
+		return empty( $adapter->get_meta( $ref, $recovery ) ) && ( $pending['request_uid'] ?? null ) !== $uid;
 	}
 
 	/**
@@ -204,16 +297,17 @@ final class LogErasure {
 	 * @return void
 	 */
 	private function purge_queued_rows( int $cutoff ): void {
-		global $wpdb;
-		$prefix = 'webwakeupwdb_evidence_';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- this plugin's own options, normally none.
-		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT 200", $wpdb->esc_like( $prefix ) . '%' ) );
-		foreach ( (array) $names as $name ) {
-			$row = get_option( (string) $name );
-			$at  = is_array( $row ) ? strtotime( (string) ( $row['payload']['submitted_at'] ?? '' ) ) : false;
-			if ( false !== $at && $at < $cutoff ) {
-				delete_option( (string) $name );
+		OptionBatch::scan(
+			'webwakeupwdb_evidence_',
+			'webwakeupwdb_erase_queue_cursor',
+			200,
+			function ( string $name ) use ( $cutoff ): void {
+				$row = get_option( $name );
+				$at  = is_array( $row ) ? strtotime( (string) ( $row['payload']['submitted_at'] ?? '' ) ) : false;
+				if ( false !== $at && $at < $cutoff && $this->clear_or_defer( $row ) ) {
+					delete_option( $name );
+				}
 			}
-		}
+		);
 	}
 }
