@@ -30,7 +30,7 @@ Every `apply_filters()` / `do_action()` listed below was verified by reading the
 | | |
 |---|---|
 | **Type** | `filter` |
-| **Fire sites** | `src/Debug/Audience.php:102`, `src/REST/Authentication.php:35` |
+| **Fire site** | `src/REST/Authentication.php` (`Authentication::capability()`, used by the admin pages, the admin REST routes and the debug audience) |
 
 **Signature**
 
@@ -40,7 +40,7 @@ apply_filters( 'webwakeupwdb_admin_capability', string $capability )
 
 | Param | Type | Description |
 |---|---|---|
-| `$capability` | `string` | WordPress capability required to access admin features and REST endpoints. Default: `'manage_options'`. |
+| `$capability` | `string` | WordPress capability required to access admin features and REST endpoints. Default: `'manage_woocommerce'` when WooCommerce is active, `'manage_options'` otherwise (EDD-only and FluentCart-only stores). |
 
 **Purpose.** Overrides the capability gate used by both the debug audience check and every REST endpoint permission callback. Useful when you run the plugin in a multisite environment where a custom `shop_manager` capability should grant access.
 

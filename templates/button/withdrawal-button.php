@@ -29,10 +29,15 @@ $note_style = $inline ? ' style="display:block;margin-top:8px;font-size:13px;col
 	<?php if ( is_int( $days_remaining ) && $days_remaining >= 0 ) : ?>
 		<span class="webwakeupwdb-window-note"<?php echo $note_style; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static inline style literal. ?>>
 			<?php
+			// Goods without a recorded delivery date: the period starts at delivery, so the count is an estimate.
+			$is_estimate = \WebWakeUpWdb\WithdrawalButton\Core\Services::instance()->window->last_is_estimate();
 			echo esc_html(
 				sprintf(
-					/* translators: %d: number of days. */
-					_n( '%d day left to withdraw', '%d days left to withdraw', $days_remaining, 'wwu-withdrawal-button' ),
+					$is_estimate
+						/* translators: %d: number of days. */
+						? _n( 'About %d day left to withdraw', 'About %d days left to withdraw', $days_remaining, 'wwu-withdrawal-button' )
+						/* translators: %d: number of days. */
+						: _n( '%d day left to withdraw', '%d days left to withdraw', $days_remaining, 'wwu-withdrawal-button' ),
 					$days_remaining
 				)
 			);

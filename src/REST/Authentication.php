@@ -32,7 +32,17 @@ final class Authentication {
 	 * @return string
 	 */
 	public static function capability(): string {
-		return (string) apply_filters( 'webwakeupwdb_admin_capability', 'manage_woocommerce' );
+		// `manage_woocommerce` only exists when WooCommerce is active (it grants it to
+		// administrators and shop managers). Stores on EDD or FluentCart alone have no such
+		// capability, so their administrators fall back to `manage_options`.
+		$default = ( class_exists( 'WooCommerce' ) || function_exists( 'WC' ) ) ? 'manage_woocommerce' : 'manage_options';
+
+		/**
+		 * The capability needed to administer the plugin (menus, settings, admin REST routes).
+		 *
+		 * @param string $capability Default: `manage_woocommerce` with WooCommerce active, `manage_options` otherwise.
+		 */
+		return (string) apply_filters( 'webwakeupwdb_admin_capability', $default );
 	}
 
 	/**
