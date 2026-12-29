@@ -2658,6 +2658,22 @@ msgstr "WWU Widerrufsschaltfläche erfordert PHP %1$s oder höher. Sie verwenden
 msgid "Other products excluded by the seller"
 msgstr "Weitere vom Verkäufer ausgeschlossene Produkte"
 
-#: src/Admin/SettingsPage.php:189
-msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
-msgstr "Ihre Complianz-Geschäftsbedingungen verweisen bereits auf Ihre eigene Widerrufsfunktion; dieser Artikel wird daher nicht ein zweites Mal hinzugefügt."
+#: src/Admin/SettingsPage.php:192
+msgid "Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice)."
+msgstr "Ihre Complianz-AGB enthalten bereits einen Widerrufsartikel, daher wird unserer nicht hinzugefügt (er würde doppelt erscheinen)."
+
+#: src/Admin/SettingsPage.php:194
+msgid "It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:"
+msgstr "Er verlinkt auf Ihre eigene Widerrufsfunktion. Prüfen Sie, ob der Link die öffentliche Widerrufsseite dieses Plugins ist:"
+
+#: src/Admin/SettingsPage.php:196
+msgid "It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose \"Link to my own withdrawal function\" and paste this URL:"
+msgstr "Derzeit wird das Complianz-Widerrufsformular verwendet, sodass Ihren Kunden zwei Widerrufsfunktionen angeboten werden. Wählen Sie in den Complianz-AGB \"Link zu meiner eigenen Widerrufsfunktion\" und fügen Sie diese URL ein:"
+
+#: src/Admin/SettingsPage.php:200
+msgid "Link currently set in Complianz:"
+msgstr "Aktuell in Complianz hinterlegter Link:"
+
+#: src/Admin/SettingsPage.php:198
+msgid "(no public withdrawal page is set yet: create one first)"
+msgstr "(noch keine öffentliche Widerrufsseite festgelegt: legen Sie zuerst eine an)"

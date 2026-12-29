@@ -2658,6 +2658,22 @@ msgstr "WWU Withdrawal Button richiede PHP %1$s o versione superiore. Stai utili
 msgid "Other products excluded by the seller"
 msgstr "Altri prodotti esclusi dal venditore"
 
-#: src/Admin/SettingsPage.php:189
-msgid "Your Complianz Terms & Conditions already link to your own withdrawal function, so this article is not added again."
-msgstr "I tuoi Termini e Condizioni Complianz rimandano già alla tua funzione di recesso: questo articolo non viene aggiunto una seconda volta."
+#: src/Admin/SettingsPage.php:192
+msgid "Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice)."
+msgstr "I tuoi Termini e Condizioni Complianz contengono già un articolo sul recesso, quindi il nostro non viene aggiunto (comparirebbe due volte)."
+
+#: src/Admin/SettingsPage.php:194
+msgid "It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:"
+msgstr "Rimanda alla tua funzione di recesso. Controlla che il link sia la pagina pubblica di recesso di questo plugin:"
+
+#: src/Admin/SettingsPage.php:196
+msgid "It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose \"Link to my own withdrawal function\" and paste this URL:"
+msgstr "Attualmente usa il modulo di recesso di Complianz, quindi ai clienti vengono offerte due funzioni di recesso. In Complianz Termini e Condizioni scegli \"Link alla mia funzione di recesso\" e incolla questo URL:"
+
+#: src/Admin/SettingsPage.php:200
+msgid "Link currently set in Complianz:"
+msgstr "Link attualmente impostato in Complianz:"
+
+#: src/Admin/SettingsPage.php:198
+msgid "(no public withdrawal page is set yet: create one first)"
+msgstr "(nessuna pagina pubblica di recesso è ancora impostata: creane una prima)"

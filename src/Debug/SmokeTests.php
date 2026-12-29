@@ -284,14 +284,28 @@ final class SmokeTests {
 			$tests[] = $this->assert( 'complianz.inject.unrelated_untouched', '' === $docs->inject( '', 'eu', 'cookie-statement', array() ), 'An unrelated document keeps its original (even empty-string) elements.' );
 			$tests[] = $this->assert( 'complianz.inject.empty_string_kept_when_off', '' === $docs->inject( '', 'us', 'privacy-statement', array() ), 'A skipped document keeps its original empty-string elements.' );
 
-			// Complianz Terms already link to the merchant's own withdrawal function → no duplicate article.
+			// Complianz Terms with their own complete withdrawal article (if_returns = yes) → no duplicate article.
 			$saved_tc = get_option( 'complianz_tc_options_terms-conditions' );
 			try {
-				update_option( 'complianz_tc_options_terms-conditions', array( 'if_returns_custom' => 'yes', 'if_returns_custom_link' => 'https://example.com/withdraw/' ) );
-				$tests[] = $this->assert( 'complianz.terms.native_link_skips', array() === $docs->inject( array(), 'all', 'terms-conditions', array() ), 'Terms with a native "own withdrawal function" link: our article is not added.' );
-				$tests[] = $this->assert( 'complianz.terms.native_link_privacy_unaffected', isset( $docs->inject( array(), 'eu', 'privacy-statement', array() )['webwakeupwdb_withdrawal_privacy'] ), 'The native terms link does not affect the privacy clauses.' );
-				update_option( 'complianz_tc_options_terms-conditions', array( 'if_returns_custom' => 'yes', 'if_returns_custom_link' => '' ) );
-				$tests[] = $this->assert( 'complianz.terms.native_flag_without_link', isset( $docs->inject( array(), 'all', 'terms-conditions', array() )['webwakeupwdb_withdrawal_terms'] ), 'Native option ticked but no link: our article is still added.' );
+				foreach ( array(
+					'own link'       => array( 'if_returns' => 'yes', 'if_returns_custom' => 'yes', 'if_returns_custom_link' => 'https://example.com/withdraw/' ),
+					'complianz form' => array( 'if_returns' => 'yes', 'if_returns_custom' => 'no' ),
+					'own, no link'   => array( 'if_returns' => 'yes', 'if_returns_custom' => 'yes', 'if_returns_custom_link' => '' ),
+				) as $label => $opts ) {
+					update_option( 'complianz_tc_options_terms-conditions', $opts );
+					$tests[] = $this->assert( 'complianz.terms.article_skips.' . str_replace( ' ', '_', $label ), array() === $docs->inject( array(), 'all', 'terms-conditions', array() ), 'Complianz terms already carry a withdrawal article (' . $label . '): ours is not added.' );
+				}
+				update_option( 'complianz_tc_options_terms-conditions', array( 'if_returns' => 'yes', 'if_returns_custom' => 'yes', 'if_returns_custom_link' => 'https://example.com/withdraw/' ) );
+				$state = \WebWakeUpWdb\WithdrawalButton\Compat\ComplianzDocuments::terms_withdrawal_state();
+				$tests[] = $this->assert( 'complianz.terms.state_own', 'own' === $state['mode'] && 'https://example.com/withdraw/' === $state['link'], 'State reports the own-function mode and its link.' );
+				update_option( 'complianz_tc_options_terms-conditions', array( 'if_returns' => 'yes', 'if_returns_custom' => 'no' ) );
+				$tests[] = $this->assert( 'complianz.terms.state_complianz', 'complianz' === \WebWakeUpWdb\WithdrawalButton\Compat\ComplianzDocuments::terms_withdrawal_state()['mode'], 'State reports the Complianz-form mode.' );
+				$tests[] = $this->assert( 'complianz.terms.article_privacy_unaffected', isset( $docs->inject( array(), 'eu', 'privacy-statement', array() )['webwakeupwdb_withdrawal_privacy'] ), 'A withdrawal article in the terms does not affect the privacy clauses.' );
+				// No withdrawal article (if_returns = no, or stale custom flag only): ours is needed.
+				foreach ( array( array( 'if_returns' => 'no' ), array( 'if_returns' => 'no', 'if_returns_custom' => 'yes', 'if_returns_custom_link' => 'https://example.com/x/' ), array() ) as $i => $opts ) {
+					update_option( 'complianz_tc_options_terms-conditions', $opts );
+					$tests[] = $this->assert( 'complianz.terms.no_article_adds.' . $i, isset( $docs->inject( array(), 'all', 'terms-conditions', array() )['webwakeupwdb_withdrawal_terms'] ), 'Complianz terms without a withdrawal article (variant ' . $i . '): ours is added.' );
+				}
 			} finally {
 				if ( false === $saved_tc ) {
 					delete_option( 'complianz_tc_options_terms-conditions' );
