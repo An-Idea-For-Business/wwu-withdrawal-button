@@ -54,6 +54,10 @@ function webwakeupwdb_uninstall_cleanup_site(): void {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'webwakeupwdb\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_fc\\_%' AND option_name NOT LIKE 'webwakeupwdb\\_evidence\\_%' AND option_name <> 'webwakeupwdb_secret'" );
 
+	// Cached values (they would expire on their own, but nothing would read them again).
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_webwakeupwdb\\_%' OR option_name LIKE '\\_transient\\_timeout\\_webwakeupwdb\\_%'" );
+
 	// Scheduled events: clear every instance whatever its arguments (webhook retries and the
 	// network provisioning batches carry arguments, which wp_clear_scheduled_hook() would not match).
 	foreach ( array( 'webwakeupwdb_complete_network_activation', 'webwakeupwdb_timestamp_upgrade', 'webwakeupwdb_consent_retention_purge', 'webwakeupwdb_deliver_webhook', 'webwakeupwdb_retry_evidence', 'webwakeupwdb_retry_receipt' ) as $hook ) {
