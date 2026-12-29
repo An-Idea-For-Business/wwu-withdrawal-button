@@ -14,7 +14,8 @@
  * @var string $submitted_iso  ISO submission datetime.
  * @var string $row_hash       Evidence hash.
  * @var bool   $intact         Whether the logged record verifies.
- * @var bool   $within_window  Whether it was within the statutory window.
+ * @var bool|null $within_window Whether it was within the statutory window; null once the statement is erased.
+ * @var string $erased_label   Optional. Set when the personal data was erased at the end of the retention period.
  * @var string $site_name      Site name.
  * @var string $verified_human Localised "verified at" datetime.
  *
@@ -27,6 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+$erased_label = isset( $erased_label ) ? (string) $erased_label : '';
 $ok_color  = '#1a7f37';
 $bad_color = '#b3261e';
 ?><!DOCTYPE html>
@@ -69,8 +71,15 @@ $bad_color = '#b3261e';
 			<dt><?php esc_html_e( 'Submitted', 'wwu-withdrawal-button' ); ?></dt>
 			<dd><?php echo esc_html( $submitted_human ); ?> <span style="font-weight:400;color:#646970;">(<?php echo esc_html( $submitted_iso ); ?>)</span></dd>
 
+			<?php if ( null !== $within_window ) : ?>
 			<dt><?php esc_html_e( 'Within statutory window', 'wwu-withdrawal-button' ); ?></dt>
 			<dd><?php echo $within_window ? esc_html__( 'Yes', 'wwu-withdrawal-button' ) : esc_html__( 'No (late — still recorded)', 'wwu-withdrawal-button' ); ?></dd>
+			<?php endif; ?>
+
+			<?php if ( '' !== $erased_label ) : ?>
+			<dt><?php esc_html_e( 'Personal data', 'wwu-withdrawal-button' ); ?></dt>
+			<dd><?php echo esc_html( $erased_label ); ?></dd>
+			<?php endif; ?>
 
 			<dt><?php esc_html_e( 'Evidence hash', 'wwu-withdrawal-button' ); ?></dt>
 			<dd><code><?php echo esc_html( $row_hash ); ?></code></dd>

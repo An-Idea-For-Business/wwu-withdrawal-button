@@ -142,7 +142,8 @@ final class RequestsDashboard {
 			echo '<tr>';
 			echo '<td>' . esc_html( (string) ( $payload['submitted_at'] ?? $row['created_at'] ) ) . '</td>';
 			echo '<td>' . esc_html( (string) ( $payload['order_number'] ?? $order_ref ) ) . $this->subscription_badge( $adapter, $order_ref ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- badge is escaped kit markup.
-			echo '<td>' . esc_html( (string) $row['customer_email'] ) . '</td>';
+			$erased = LogRepository::is_erased( $row );
+			echo '<td>' . esc_html( $erased ? LogRepository::erased_label( $row ) : (string) $row['customer_email'] ) . '</td>';
 			echo '<td>' . esc_html( (string) ( $payload['country'] ?? '' ) ) . '</td>';
 			$products_arr = isset( $payload['statement']['products'] ) && is_array( $payload['statement']['products'] ) ? $payload['statement']['products'] : array();
 			$qty_map      = isset( $payload['statement']['product_quantities'] ) && is_array( $payload['statement']['product_quantities'] ) ? $payload['statement']['product_quantities'] : array();
@@ -154,7 +155,9 @@ final class RequestsDashboard {
 				$products_out[] = $pq > 0 ? sprintf( __( '%1$s × %2$d', 'wwu-withdrawal-button' ), $pname, $pq ) : $pname;
 			}
 			echo '<td>' . ( ! empty( $products_out ) ? esc_html( implode( ', ', $products_out ) ) : '&mdash;' ) . '</td>';
-			if ( ! $within ) {
+			if ( $erased ) {
+				$badge = array( 'muted', '—' );
+			} elseif ( ! $within ) {
 				$badge = array( 'warn', __( 'Flagged late', 'wwu-withdrawal-button' ) );
 			} elseif ( ! empty( $payload['check_delivery'] ) ) {
 				$badge = array( 'warn', __( 'Check the delivery date', 'wwu-withdrawal-button' ) );
@@ -169,7 +172,7 @@ final class RequestsDashboard {
 			echo '<td><a href="' . esc_url( VerifiableLink::verify_url( $uid ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Verify', 'wwu-withdrawal-button' ) . '</a></td>';
 
 			// Row actions.
-			echo '<td>' . $this->row_actions( $uid, $platform, $order_ref, '' !== $processed_at ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with escaped parts.
+			echo '<td>' . $this->row_actions( $uid, $platform, $order_ref, '' !== $processed_at, $erased ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with escaped parts.
 			echo '</tr>';
 		}
 
@@ -289,9 +292,10 @@ final class RequestsDashboard {
 	 * @param string $platform  Platform key ('woocommerce'|'fluentcart').
 	 * @param string $order_ref Order reference.
 	 * @param bool   $processed Whether it is already processed.
+	 * @param bool   $erased    Whether the row's personal data has been erased.
 	 * @return string
 	 */
-	private function row_actions( string $uid, string $platform, string $order_ref, bool $processed ): string {
+	private function row_actions( string $uid, string $platform, string $order_ref, bool $processed, bool $erased = false ): string {
 		$base = admin_url( 'admin-post.php' );
 		$out  = array();
 
@@ -300,8 +304,11 @@ final class RequestsDashboard {
 			$out[] = '<a href="' . esc_url( $mark ) . '">' . esc_html__( 'Mark processed', 'wwu-withdrawal-button' ) . '</a>';
 		}
 
-		$resend = wp_nonce_url( add_query_arg( array( 'action' => 'webwakeupwdb_resend', 'uid' => $uid ), $base ), self::ACTION_NONCE );
-		$out[]  = '<a href="' . esc_url( $resend ) . '">' . esc_html__( 'Resend email', 'wwu-withdrawal-button' ) . '</a>';
+		// An erased statement cannot be sent again.
+		if ( ! $erased ) {
+			$resend = wp_nonce_url( add_query_arg( array( 'action' => 'webwakeupwdb_resend', 'uid' => $uid ), $base ), self::ACTION_NONCE );
+			$out[]  = '<a href="' . esc_url( $resend ) . '">' . esc_html__( 'Resend email', 'wwu-withdrawal-button' ) . '</a>';
+		}
 
 		$order_url = $this->order_admin_url( $platform, $order_ref );
 		if ( '' !== $order_url ) {

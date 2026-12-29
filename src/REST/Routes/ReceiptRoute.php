@@ -110,12 +110,15 @@ final class ReceiptRoute extends AbstractRoute {
 		$payload = (array) json_decode( (string) $row['payload_json'], true );
 		$result  = array(
 			'request_uid'   => $uid,
-			'order_number'  => (string) ( $payload['order_number'] ?? '' ),
+			'order_number'  => (string) ( $payload['order_number'] ?? ( LogRepository::is_erased( $row ) ? $row['order_ref'] : '' ) ),
 			'submitted_at'  => (string) ( $payload['submitted_at'] ?? $row['created_at'] ),
 			'row_hash'      => (string) $row['row_hash'],
 			// Cheap per-row integrity (O(1)); the full-chain scan is admin-only.
 			'record_intact' => $repo->verify_row( $row ),
-			'within_window' => (bool) ( $payload['within_window'] ?? true ),
+			// Null once the statement is erased at the end of the retention period.
+			'within_window' => LogRepository::is_erased( $row ) ? null : (bool) ( $payload['within_window'] ?? true ),
+			'erased_at'     => LogRepository::is_erased( $row ) && ! empty( $row['erased_at'] ) ? gmdate( 'Y-m-d\TH:i:s\Z', (int) strtotime( $row['erased_at'] . ' UTC' ) ) : '',
+			'erased'        => LogRepository::is_erased( $row ),
 		);
 
 		// Content negotiation: a person clicking the link in a browser gets a
@@ -163,7 +166,8 @@ final class ReceiptRoute extends AbstractRoute {
 				'submitted_iso'   => (string) $result['submitted_at'],
 				'row_hash'        => (string) $result['row_hash'],
 				'intact'          => (bool) $result['record_intact'],
-				'within_window'   => (bool) $result['within_window'],
+				'within_window'   => null === $result['within_window'] ? null : (bool) $result['within_window'],
+				'erased_label'    => ! empty( $result['erased'] ) ? LogRepository::erased_label( array( 'erased_by' => 1, 'erased_at' => (string) $result['erased_at'] ) ) : '',
 				'site_name'       => (string) get_bloginfo( 'name' ),
 				'verified_human'  => wp_date( $format ),
 			)
