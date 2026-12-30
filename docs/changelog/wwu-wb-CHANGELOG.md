@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); the project uses Semantic Versioning.
 
-## [1.5.2] — 2026-12-29 — Daily sweep after an update
+## [1.5.2] — 2026-12-30 — Daily sweep after an update
 
 - **Daily sweep never scheduled on updated sites.** `webwakeupwdb_consent_retention_purge` was scheduled only by the activation hook, which WordPress does not run on an update. Sites that came from a version before 1.3.0 kept the event under its old name (`wwu_wb_consent_retention_purge`), with no listener, so the retention erasure and the daily check of receipts and evidence still waiting never ran. `ConsentRetention::register()` now schedules the event when it is missing, as `TimestampService` already did for its own.
 - **Migration 8** (schema 7 → 8, no table change) removes the four `wwu_wb_*` events left by the 1.3.0 rename.
