@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: wwu-withdrawal-button\n"
 "Report-Msgid-Bugs-To: https://webwakeup.it/wwu-withdrawal-button/\n"
 "POT-Creation-Date: 2026-12-29 18:00+0000\n"
-"PO-Revision-Date: 2026-12-29 16:46\n"
+"PO-Revision-Date: 2026-12-30 13:20\n"
 "Last-Translator: \n"
 "Language-Team: French\n"
 "MIME-Version: 1.0\n"
@@ -33,7 +33,7 @@ msgstr "Interrogation : désactivée"
 #: src/Admin/AdminAssets.php:71
 #: src/Admin/InspectorPage.php:57
 msgid "Pause"
-msgstr ""
+msgstr "Pause"
 
 #: src/Admin/AdminAssets.php:72
 msgid "Resume"
@@ -53,21 +53,21 @@ msgstr "WWU Withdrawal Button : la bibliothèque PDF est introuvable ; le reçu 
 
 #: src/Admin/AdminController.php:170
 msgid "WWU Withdrawal Button — action recommended: turn on the trusted timestamp."
-msgstr ""
+msgstr "WWU Withdrawal Button — action recommandée : activez l'horodatage de confiance."
 
 #: src/Admin/AdminController.php:172
 msgid "The plugin is live but trusted timestamping is OFF, so your withdrawal records have no independent \"data certa\" — the legally decisive proof of when each withdrawal was received (the fact the statutory 14-day deadline turns on). Turn it on now: it is free, and only an anonymous one-way hash ever leaves your site (never personal data)."
-msgstr ""
+msgstr "L'extension est active, mais l'horodatage de confiance est DÉSACTIVÉ : vos enregistrements de rétractation ne disposent donc d'aucune « data certa » indépendante — la preuve juridiquement décisive de la date de réception de chaque rétractation (le fait dont dépend le délai légal de 14 jours). Activez-le dès maintenant : c'est gratuit, et seul un hachage anonyme à sens unique quitte votre site (jamais de données personnelles)."
 
 #: src/Admin/AdminController.php:174
 msgid "Enable trusted timestamping →"
-msgstr ""
+msgstr "Activer l'horodatage de confiance →"
 
 #. translators: %d: database update step number.
 #: src/Admin/AdminController.php:192
 #, php-format
 msgid "WWU Withdrawal Button: a database update (step %d) could not be applied, probably because the database user may not alter tables. The plugin keeps working and tries again every hour. Ask your host to allow ALTER on the plugin tables."
-msgstr ""
+msgstr "WWU Bouton de rétractation : une mise à jour de la base de données (étape %d) n'a pas pu être appliquée, probablement parce que l'utilisateur de la base de données n'a pas le droit de modifier les tables. L'extension continue de fonctionner et réessaie toutes les heures. Demandez à votre hébergeur d'autoriser ALTER sur les tables de l'extension."
 
 #: src/Admin/AdminController.php:209
 msgid "WWU Withdrawal Button: a withdrawal acknowledgement email could not be sent. The consumer is legally entitled to receive it. Check your site's email/SMTP configuration and resend from the Requests page."
@@ -77,7 +77,7 @@ msgstr "WWU Withdrawal Button : un e-mail d'accusé de réception de rétractati
 #: src/Admin/AdminController.php:213
 #, php-format
 msgid "Reported reason: %s"
-msgstr ""
+msgstr "Motif indiqué : %s"
 
 #: src/Admin/AdminController.php:229
 #: src/Admin/AdminController.php:230
@@ -129,11 +129,11 @@ msgstr "Documents à mettre à jour (exigence 6)"
 #: src/Admin/ComplianceStatusPage.php:58
 #: src/Admin/DashboardPage.php:319
 msgid "Installing the button is not enough — update your legal texts too."
-msgstr ""
+msgstr "Installer le bouton ne suffit pas — mettez également à jour vos textes juridiques."
 
 #: src/Admin/ComplianceStatusPage.php:59
 msgid "EU law requires your Terms & Conditions of sale and your pre-contractual information to describe how the consumer withdraws — and that now includes the new online \"withdrawal button\". Edit the withdrawal article in your own documents to mention it: copy the ready-to-paste clauses below. The plugin adds the button, but it cannot change your published terms for you."
-msgstr ""
+msgstr "Le droit de l'UE exige que vos Conditions générales de vente et vos informations précontractuelles décrivent la manière dont le consommateur exerce sa rétractation — ce qui inclut désormais le nouveau « bouton de rétractation » en ligne. Modifiez l'article relatif à la rétractation dans vos propres documents pour le mentionner : copiez les clauses prêtes à l'emploi ci-dessous. L'extension ajoute le bouton, mais elle ne peut pas modifier vos conditions publiées à votre place."
 
 #: src/Admin/ComplianceStatusPage.php:62
 msgid "The withdrawal button is additional to the Annex I-B model form, which stays mandatory. Update these documents and place the model form in your pre-contractual information."
@@ -151,12 +151,12 @@ msgstr "Shortcode des informations précontractuelles :"
 #: src/Admin/ComplianceStatusPage.php:73
 #, php-format
 msgid "The texts below are the ones in use. To replace them with your own wording (no code needed), edit them in <a href=\"%s\">Settings &rarr; Legal clauses</a> — your version then appears here and wherever the <code>[webwakeupwdb_info]</code> shortcode is used."
-msgstr ""
+msgstr "Les textes ci-dessous sont ceux actuellement utilisés. Pour les remplacer par votre propre formulation (aucun code requis), modifiez-les dans <a href=\"%s\">Réglages &rarr; Clauses juridiques</a> — votre version apparaîtra alors ici, ainsi que partout où le shortcode <code>[webwakeupwdb_info]</code> est utilisé."
 
 #: src/Admin/ComplianceStatusPage.php:84
 #: src/Admin/SettingsPage.php:533
 msgid "customised"
-msgstr ""
+msgstr "personnalisé"
 
 #: src/Admin/ComplianceStatusPage.php:107
 msgid "Legal go-live"
@@ -178,67 +178,67 @@ msgstr "L'obligation est en vigueur depuis le %s."
 #: src/Core/Install.php:357
 #: src/Legal/PolicyBuilder.php:80
 msgid "Right of withdrawal — information notice"
-msgstr ""
+msgstr "Droit de rétractation — notice d'information"
 
 #: src/Admin/ComplianceStatusPage.php:150
 msgid "A single consolidated notice, assembled live from your settings and the exemptions you selected. It complements — it does not replace — your Terms of Sale. Publish it on a page and link it from your footer, or freeze a static copy."
-msgstr ""
+msgstr "Une notice unique et consolidée, générée en temps réel à partir de vos réglages et des exemptions sélectionnées. Elle complète — et ne remplace pas — vos Conditions générales de vente. Publiez-la sur une page et créez un lien depuis votre pied de page, ou figez-en une copie statique."
 
 #: src/Admin/ComplianceStatusPage.php:157
 msgid "Published"
-msgstr ""
+msgstr "Publiée"
 
 #: src/Admin/ComplianceStatusPage.php:158
 msgid "Draft"
-msgstr ""
+msgstr "Brouillon"
 
 #: src/Admin/ComplianceStatusPage.php:159
 msgid "Open the policy page"
-msgstr ""
+msgstr "Ouvrir la page de la notice"
 
 #: src/Admin/ComplianceStatusPage.php:163
 msgid "Create the policy page (draft)"
-msgstr ""
+msgstr "Créer la page de la notice (brouillon)"
 
 #: src/Admin/ComplianceStatusPage.php:166
 msgid "Freeze to static HTML"
-msgstr ""
+msgstr "Figer en HTML statique"
 
 #: src/Admin/ComplianceStatusPage.php:169
 msgid "Download PDF"
-msgstr ""
+msgstr "Télécharger le PDF"
 
 #: src/Admin/ComplianceStatusPage.php:174
 msgid "Auto-updating shortcode:"
-msgstr ""
+msgstr "Shortcode à mise à jour automatique :"
 
 #: src/Admin/ComplianceStatusPage.php:175
 msgid "“Freeze” snapshots the current text into the page as plain HTML so it stops changing; to return to the auto-updating version, edit the page and put the shortcode back."
-msgstr ""
+msgstr "« Figer » capture le texte actuel dans la page sous forme de HTML brut afin qu'il n'évolue plus ; pour revenir à la version à mise à jour automatique, modifiez la page et remettez le shortcode."
 
 #: src/Admin/ComplianceStatusPage.php:184
 msgid "Preview the assembled notice"
-msgstr ""
+msgstr "Aperçu de la notice générée"
 
 #: src/Admin/ComplianceStatusPage.php:204
 msgid "The withdrawal policy page has been created as a draft — review and publish it."
-msgstr ""
+msgstr "La page de la notice de rétractation a été créée en tant que brouillon — relisez-la et publiez-la."
 
 #: src/Admin/ComplianceStatusPage.php:206
 msgid "Could not create the policy page. Please try again."
-msgstr ""
+msgstr "Impossible de créer la page de la notice. Veuillez réessayer."
 
 #: src/Admin/ComplianceStatusPage.php:210
 msgid "The policy was frozen into static HTML on the policy page. It will no longer update automatically until you put the shortcode back."
-msgstr ""
+msgstr "La notice a été figée en HTML statique sur la page correspondante. Elle ne se mettra plus à jour automatiquement tant que vous ne remettrez pas le shortcode."
 
 #: src/Admin/ComplianceStatusPage.php:212
 msgid "Could not freeze the policy. Please try again."
-msgstr ""
+msgstr "Impossible de figer la notice. Veuillez réessayer."
 
 #: src/Admin/ComplianceStatusPage.php:227
 msgid "No published withdrawal form page is configured. Guests (and FluentCart customers) cannot withdraw. Create a page with the [webwakeupwdb_form] shortcode and set it in Settings."
-msgstr ""
+msgstr "Aucune page publiée du formulaire de rétractation n'est configurée. Les visiteurs non connectés (et les clients FluentCart) ne peuvent pas exercer leur rétractation. Créez une page avec le shortcode [webwakeupwdb_form] et indiquez-la dans les réglages."
 
 #: src/Admin/ComplianceStatusPage.php:231
 msgid "Complianz is active. The withdrawal flow is functional (consent-exempt); the plugin marks its scripts so they are not blocked. Verify on the front end after first activation."
@@ -288,7 +288,7 @@ msgstr "Une ligne par consentement ; jusqu'aux %d commandes les plus récentes."
 
 #: src/Admin/ConsentRecordsPage.php:92
 msgid "No consent records yet. Consent is captured at checkout for the conditional Art. 59 exemptions on WooCommerce, Easy Digital Downloads and FluentCart."
-msgstr ""
+msgstr "Aucun enregistrement de consentement pour le moment. Le consentement est recueilli au moment du paiement pour les exemptions conditionnelles de l'art. 59 sur WooCommerce, Easy Digital Downloads et FluentCart."
 
 #: src/Admin/ConsentRecordsPage.php:103
 #: src/Admin/RequestsDashboard.php:119
@@ -305,12 +305,12 @@ msgstr "Commande"
 
 #: src/Admin/ConsentRecordsPage.php:104
 msgid "Platform"
-msgstr ""
+msgstr "Plateforme"
 
 #: src/Admin/ConsentRecordsPage.php:105
 #: templates/myaccount/withdrawal-list.php:92
 msgid "Date"
-msgstr ""
+msgstr "Date"
 
 #: src/Admin/ConsentRecordsPage.php:106
 msgid "Customer"
@@ -330,7 +330,7 @@ msgstr "E-mail de confirmation"
 
 #: src/Admin/ConsentRecordsPage.php:110
 msgid "IP"
-msgstr ""
+msgstr "IP"
 
 #: src/Admin/ConsentRecordsPage.php:134
 msgid "stored"
@@ -381,7 +381,7 @@ msgstr "Permissions insuffisantes."
 
 #: src/Admin/DashboardPage.php:91
 msgid "WWU Withdrawal Button"
-msgstr ""
+msgstr "WWU Withdrawal Button"
 
 #: src/Admin/DashboardPage.php:92
 msgid "The EU online right-of-withdrawal function (Art. 11a / Art. 54-bis) for WooCommerce & FluentCart."
@@ -413,7 +413,7 @@ msgstr "Plateforme e-commerce détectée"
 
 #: src/Admin/DashboardPage.php:114
 msgid "active."
-msgstr ""
+msgstr "actif."
 
 #: src/Admin/DashboardPage.php:114
 msgid "Activate WooCommerce or FluentCart."
@@ -434,39 +434,39 @@ msgstr "Voir la page"
 
 #: src/Admin/DashboardPage.php:134
 msgid "No published form page found — it may have been deleted or trashed. Guests without an account need one; recreate it in one click:"
-msgstr ""
+msgstr "Aucune page publiée du formulaire trouvée — elle a peut-être été supprimée ou mise à la corbeille. Les visiteurs sans compte en ont besoin ; recréez-la en un clic :"
 
 #: src/Admin/DashboardPage.php:135
 msgid "Recreate the page"
-msgstr ""
+msgstr "Recréer la page"
 
 #: src/Admin/DashboardPage.php:149
 msgid "Withdrawal policy page"
-msgstr ""
+msgstr "Page de la notice de rétractation"
 
 #: src/Admin/DashboardPage.php:151
 msgid "Published — a consolidated \"Right of withdrawal\" notice assembled from your settings and exemptions."
-msgstr ""
+msgstr "Publiée — une notice « Droit de rétractation » consolidée, générée à partir de vos réglages et exemptions."
 
 #: src/Admin/DashboardPage.php:152
 msgid "Created as a draft — review it and publish when ready."
-msgstr ""
+msgstr "Créée en tant que brouillon — relisez-la et publiez-la lorsque vous serez prêt."
 
 #: src/Admin/DashboardPage.php:153
 msgid "Open page"
-msgstr ""
+msgstr "Ouvrir la page"
 
 #: src/Admin/DashboardPage.php:160
 msgid "Withdrawal policy page (optional)"
-msgstr ""
+msgstr "Page de la notice de rétractation (facultatif)"
 
 #: src/Admin/DashboardPage.php:161
 msgid "A single consolidated \"Right of withdrawal\" notice (assembled from your settings + exemptions) you can link from your footer. Create it as a draft to review:"
-msgstr ""
+msgstr "Une notice « Droit de rétractation » unique et consolidée (générée à partir de vos réglages et exemptions) que vous pouvez lier depuis votre pied de page. Créez-la en tant que brouillon pour la relire :"
 
 #: src/Admin/DashboardPage.php:162
 msgid "Create the policy page"
-msgstr ""
+msgstr "Créer la page de la notice"
 
 #. translators: %s: SMTP plugin name.
 #: src/Admin/DashboardPage.php:169
@@ -497,21 +497,21 @@ msgstr "Bibliothèque PDF introuvable. Le reçu par e-mail fonctionne toujours (
 
 #: src/Admin/DashboardPage.php:196
 msgid "Trusted timestamp — legal \"data certa\" (recommended)"
-msgstr ""
+msgstr "Horodatage de confiance — « data certa » légale (recommandé)"
 
 #. translators: %s: provider key (opentimestamps / rfc3161).
 #: src/Admin/DashboardPage.php:200
 #, php-format
 msgid "Enabled (%s). Each confirmed withdrawal is submitted for an independent timestamp. A proof can stay pending for hours (OpenTimestamps waits for a Bitcoin block); the plugin stores what the provider returns but does not verify it itself."
-msgstr ""
+msgstr "Activé (%s). Chaque rétractation confirmée est soumise pour un horodatage indépendant. Une preuve peut rester en attente pendant des heures (OpenTimestamps attend un bloc Bitcoin) ; l'extension conserve ce que le fournisseur renvoie mais ne le vérifie pas elle-même."
 
 #: src/Admin/DashboardPage.php:203
 msgid "OFF — please turn this on. The log is already tamper-evident, but a trusted timestamp adds an independent \"data certa\": proof of the exact date and time a withdrawal was received, which is the fact the statutory 14-day deadline turns on. OpenTimestamps is free and sends only an anonymous one-way hash — never personal data."
-msgstr ""
+msgstr "DÉSACTIVÉ — veuillez l'activer. Le journal est déjà inviolable, mais un horodatage de confiance ajoute une « data certa » indépendante : la preuve de la date et de l'heure exactes de réception d'une rétractation, fait dont dépend le délai légal de 14 jours. OpenTimestamps est gratuit et n'envoie qu'un hachage anonyme à sens unique — jamais de données personnelles."
 
 #: src/Admin/DashboardPage.php:204
 msgid "Enable it now"
-msgstr ""
+msgstr "Activer maintenant"
 
 #: src/Admin/DashboardPage.php:217
 msgid "How it works"
@@ -617,11 +617,11 @@ msgstr "Envoyer un e-mail de test"
 
 #: src/Admin/DashboardPage.php:320
 msgid "EU law requires your Terms & Conditions of sale and your pre-contractual information to describe how the consumer withdraws — and that now includes the new online \"withdrawal button\". Edit the withdrawal article in your own documents to mention it. The plugin generates ready-to-paste clauses, but it cannot change your published terms for you."
-msgstr ""
+msgstr "Le droit de l'UE exige que vos Conditions générales de vente et vos informations précontractuelles décrivent la manière dont le consommateur exerce sa rétractation — ce qui inclut désormais le nouveau « bouton de rétractation » en ligne. Modifiez l'article relatif à la rétractation dans vos propres documents pour le mentionner. L'extension génère des clauses prêtes à l'emploi, mais elle ne peut pas modifier vos conditions publiées à votre place."
 
 #: src/Admin/DashboardPage.php:321
 msgid "Get the ready-to-paste clauses"
-msgstr ""
+msgstr "Obtenir les clauses prêtes à l'emploi"
 
 #: src/Admin/DashboardPage.php:332
 msgid "Please wait a few seconds before sending another test email."
@@ -653,19 +653,19 @@ msgstr "Si vous l'avez reçu, l'envoi d'e-mails fonctionne et les accusés de r�
 
 #: src/Admin/DashboardPage.php:531
 msgid "The PDF library is not available on this site. Install the plugin from the official packaged ZIP to enable PDF export — the policy page and the [webwakeupwdb_policy] shortcode still work without it."
-msgstr ""
+msgstr "La bibliothèque PDF n'est pas disponible sur ce site. Installez l'extension à partir du fichier ZIP officiel pour activer l'export PDF — la page de la notice et le shortcode [webwakeupwdb_policy] fonctionnent tout de même sans elle."
 
 #: src/Admin/DashboardPage.php:567
 msgid "Could not recreate the page. Please try again, or create it manually with the relevant shortcode."
-msgstr ""
+msgstr "Impossible de recréer la page. Veuillez réessayer, ou créez-la manuellement avec le shortcode approprié."
 
 #: src/Admin/DashboardPage.php:571
 msgid "The withdrawal policy page has been recreated as a draft — review and publish it."
-msgstr ""
+msgstr "La page de la notice de rétractation a été recréée en tant que brouillon — relisez-la et publiez-la."
 
 #: src/Admin/DashboardPage.php:572
 msgid "The withdrawal form page has been recreated and published."
-msgstr ""
+msgstr "La page du formulaire de rétractation a été recréée et publiée."
 
 #. translators: %s: date.
 #. translators: %s: go-live date.
@@ -751,7 +751,7 @@ msgstr "La rétractation est un droit unilatéral du consommateur — il n'y a r
 
 #: src/Admin/RequestsDashboard.php:80
 msgid "Evidence log: could not be verified (database error). Reload the page; if it persists, check the database."
-msgstr ""
+msgstr "Journal de preuves : vérification impossible (erreur de base de données). Rechargez la page ; si le problème persiste, vérifiez la base de données."
 
 #: src/Admin/RequestsDashboard.php:82
 msgid "Evidence log: chain intact"
@@ -768,8 +768,8 @@ msgstr "Journal de preuves : intégrité compromise à la ligne n° %d — veuil
 #, php-format
 msgid "Timestamp: %d confirmed record is not yet externally anchored — the hourly job retries automatically."
 msgid_plural "Timestamp: %d confirmed records are not yet externally anchored — the hourly job retries automatically."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Horodatage : %d enregistrement confirmé n'est pas encore ancré à l'extérieur — la tâche horaire réessaie automatiquement."
+msgstr[1] "Horodatage : %d enregistrement confirmé n'est pas encore ancré à l'extérieur — la tâche horaire réessaie automatiquement."
 
 #: src/Admin/RequestsDashboard.php:113
 msgid "No withdrawal requests yet."
@@ -810,14 +810,14 @@ msgstr "Preuve"
 
 #: src/Admin/RequestsDashboard.php:126
 msgid "Actions"
-msgstr ""
+msgstr "Actions"
 
 #. translators: 1: product name, 2: quantity the consumer is withdrawing.
 #: src/Admin/RequestsDashboard.php:155
 #: src/DurableMedium/ReceiptBuilder.php:50
 #, php-format
 msgid "%1$s × %2$d"
-msgstr ""
+msgstr "%1$s × %2$d"
 
 #: src/Admin/RequestsDashboard.php:161
 msgid "Flagged late"
@@ -826,7 +826,7 @@ msgstr "Signalée tardive"
 #: src/Admin/RequestsDashboard.php:163
 #: templates/emails/admin-notification.php:30
 msgid "Check the delivery date"
-msgstr ""
+msgstr "Vérifiez la date de livraison"
 
 #: src/Admin/RequestsDashboard.php:165
 #: templates/public/verify-receipt.php:76
@@ -872,7 +872,7 @@ msgstr "Abonnement"
 #: src/Admin/RequestsDashboard.php:277
 #: src/Frontend/EligibleOrders.php:82
 msgid "Partially refunded"
-msgstr ""
+msgstr "Partiellement remboursée"
 
 #: src/Admin/RequestsDashboard.php:277
 #: src/Frontend/EligibleOrders.php:78
@@ -898,7 +898,7 @@ msgstr "Renvoyer l'e-mail"
 #. translators: Link that opens the order screen, where the merchant issues the refund. "Open" is a verb.
 #: src/Admin/RequestsDashboard.php:316
 msgid "Open order (refund)"
-msgstr "Commande ouverte (remboursement)"
+msgstr "Ouvrir la commande (remboursement)"
 
 #: src/Admin/RequestsDashboard.php:497
 msgid "Request marked as processed."
@@ -954,7 +954,7 @@ msgstr "Collecter les diagnostics d'exécution et exposer les points de terminai
 
 #: src/Admin/SettingsPage.php:108
 msgid "Audience"
-msgstr ""
+msgstr "Audience"
 
 #: src/Admin/SettingsPage.php:111
 msgid "All admins"
@@ -988,61 +988,61 @@ msgstr "WWU Withdrawal Button — un outil de conformité gratuit et open source
 
 #: src/Admin/SettingsPage.php:168
 msgid "Complianz documents"
-msgstr ""
+msgstr "Documents Complianz"
 
 #: src/Admin/SettingsPage.php:170
 msgid "These toggles add ready-made withdrawal clauses to your Complianz Privacy Policy and Terms. They are generic templates that complement — not replace — your own legal texts; have them reviewed by your lawyer. Nothing is added until you turn a toggle on, and turning it off removes the clauses on the next regeneration."
-msgstr ""
+msgstr "Ces options ajoutent des clauses de rétractation prêtes à l'emploi à votre Politique de confidentialité et vos Conditions Complianz. Ce sont des modèles génériques qui complètent — et ne remplacent pas — vos propres textes juridiques ; faites-les relire par votre avocat. Rien n'est ajouté tant qu'une option n'est pas activée, et la désactiver supprime les clauses lors de la prochaine régénération."
 
 #: src/Admin/SettingsPage.php:176
 msgid "Privacy Policy"
-msgstr ""
+msgstr "Politique de confidentialité"
 
 #: src/Admin/SettingsPage.php:178
 msgid "Add the right-of-withdrawal record-keeping clauses to my Complianz Privacy Policy."
-msgstr ""
+msgstr "Ajouter les clauses de conservation des enregistrements de rétractation à ma Politique de confidentialité Complianz."
 
 #: src/Admin/SettingsPage.php:183
 msgid "Terms & Conditions"
-msgstr ""
+msgstr "Conditions générales"
 
 #: src/Admin/SettingsPage.php:186
 msgid "Add the withdrawal article (and the online / Annex I-B modality) to my Complianz Terms & Conditions."
-msgstr ""
+msgstr "Ajouter l'article de rétractation (ainsi que la modalité en ligne / Annexe I-B) à mes Conditions générales Complianz."
 
 #: src/Admin/SettingsPage.php:192
 msgid "Your Complianz Terms & Conditions already contain a withdrawal article, so ours is not added (it would appear twice)."
-msgstr ""
+msgstr "Vos Conditions générales Complianz contiennent déjà un article sur la rétractation, le nôtre n'est donc pas ajouté (il apparaîtrait deux fois)."
 
 #: src/Admin/SettingsPage.php:194
 msgid "It links to your own withdrawal function. Check that the link is the public withdrawal page of this plugin:"
-msgstr ""
+msgstr "Il renvoie vers votre propre fonction de rétractation. Vérifiez que le lien est la page publique de rétractation de ce plugin :"
 
 #: src/Admin/SettingsPage.php:196
 msgid "It currently uses the Complianz withdrawal form, so your customers are offered two withdrawal functions. In Complianz Terms & Conditions choose \"Link to my own withdrawal function\" and paste this URL:"
-msgstr ""
+msgstr "Il utilise actuellement le formulaire de rétractation de Complianz : vos clients se voient donc proposer deux fonctions de rétractation. Dans les Conditions générales Complianz, choisissez \"Lien vers ma propre fonction de rétractation\" et collez cette URL :"
 
 #: src/Admin/SettingsPage.php:198
 msgid "(no public withdrawal page is set yet: create one first)"
-msgstr ""
+msgstr "(aucune page publique de rétractation n'est encore définie : créez-en une d'abord)"
 
 #: src/Admin/SettingsPage.php:200
 msgid "Link currently set in Complianz:"
-msgstr ""
+msgstr "Lien actuellement défini dans Complianz :"
 
 #: src/Admin/SettingsPage.php:206
 msgid "Add the withdrawal article to my Complianz Terms & Conditions."
-msgstr ""
+msgstr "Ajouter l'article de rétractation à mes Conditions générales Complianz."
 
 #. translators: %s: link to the Complianz Terms & Conditions add-on.
 #: src/Admin/SettingsPage.php:210
 #, php-format
 msgid "Complianz does not generate a Terms &amp; Conditions document on its own. Install the free %s to enable this."
-msgstr ""
+msgstr "Complianz ne génère pas de document de Conditions générales à lui seul. Installez le %s gratuit pour activer cette option."
 
 #: src/Admin/SettingsPage.php:236
 msgid "Preview what will be added"
-msgstr ""
+msgstr "Aperçu de ce qui sera ajouté"
 
 #: src/Admin/SettingsPage.php:267
 msgid "Where the button applies"
@@ -1147,7 +1147,7 @@ msgstr "Un client s'abonne le 1er mars (commande initiale). Il dispose de 14 jou
 
 #: src/Admin/SettingsPage.php:375
 msgid "FluentCart"
-msgstr ""
+msgstr "FluentCart"
 
 #: src/Admin/SettingsPage.php:378
 msgid "FluentCart is not active. This setting takes effect only once FluentCart is installed."
@@ -1159,7 +1159,7 @@ msgstr "L'add-on de rétractation propre à FluentCart a été détecté. En mod
 
 #: src/Admin/SettingsPage.php:382
 msgid "FluentCart also offers its own withdrawal add-on, Customer Rights. If you activate it, Auto mode detects it and this plugin steps aside on FluentCart orders, so customers see a single withdrawal button. WooCommerce and Easy Digital Downloads orders are not affected."
-msgstr ""
+msgstr "FluentCart propose aussi son propre add-on de rétractation, Customer Rights. Si vous l'activez, le mode Auto le détecte et cette extension s'efface sur les commandes FluentCart, afin que les clients ne voient qu'un seul bouton de rétractation. Rien ne change pour les commandes WooCommerce et Easy Digital Downloads."
 
 #: src/Admin/SettingsPage.php:386
 msgid "Withdrawal handling"
@@ -1189,35 +1189,35 @@ msgstr "Contrôle uniquement nos surfaces FluentCart destinées au consommateur 
 #: src/Admin/SettingsPage.php:406
 #, php-format
 msgid "You sell with FluentCart and later activate its Customer Rights add-on. With <strong>Auto</strong>, our button disappears from FluentCart orders and customers see only the one from FluentCart. Choose <strong>Always</strong> to keep ours as well, or <strong>Off</strong> if you handle withdrawals on FluentCart orders another way. If the add-on is active but not recognised, a developer can return true from the %s filter."
-msgstr ""
+msgstr "Vous vendez avec FluentCart et vous activez plus tard son add-on Customer Rights. Avec <strong>Auto</strong>, notre bouton disparaît des commandes FluentCart et les clients ne voient que celui de FluentCart. Choisissez <strong>Toujours</strong> pour conserver aussi le nôtre, ou <strong>Désactivé</strong> si vous gérez autrement les rétractations sur les commandes FluentCart. Si l'add-on est actif mais n'est pas reconnu, un développeur peut faire retourner true par le filtre %s."
 
 #: src/Admin/SettingsPage.php:423
 msgid "Add the withdrawal link to FluentCart e-mails (optional)"
-msgstr ""
+msgstr "Ajouter le lien de rétractation aux e-mails FluentCart (facultatif)"
 
 #: src/Admin/SettingsPage.php:424
 msgid "WooCommerce and Easy Digital Downloads order e-mails get the withdrawal link automatically. FluentCart does not let plugins add content to its e-mails automatically, so to include the link in your FluentCart order e-mails add this shortcode once to your receipt template:"
-msgstr ""
+msgstr "Les e-mails de commande WooCommerce et Easy Digital Downloads reçoivent automatiquement le lien de rétractation. FluentCart ne permet pas aux extensions d'ajouter automatiquement du contenu à ses e-mails ; pour inclure le lien dans vos e-mails de commande FluentCart, ajoutez ce shortcode une fois dans votre modèle de reçu :"
 
 #: src/Admin/SettingsPage.php:426
 msgid "How to add it (3 steps)"
-msgstr ""
+msgstr "Comment l'ajouter (3 étapes)"
 
 #: src/Admin/SettingsPage.php:428
 msgid "In FluentCart open Settings → Emails and edit your order receipt / order confirmation notification."
-msgstr ""
+msgstr "Dans FluentCart, ouvrez Réglages → E-mails et modifiez votre notification de reçu de commande / confirmation de commande."
 
 #: src/Admin/SettingsPage.php:429
 msgid "Switch the body to \"Customized Body\", then use the shortcode picker ({;}) above the editor — or simply paste the shortcode above where you want the link to appear."
-msgstr ""
+msgstr "Basculez le corps du message sur « Corps personnalisé », puis utilisez le sélecteur de shortcodes ({;}) au-dessus de l'éditeur — ou collez simplement le shortcode ci-dessus à l'endroit où vous souhaitez que le lien apparaisse."
 
 #: src/Admin/SettingsPage.php:430
 msgid "Save. FluentCart replaces the shortcode with the consumer's personal, pre-authenticated withdrawal link when the e-mail is sent."
-msgstr ""
+msgstr "Enregistrez. FluentCart remplace le shortcode par le lien de rétractation personnel et pré-authentifié du consommateur lors de l'envoi de l'e-mail."
 
 #: src/Admin/SettingsPage.php:432
 msgid "Optional: customers can always reach the withdrawal from the FluentCart \"Right of withdrawal\" portal page and the public form, regardless of the e-mail."
-msgstr ""
+msgstr "Facultatif : les clients peuvent toujours accéder à la rétractation depuis la page du portail « Droit de rétractation » de FluentCart et le formulaire public, indépendamment de l'e-mail."
 
 #: src/Admin/SettingsPage.php:466
 msgid "Consumer guidance"
@@ -1269,65 +1269,65 @@ msgstr "Le droit de rétractation ne s'applique pas à cette commande : chaque a
 
 #: src/Admin/SettingsPage.php:510
 msgid "Pre-contractual information"
-msgstr ""
+msgstr "Informations précontractuelles"
 
 #: src/Admin/SettingsPage.php:511
 msgid "General terms (\"How to withdraw\")"
-msgstr ""
+msgstr "Conditions générales (« Comment exercer la rétractation »)"
 
 #: src/Admin/SettingsPage.php:512
 msgid "Privacy policy (withdrawal log)"
-msgstr ""
+msgstr "Politique de confidentialité (journal des rétractations)"
 
 #: src/Admin/SettingsPage.php:513
 msgid "Privacy policy (exemption-consent evidence)"
-msgstr ""
+msgstr "Politique de confidentialité (preuve de consentement aux exemptions)"
 
 #: src/Admin/SettingsPage.php:516
 msgid "Legal clauses"
-msgstr ""
+msgstr "Clauses juridiques"
 
 #. translators: %s: two-letter language code.
 #: src/Admin/SettingsPage.php:520
 #, php-format
 msgid "Customise the ready-to-paste legal clauses (language: %s). Leave a field empty to use the built-in sample template. When you type your own wording it replaces the default everywhere — the Compliance page and the [webwakeupwdb_info] shortcode — and the \"sample text\" note is dropped. This is your own text: have your lawyer review it."
-msgstr ""
+msgstr "Personnalisez les clauses juridiques prêtes à l'emploi (langue : %s). Laissez un champ vide pour utiliser le modèle d'exemple intégré. Lorsque vous saisissez votre propre formulation, elle remplace la valeur par défaut partout — la page Conformité et le shortcode [webwakeupwdb_info] — et la mention « texte d'exemple » est supprimée. Il s'agit de votre propre texte : faites-le relire par votre avocat."
 
 #: src/Admin/SettingsPage.php:536
 msgid "Leave empty to use the built-in sample template."
-msgstr ""
+msgstr "Laissez vide pour utiliser le modèle d'exemple intégré."
 
 #: src/Admin/SettingsPage.php:537
 msgid "Show the built-in default (copy it to start from there)"
-msgstr ""
+msgstr "Afficher la valeur par défaut intégrée (copiez-la pour partir de là)"
 
 #: src/Admin/SettingsPage.php:562
 msgid "Seller details (model withdrawal form)"
-msgstr ""
+msgstr "Coordonnées du vendeur (formulaire type de rétractation)"
 
 #: src/Admin/SettingsPage.php:563
 msgid "These fill the \"To […]\" recipient line of the statutory model withdrawal form (Annex I-B), shown by the [webwakeupwdb_model_form] shortcode. The rest of that form is the official wording set by law and cannot be changed. Leave a field empty to fall back to your site name / admin e-mail; the geographical address is required by law, so add it here."
-msgstr ""
+msgstr "Ces champs renseignent la ligne de destinataire « À l'attention de […] » du formulaire type légal de rétractation (Annexe I-B), affiché par le shortcode [webwakeupwdb_model_form]. Le reste de ce formulaire est le libellé officiel fixé par la loi et ne peut pas être modifié. Laissez un champ vide pour utiliser par défaut le nom de votre site / l'e-mail de l'administrateur ; l'adresse géographique est exigée par la loi, veuillez donc l'indiquer ici."
 
 #: src/Admin/SettingsPage.php:566
 msgid "Business name"
-msgstr ""
+msgstr "Raison sociale"
 
 #: src/Admin/SettingsPage.php:570
 msgid "Geographical address"
-msgstr ""
+msgstr "Adresse géographique"
 
 #: src/Admin/SettingsPage.php:571
 msgid "Street, postcode, city, country"
-msgstr ""
+msgstr "Rue, code postal, ville, pays"
 
 #: src/Admin/SettingsPage.php:572
 msgid "Required on the statutory form. Without it the recipient line shows only your name and e-mail."
-msgstr ""
+msgstr "Obligatoire sur le formulaire légal. Sans elle, la ligne de destinataire n'affiche que votre nom et votre e-mail."
 
 #: src/Admin/SettingsPage.php:575
 msgid "Contact e-mail"
-msgstr ""
+msgstr "E-mail de contact"
 
 #: src/Admin/SettingsPage.php:609
 msgid "Receipt & evidence"
@@ -1347,11 +1347,11 @@ msgstr "Bibliothèque PDF non détectée — les reçus PDF sont actuellement d�
 
 #: src/Admin/SettingsPage.php:620
 msgid "Notification email(s)"
-msgstr ""
+msgstr "Adresse(s) e-mail de notification"
 
 #: src/Admin/SettingsPage.php:622
 msgid "Where to notify you of new withdrawal requests. Separate several addresses with commas to notify more than one person; the first address is also shown to the customer as the shop contact."
-msgstr ""
+msgstr "Où vous notifier des nouvelles demandes de rétractation. Séparez plusieurs adresses par des virgules pour notifier plus d'une personne ; la première adresse est également affichée au client comme contact de la boutique."
 
 #: src/Admin/SettingsPage.php:625
 msgid "Evidence retention (years)"
@@ -1359,7 +1359,7 @@ msgstr "Conservation des preuves (années)"
 
 #: src/Admin/SettingsPage.php:627
 msgid "After this many years (default 10, the contract limitation period) the plugin erases the personal data of each log entry: the withdrawal statement (name, email, reason), the customer email column and the full IP address. It also erases the IP stored with the consent records on WooCommerce, Easy Digital Downloads and FluentCart orders, and the stored PDF receipts. A record of the erasure stays in the log, so the log remains verifiable."
-msgstr ""
+msgstr "Après ce nombre d'années (10 par défaut, le délai de prescription du contrat), l'extension efface les données personnelles de chaque entrée du journal : la déclaration de rétractation (nom, e-mail, motif), la colonne e-mail du client et l'adresse IP complète. Elle efface aussi l'IP enregistrée avec les consentements sur les commandes WooCommerce, Easy Digital Downloads et FluentCart, ainsi que les reçus PDF conservés. Une trace de l'effacement reste dans le journal, qui demeure ainsi vérifiable."
 
 #: src/Admin/SettingsPage.php:639
 msgid "Trusted timestamp"
@@ -1367,23 +1367,23 @@ msgstr "Horodatage de confiance"
 
 #: src/Admin/SettingsPage.php:642
 msgid "None — no external calls (default; the hash chain alone is the evidence)"
-msgstr ""
+msgstr "Aucun — aucun appel externe (par défaut ; la chaîne de hachage constitue à elle seule la preuve)"
 
 #: src/Admin/SettingsPage.php:643
 msgid "OpenTimestamps (opt-in; free, Bitcoin-anchored; sends only a one-way hash)"
-msgstr ""
+msgstr "OpenTimestamps (activation volontaire ; gratuit, ancré sur Bitcoin ; n'envoie qu'un hachage à sens unique)"
 
 #: src/Admin/SettingsPage.php:644
 msgid "RFC 3161 timestamp authority (opt-in; immediate; eIDAS-qualified options)"
-msgstr ""
+msgstr "Autorité d'horodatage RFC 3161 (activation volontaire ; immédiat ; options qualifiées eIDAS)"
 
 #: src/Admin/SettingsPage.php:650
 msgid "Recommended — turn this on."
-msgstr ""
+msgstr "Recommandé — activez cette option."
 
 #: src/Admin/SettingsPage.php:650
 msgid "A trusted timestamp gives you an independent \"data certa\": proof of the exact date and time each withdrawal was received — the fact the statutory 14-day deadline turns on. It is OFF by default (the plugin makes no external call until you pick a provider here). When enabled, only a one-way hash ever leaves your site — never personal data: OpenTimestamps anchors it to Bitcoin (free, completes in ~hours); RFC 3161 returns an immediate signed token from a Time-Stamp Authority."
-msgstr ""
+msgstr "Un horodatage de confiance vous donne une « data certa » indépendante : la preuve de la date et de l'heure exactes de réception de chaque rétractation — fait dont dépend le délai légal de 14 jours. Il est DÉSACTIVÉ par défaut (l'extension n'effectue aucun appel externe tant que vous n'avez pas choisi de fournisseur ici). Une fois activé, seul un hachage à sens unique quitte votre site — jamais de données personnelles : OpenTimestamps l'ancre sur Bitcoin (gratuit, complété en quelques heures) ; RFC 3161 renvoie immédiatement un jeton signé par une autorité d'horodatage."
 
 #: src/Admin/SettingsPage.php:654
 msgid "RFC 3161 — TSA endpoint"
@@ -1431,7 +1431,7 @@ msgstr "Ouvre un exemple de l'e-mail que le consommateur reçoit. Avec WooCommer
 
 #: src/Admin/SettingsPage.php:693
 msgid "Free, Bitcoin-anchored, no account (opt-in). Proof completes after a block (~hours)."
-msgstr ""
+msgstr "Gratuit, ancré sur Bitcoin, sans compte (activation volontaire). La preuve est complétée après un bloc (quelques heures environ)."
 
 #: src/Admin/SettingsPage.php:694
 msgid "Free RFC 3161. Its /qualified endpoint is eIDAS-qualified and needs no account — recommended free option."
@@ -1471,7 +1471,7 @@ msgstr "Prestataires d'horodatage — lequel choisir"
 
 #: src/Admin/SettingsPage.php:709
 msgid "site"
-msgstr ""
+msgstr "site"
 
 #: src/Admin/SettingsPage.php:712
 msgid "Any RFC 3161 authority works — paste its endpoint above and add credentials if it is account-based. Running OpenTimestamps and an RFC 3161 token together gives two independent proofs."
@@ -1487,11 +1487,11 @@ msgstr "Produit exemple × 1"
 
 #: src/Admin/SettingsPage.php:793
 msgid "Appearance — styling reference"
-msgstr ""
+msgstr "Apparence — référence de style"
 
 #: src/Admin/SettingsPage.php:794
 msgid "To restyle the withdrawal flow, add your rules in Appearance → Customize → Additional CSS (built into WordPress), targeting the CSS variables and classes listed below — they load after the plugin styles, so your overrides win."
-msgstr ""
+msgstr "Pour restyliser le parcours de rétractation, ajoutez vos règles dans Apparence → Personnaliser → CSS additionnel (intégré à WordPress), en ciblant les variables et classes CSS listées ci-dessous — elles se chargent après les styles de l'extension, vos surcharges l'emportent donc."
 
 #: src/Admin/SettingsPage.php:795
 msgid "Compliance note:"
@@ -1643,7 +1643,7 @@ msgstr "Variables CSS (remplacements rapides)"
 
 #: src/Admin/SettingsPage.php:841
 msgid "Variable"
-msgstr ""
+msgstr "Variable"
 
 #: src/Admin/SettingsPage.php:841
 msgid "Default"
@@ -1671,7 +1671,7 @@ msgstr "Exemples"
 
 #: src/Admin/SettingsPage.php:881
 msgid "Exemptions (Art. 59)"
-msgstr ""
+msgstr "Exemptions (art. 59)"
 
 #: src/Admin/SettingsPage.php:882
 msgid "The right of withdrawal applies <strong>by default to every product</strong>, including digital goods and services. <strong>Physical products never need consent</strong> — the 14-day right just applies and no checkbox is ever shown for them. Only the <strong>two conditional exemptions</strong> (digital content with immediate access; a service fully performed) remove the right, and only when the consumer gives <strong>prior express consent</strong> AND <strong>acknowledges losing the right</strong>. Tag a product or category under a specific reason below by entering product IDs and/or category IDs (comma-separated)."
@@ -1679,7 +1679,7 @@ msgstr "Le droit de rétractation s'applique <strong>par défaut à tout produit
 
 #: src/Admin/SettingsPage.php:884
 msgid "For the two conditional reasons the plugin <strong>captures the consent first, then hides the button</strong>: on the <strong>WooCommerce checkout</strong> it adds the required tick-box automatically and stores the agreed wording on the order. Until that tick-box is confirmed — and on platforms/checkouts where capture is not available yet — the button <strong>stays visible, even on digital items</strong> (fail-safe toward the consumer's right). The plugin never hides the button \"on digital\" blindly. The acknowledgement wording is filterable via <code>webwakeupwdb_consent_text</code>. Seal-based reasons depend on the consumer unsealing after delivery, so they are never auto-hidden."
-msgstr ""
+msgstr "Pour les deux motifs conditionnels, l'extension <strong>recueille d'abord le consentement, puis masque le bouton</strong> : sur le <strong>paiement WooCommerce</strong>, elle ajoute automatiquement la case à cocher requise et enregistre la formulation acceptée sur la commande. Tant que cette case n'est pas cochée — et sur les plateformes/paiements où la collecte n'est pas encore disponible — le bouton <strong>reste visible, même sur les articles numériques</strong> (sécurité par défaut en faveur du droit du consommateur). L'extension ne masque jamais aveuglément le bouton « sur le numérique ». Le libellé de reconnaissance est filtrable via <code>webwakeupwdb_consent_text</code>. Les motifs liés au scellé dépendent du descellement par le consommateur après livraison ; ils ne sont donc jamais masqués automatiquement."
 
 #: src/Admin/SettingsPage.php:886
 msgid "The stored consent is <strong>evidence to discharge your burden of proof</strong> (Art. 6(9) Dir. 2011/83/EU; GDPR accountability Art. 5(2)) — not a legally-named \"register\". For the <strong>digital</strong> exemption the law also requires you to send the consumer a confirmation on a <strong>durable medium</strong> (e-mail) before access begins, or the exemption does not hold. See the plugin's legal note for the full basis."
@@ -1858,15 +1858,15 @@ msgstr "Avancé (détection automatique héritée + confidentialité)"
 
 #: src/Admin/SettingsPage.php:1155
 msgid "Auto-exclude delivered digital (legacy, no longer applied)"
-msgstr ""
+msgstr "Exclure automatiquement le numérique livré (historique, n'est plus appliqué)"
 
 #: src/Admin/SettingsPage.php:1155
 msgid "This option no longer removes the right of withdrawal: a completed order is no proof of the customer's consent or of performance. Use the \"Digital content with immediate access\" or \"Service fully performed\" reasons, which capture the consent."
-msgstr ""
+msgstr "Cette option ne supprime plus le droit de rétractation : une commande terminée ne prouve ni le consentement du client ni l'exécution. Utilisez les motifs « Contenu numérique à accès immédiat » ou « Service entièrement exécuté », qui recueillent le consentement."
 
 #: src/Admin/SettingsPage.php:1157
 msgid "This option is still switched on in your settings but is ignored. Orders it used to hide now show the withdrawal function; tag your digital products and services instead."
-msgstr ""
+msgstr "Cette option est toujours activée dans vos réglages mais elle est ignorée. Les commandes qu'elle masquait affichent désormais la fonction de rétractation ; étiquetez plutôt vos produits numériques et vos services."
 
 #: src/Admin/SettingsPage.php:1161
 msgid "Store consumer IP with the consent"
@@ -1959,11 +1959,11 @@ msgstr "Droit de rétractation"
 
 #: src/Compat/ComplianzDocuments.php:214
 msgid "You may withdraw using the model withdrawal form (Annex I-B) or directly online through the \"withdraw from contract\" function available in your order area throughout the withdrawal period."
-msgstr ""
+msgstr "Vous pouvez exercer votre rétractation à l'aide du formulaire type de rétractation (Annexe I-B) ou directement en ligne via la fonction « se rétracter du contrat » disponible dans votre espace commande pendant toute la durée du délai de rétractation."
 
 #: src/Compat/ComplianzDocuments.php:228
 msgid "Right-of-withdrawal records"
-msgstr ""
+msgstr "Enregistrements du droit de rétractation"
 
 #: src/Domain/ConsentText.php:59
 msgid "I request immediate access to this digital content and I acknowledge that, once the download or streaming has begun, I lose my right of withdrawal."
@@ -1971,7 +1971,7 @@ msgstr "Je demande l'accès immédiat à ce contenu numérique et je reconnais q
 
 #: src/Domain/ConsentText.php:63
 msgid "I expressly ask that this service starts during the withdrawal period. I understand that, if I withdraw, I will owe a proportionate amount, where one is due, for what has been supplied until I tell you I am withdrawing, and that I lose my right of withdrawal only once the service has been fully performed."
-msgstr ""
+msgstr "Je demande expressément que ce service commence pendant le délai de rétractation. Je comprends que, si je me rétracte, je devrai un montant proportionnel, lorsqu'un montant est dû, pour ce qui a été fourni jusqu'au moment où je vous informe de ma rétractation, et que je ne perds mon droit de rétractation qu'une fois le service entièrement exécuté."
 
 #: src/Domain/ExceptionTypes.php:63
 msgid "Manually excluded (no specific reason)"
@@ -1987,7 +1987,7 @@ msgstr "Service entièrement exécuté"
 
 #: src/Domain/ExceptionTypes.php:64
 msgid "For services and subscriptions. Adds a required checkout checkbox: the consumer asks for the service to start during the withdrawal period and acknowledges the proportionate payment if they withdraw. The right is lost only once the service is FULLY performed: the withdrawal button stays for the whole period until you mark the order as fully performed. Not for digital content (use \"Digital content with immediate access\")."
-msgstr ""
+msgstr "Pour les services et abonnements. Ajoute une case obligatoire au paiement : le consommateur demande que le service commence pendant le délai de rétractation et reconnaît le montant proportionnel dû s'il se rétracte. Le droit n'est perdu qu'une fois le service ENTIÈREMENT exécuté : le bouton de rétractation reste affiché pendant tout le délai tant que vous n'avez pas marqué la commande comme entièrement exécutée. Pas pour le contenu numérique (utilisez « Contenu numérique à accès immédiat »)."
 
 #: src/Domain/ExceptionTypes.php:65
 msgid "Digital content with immediate access"
@@ -2091,7 +2091,7 @@ msgstr "ex. un produit que vous avez évalué individuellement → balisez-le ic
 
 #: src/Domain/ExceptionTypes.php:130
 msgid "e.g. a one-off consulting call → after the buyer's consent the button stays until you mark the order as fully performed; then it is hidden."
-msgstr ""
+msgstr "p. ex. une consultation ponctuelle → après le consentement de l'acheteur, le bouton reste tant que vous n'avez pas marqué la commande comme entièrement exécutée ; il est alors masqué."
 
 #: src/Domain/ExceptionTypes.php:131
 msgid "e.g. an ebook or video the buyer downloads immediately → button hidden only after the buyer ticks the consent box at checkout."
@@ -2145,22 +2145,22 @@ msgstr "ex. un lot remporté lors d’une vente aux enchères publiques → pas 
 #: src/Domain/ServicePerformance.php:152
 #, php-format
 msgid "Withdrawal Button: service on line #%d marked as fully performed (Art. 59(1)(a))."
-msgstr ""
+msgstr "Bouton de rétractation : prestation de la ligne n° %d marquée comme entièrement exécutée (art. 59, paragraphe 1, point a)."
 
 #. translators: %d: order item ID.
 #: src/Domain/ServicePerformance.php:154
 #, php-format
 msgid "Withdrawal Button: \"service fully performed\" mark removed from line #%d."
-msgstr ""
+msgstr "Bouton de rétractation : marque « prestation entièrement exécutée » retirée de la ligne n° %d."
 
 #: src/Domain/WithdrawalService.php:86
 #: src/Domain/WithdrawalService.php:95
 msgid "This order is not eligible for the right of withdrawal."
-msgstr ""
+msgstr "Le droit de rétractation ne s'applique pas à cette commande."
 
 #: src/Domain/WithdrawalService.php:393
 msgid "Your withdrawal is already being registered. Please wait a few seconds and try again."
-msgstr ""
+msgstr "Votre rétractation est déjà en cours d'enregistrement. Patientez quelques secondes et réessayez."
 
 #: src/Domain/WithdrawalService.php:188
 msgid "Right of withdrawal exercised by the consumer (within the period)."
@@ -2184,16 +2184,16 @@ msgstr "Confirmation invalide. Veuillez recommencer la procédure de rétractati
 
 #: src/Domain/WithdrawalService.php:402
 msgid "Please check the products and quantities and start again."
-msgstr ""
+msgstr "Vérifiez les produits et les quantités, puis recommencez."
 
 #: src/Domain/WithdrawalService.php:442
 #: src/Domain/WithdrawalService.php:482
 msgid "Check the withdrawn items and cancel the affected subscription manually. For a late request, stop renewals at the end of the paid period."
-msgstr ""
+msgstr "Vérifiez les articles rétractés et annulez manuellement l'abonnement concerné. Pour une demande tardive, arrêtez les renouvellements à la fin de la période payée."
 
 #: src/Domain/WithdrawalService.php:478
 msgid "Renewals stopped. The subscription will end after the prepaid period."
-msgstr ""
+msgstr "Renouvellements arrêtés. L'abonnement prendra fin à l'issue de la période déjà payée."
 
 #: src/Domain/WithdrawalService.php:480
 msgid "Subscription cancelled automatically following the withdrawal (future renewals stopped). Refund / any pro-rata: handle manually."
@@ -2213,11 +2213,11 @@ msgstr "Nouvelle demande de rétractation — commande %s"
 
 #: src/DurableMedium/ConfirmationDispatcher.php:281
 msgid "Withdrawal email delivery failed. Please resend the acknowledgement manually."
-msgstr ""
+msgstr "L'envoi de l'e-mail de rétractation a échoué. Renvoyez manuellement l'accusé de réception."
 
 #: src/DurableMedium/ReceiptBuilder.php:60
 msgid "Entire order"
-msgstr ""
+msgstr "Commande entière"
 
 #: src/Frontend/Assets.php:106
 msgid "Submitting…"
@@ -2234,7 +2234,7 @@ msgstr "Une erreur s'est produite. Veuillez réessayer."
 #: src/Frontend/Assets.php:109
 #: src/Frontend/NoScriptFlow.php:135
 msgid "Your withdrawal has been registered. Your confirmation email will follow."
-msgstr ""
+msgstr "Votre rétractation a été enregistrée. Vous recevrez sous peu votre e-mail de confirmation."
 
 #: src/Frontend/Assets.php:110
 msgid "Your withdrawal has been registered. We have emailed you a confirmation."
@@ -2277,31 +2277,31 @@ msgstr "Rétractation demandée"
 #: src/Frontend/ExemptionNoteRenderer.php:134
 #, php-format
 msgid "a statutory exception (%s)"
-msgstr ""
+msgstr "une exception légale (%s)"
 
 #. translators: %s: exception label(s) with their legal references.
 #: src/Frontend/ExemptionNoteRenderer.php:138
 #, php-format
 msgid "a statutory exception that applies because you expressly agreed to it at checkout (%s)"
-msgstr ""
+msgstr "une exception légale qui s'applique parce que vous l'avez expressément acceptée lors de l'achat (%s)"
 
 #. translators: %s: label of the seller's own exclusion.
 #: src/Frontend/ExemptionNoteRenderer.php:142
 #, php-format
 msgid "an exclusion set by the seller (%s)"
-msgstr ""
+msgstr "une exclusion fixée par le vendeur (%s)"
 
 #. translators: %s: the reasons, e.g. "a statutory exception (…); a statutory exception that applies because you expressly agreed to it at checkout (…)".
 #: src/Frontend/ExemptionNoteRenderer.php:154
 #, php-format
 msgid "The right of withdrawal does not apply to this order: every item falls under %s."
-msgstr ""
+msgstr "Le droit de rétractation ne s'applique pas à cette commande : chaque article relève de %s."
 
 #. translators: %s: the reasons, as in the sentence for a whole order. Shown once the other products were withdrawn or refunded.
 #: src/Frontend/ExemptionNoteRenderer.php:156
 #, php-format
 msgid "Nothing else in this order can be withdrawn: every remaining item falls under %s."
-msgstr ""
+msgstr "Plus rien dans cette commande ne peut faire l'objet d'une rétractation : tous les articles restants relèvent de %s."
 
 #: src/Frontend/FluentCartPortal.php:172
 msgid "Changed your mind? You can exercise your right of withdrawal on eligible orders."
@@ -2356,11 +2356,11 @@ msgstr "Retour au site"
 
 #: src/Frontend/OrderAccess.php:217
 msgid "More than one order has this number. Please use the withdrawal link from the confirmation email of the order you mean."
-msgstr ""
+msgstr "Plusieurs commandes portent ce numéro. Utilisez le lien de rétractation figurant dans l'e-mail de confirmation de la commande concernée."
 
 #: src/Frontend/WooBlockCheckoutConsent.php:125
 msgid "Exemption reasons whose acknowledgement this cart needs."
-msgstr ""
+msgstr "Motifs d'exception dont ce panier nécessite la reconnaissance."
 
 #: src/Frontend/WooBlockCheckoutConsent.php:197
 msgid "Please confirm the required acknowledgement to proceed."
@@ -2368,7 +2368,7 @@ msgstr "Veuillez confirmer la reconnaissance requise pour continuer."
 
 #: src/Frontend/WooBlockCheckoutConsent.php:226
 msgid "Please tick the required withdrawal acknowledgement to place your order. If you cannot see the checkbox, refresh the page or contact the store."
-msgstr ""
+msgstr "Cochez la case obligatoire de prise d'acte relative à la rétractation pour passer votre commande. Si vous ne voyez pas la case, actualisez la page ou contactez la boutique."
 
 #. translators: %s: comma-separated list of product names.
 #: src/Frontend/WooCheckoutConsent.php:117
@@ -2384,78 +2384,78 @@ msgstr "Consentement d'exemption de rétractation recueilli lors du paiement pou
 
 #: src/Legal/PolicyBuilder.php:95
 msgid "This notice complements — and does not replace — your Terms of Sale and pre-contractual information. It is a generic template; have it reviewed by your own legal counsel."
-msgstr ""
+msgstr "Cette notice complète — et ne remplace pas — vos Conditions générales de vente et vos informations précontractuelles. Il s'agit d'un modèle générique ; faites-le relire par votre propre conseil juridique."
 
 #. translators: %d is the number of days in the withdrawal window.
 #: src/Legal/PolicyBuilder.php:110
 #, php-format
 msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the conclusion of the contract."
-msgstr ""
+msgstr "Vous disposez de %d jours pour vous rétracter de ce contrat sans donner de motif. Le délai court à compter de la conclusion du contrat."
 
 #. translators: %d is the number of days in the withdrawal window.
 #: src/Legal/PolicyBuilder.php:116
 #, php-format
 msgid "You have %d days to withdraw from this contract without giving any reason. The period runs from the day you (or a third party you indicate) take physical possession of the goods, or from the conclusion of the contract for services and digital content."
-msgstr ""
+msgstr "Vous disposez de %d jours pour vous rétracter de ce contrat sans donner de motif. Le délai court à compter du jour où vous (ou un tiers que vous désignez) prenez physiquement possession des biens, ou de la conclusion du contrat pour les services et le contenu numérique."
 
 #: src/Legal/PolicyBuilder.php:121
 msgid "Your right of withdrawal"
-msgstr ""
+msgstr "Votre droit de rétractation"
 
 #: src/Legal/PolicyBuilder.php:131
 msgid "How to withdraw"
-msgstr ""
+msgstr "Comment exercer la rétractation"
 
 #: src/Legal/PolicyBuilder.php:144
 msgid "If you withdraw, we reimburse all payments received from you, including standard delivery costs, without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you. For goods, we may withhold the refund until we receive the goods back or you provide proof of return; you must send the goods back without undue delay and within 14 days, bearing the direct cost of return unless we agreed otherwise. You are only liable for any diminished value resulting from handling beyond what is necessary to establish the nature, characteristics and functioning of the goods."
-msgstr ""
+msgstr "Si vous exercez votre rétractation, nous vous remboursons tous les paiements reçus de votre part, y compris les frais de livraison standard, sans délai excessif et au plus tard 14 jours à compter du jour où nous sommes informés de votre décision. Nous utilisons le même moyen de paiement que celui que vous avez utilisé, sans frais pour vous. Pour les biens, nous pouvons différer le remboursement jusqu'à la réception des biens ou jusqu'à ce que vous fournissiez une preuve de leur expédition ; vous devez renvoyer les biens sans délai excessif et dans un délai de 14 jours, en supportant les frais directs de retour sauf accord contraire. Vous n'êtes responsable que de la dépréciation des biens résultant de manipulations autres que celles nécessaires pour établir la nature, les caractéristiques et le bon fonctionnement de ces biens."
 
 #: src/Legal/PolicyBuilder.php:146
 msgid "If you withdraw, we reimburse the payments received from you without undue delay and no later than 14 days from the day we are informed of your decision. We use the same means of payment you used, at no cost to you."
-msgstr ""
+msgstr "Si vous vous rétractez, nous vous remboursons les paiements reçus de votre part sans retard excessif et au plus tard dans les 14 jours suivant le jour où nous sommes informés de votre décision. Nous utilisons le même moyen de paiement que celui que vous avez utilisé, sans frais pour vous."
 
 #: src/Legal/PolicyBuilder.php:150
 #: templates/partials/consumer-guidance.php:74
 msgid "For a service you asked to start during the withdrawal period, you owe a proportionate amount, where one is due, for what was supplied until you told us you were withdrawing."
-msgstr ""
+msgstr "Pour un service dont vous avez demandé le début pendant le délai de rétractation, vous devez un montant proportionnel, lorsqu'un montant est dû, pour ce qui a été fourni jusqu'au moment où vous nous avez informés de votre rétractation."
 
 #: src/Legal/PolicyBuilder.php:152
 msgid "Refunds and returns"
-msgstr ""
+msgstr "Remboursements et retours"
 
 #: src/Legal/PolicyBuilder.php:180
 msgid "Other products excluded by the seller"
-msgstr ""
+msgstr "Autres produits exclus par le vendeur"
 
 #: src/Legal/PolicyBuilder.php:189
 msgid "You can withdraw during the whole withdrawal period, also if you asked for the service to start. If you withdraw you owe a proportionate amount, where one is due, for what was supplied; the right is lost only once the service has been fully performed, and only if you gave your prior express consent and acknowledgement at checkout."
-msgstr ""
+msgstr "Vous pouvez vous rétracter pendant tout le délai de rétractation, même si vous avez demandé le début du service. Si vous vous rétractez, vous devez un montant proportionnel, lorsqu'un montant est dû, pour ce qui a été fourni ; le droit n'est perdu qu'une fois le service entièrement exécuté, et seulement si vous avez donné votre consentement exprès préalable et votre reconnaissance lors de l'achat."
 
 #: src/Legal/PolicyBuilder.php:191
 msgid "This exception applies only where your prior express consent and acknowledgement were captured at checkout; otherwise the right of withdrawal still applies."
-msgstr ""
+msgstr "Cette exception ne s'applique que lorsque votre consentement exprès préalable et votre reconnaissance ont été recueillis lors du paiement ; dans le cas contraire, le droit de rétractation continue de s'appliquer."
 
 #: src/Legal/PolicyBuilder.php:201
 msgid "For some of the products or services in this shop, the law excludes or limits the right of withdrawal:"
-msgstr ""
+msgstr "Pour certains produits ou services de cette boutique, la loi exclut ou limite le droit de rétractation :"
 
 #: src/Legal/PolicyBuilder.php:203
 msgid "Exceptions that apply to this shop"
-msgstr ""
+msgstr "Exceptions applicables à cette boutique"
 
 #: src/Legal/PolicyBuilder.php:214
 msgid "Evidence and privacy"
-msgstr ""
+msgstr "Preuves et confidentialité"
 
 #. translators: %s is the trader's contact email address.
 #: src/Legal/PolicyBuilder.php:244
 #, php-format
 msgid "Contact for withdrawals: %s"
-msgstr ""
+msgstr "Contact pour les rétractations : %s"
 
 #: src/Legal/PolicyBuilder.php:246
 msgid "Who we are"
-msgstr ""
+msgstr "Qui nous sommes"
 
 #. translators: %s: order number.
 #: src/Mail/ExemptionConfirmation.php:63
@@ -2475,11 +2475,11 @@ msgstr "Ce message confirme, sur support durable, la demande expresse et la reco
 
 #: src/Mail/ExemptionConfirmation.php:191
 msgid "For the following service(s) you asked for performance to start during the withdrawal period:"
-msgstr ""
+msgstr "Pour les services suivants, vous avez demandé que l'exécution commence pendant le délai de rétractation :"
 
 #: src/Mail/ExemptionConfirmation.php:193
 msgid "You can still withdraw during the whole withdrawal period: use the withdrawal button in your order area. If you withdraw, you owe a proportionate amount, where one is due, for what has been supplied until you informed us of your withdrawal (Art. 57(3) Codice del Consumo / Art. 14(3) Directive 2011/83/EU). You lose the right of withdrawal for these services only once they have been fully performed (Art. 59(1)(a) Codice del Consumo / Art. 16(a) Directive 2011/83/EU)."
-msgstr ""
+msgstr "Vous pouvez toujours vous rétracter pendant tout le délai de rétractation : utilisez le bouton de rétractation de votre espace commandes. Si vous vous rétractez, vous devez un montant proportionnel, lorsqu'un montant est dû, pour ce qui a été fourni jusqu'au moment où vous nous avez informés de votre rétractation (art. 57, par. 3, Codice del Consumo / art. 14, par. 3, directive 2011/83/UE). Vous ne perdez le droit de rétractation pour ces services qu'une fois qu'ils ont été entièrement exécutés (art. 59, par. 1, point a, Codice del Consumo / art. 16, point a, directive 2011/83/UE)."
 
 #: src/Mail/ExemptionConfirmation.php:197
 msgid "For the following item type(s) you asked to start immediately and confirmed that you understand you lose the right of withdrawal once that happens:"
@@ -2487,7 +2487,7 @@ msgstr "Pour le(s) type(s) d'article suivant(s) vous avez demandé de commencer 
 
 #: src/Mail/ExemptionConfirmation.php:199
 msgid "Because you gave this prior express consent and acknowledgement, the right of withdrawal does not apply to the item type(s) above once performance has begun (Art. 59 Codice del Consumo / Art. 16 Directive 2011/83/EU). Your right of withdrawal for any other item in the order is unaffected."
-msgstr ""
+msgstr "Comme vous avez donné ce consentement exprès préalable et cette reconnaissance, le droit de rétractation ne s'applique pas aux types d'articles indiqués ci-dessus une fois l'exécution commencée (art. 59 Codice del Consumo / art. 16 directive 2011/83/UE). Votre droit de rétractation pour les autres articles de la commande n'est pas affecté."
 
 #: src/Mail/ExemptionConfirmation.php:202
 msgid "Keep this message as your record. It was sent automatically when you placed the order."
@@ -2541,21 +2541,21 @@ msgstr "Marqué(es) comme rétractation demandée (en masse)."
 #: src/Platform/WooCommerce/ServicePerformedAction.php:106
 #, php-format
 msgid "Withdrawal: clear \"fully performed\" for %s"
-msgstr ""
+msgstr "Rétractation : retirer « entièrement exécuté » pour %s"
 
 #. translators: %s: product name.
 #: src/Platform/WooCommerce/ServicePerformedAction.php:109
 #, php-format
 msgid "Withdrawal: mark %s as fully performed"
-msgstr ""
+msgstr "Rétractation : marquer %s comme entièrement exécuté"
 
 #: src/Platform/WooCommerce/ServicePerformedAction.php:114
 msgid "Withdrawal: clear \"services fully performed\""
-msgstr ""
+msgstr "Rétractation : retirer « services entièrement exécutés »"
 
 #: src/Platform/WooCommerce/ServicePerformedAction.php:117
 msgid "Withdrawal: mark services as fully performed"
-msgstr ""
+msgstr "Rétractation : marquer les services comme entièrement exécutés"
 
 #: src/Platform/WooCommerceAdapter.php:187
 msgid "Cancelled following the consumer right-of-withdrawal request."
@@ -2563,7 +2563,7 @@ msgstr "Résilié à la suite de la demande de rétractation du consommateur."
 
 #: src/Platform/WooCommerceAdapter.php:237
 msgid "Subscription status changed following the withdrawal request."
-msgstr ""
+msgstr "Statut de l'abonnement modifié à la suite de la demande de rétractation."
 
 #: src/Platform/WooCommerceAdapter.php:302
 msgid "Withdrawal requested by the consumer."
@@ -2592,7 +2592,7 @@ msgstr "Trop de requêtes. Veuillez ralentir."
 
 #: src/REST/Routes/DebugTestsRoute.php:60
 msgid "Unknown test suite."
-msgstr ""
+msgstr "Suite de tests inconnue."
 
 #: src/REST/Routes/ReceiptRoute.php:65
 #: src/REST/Routes/ReceiptRoute.php:96
@@ -2634,29 +2634,29 @@ msgstr "Statut de la demande de rétractation : %s"
 
 #: src/Storage/LogRepository.php:78
 msgid "Evidence could not be saved. An automatic retry is scheduled."
-msgstr ""
+msgstr "La preuve n'a pas pu être enregistrée. Une nouvelle tentative automatique est programmée."
 
 #: src/Storage/LogRepository.php:79
 msgid "Evidence could not be saved or scheduled for retry. Please check the database and WP-Cron immediately."
-msgstr ""
+msgstr "La preuve n'a pu être ni enregistrée ni planifiée pour une nouvelle tentative. Vérifiez immédiatement la base de données et WP-Cron."
 
 #: src/Storage/LogRepository.php:450
 msgid "Personal data erased, end of the retention period"
-msgstr ""
+msgstr "Données personnelles effacées, fin de la durée de conservation"
 
 #. translators: %s: date on which the personal data was erased.
 #: src/Storage/LogRepository.php:453
 #, php-format
 msgid "Personal data erased on %s, end of the retention period"
-msgstr ""
+msgstr "Données personnelles effacées le %s, fin de la durée de conservation"
 
 #. translators: %d: number of days.
 #: templates/button/withdrawal-button.php:38
 #, php-format
 msgid "About %d day left to withdraw"
 msgid_plural "About %d days left to withdraw"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Environ %d jour restant pour se rétracter"
+msgstr[1] "Environ %d jours restants pour se rétracter"
 
 #. translators: %d: number of days.
 #: templates/button/withdrawal-button.php:40
@@ -2680,7 +2680,7 @@ msgstr "veuillez vérifier si la demande est toujours valable."
 
 #: templates/emails/admin-notification.php:30
 msgid "the period may have ended, but it runs from delivery and the store has no delivery date for this order."
-msgstr ""
+msgstr "le délai a peut-être expiré, mais il court à partir de la livraison et la boutique n'a pas de date de livraison pour cette commande."
 
 #: templates/emails/admin-notification.php:36
 #: templates/emails/plain/webwakeupwdb-withdrawal-ack.php:28
@@ -2709,7 +2709,7 @@ msgstr "Voir l'enregistrement de preuve"
 
 #: templates/emails/admin-notification.php:46
 msgid "The withdrawal is registered on the order. The evidence record is not yet available."
-msgstr ""
+msgstr "La rétractation est enregistrée sur la commande. L'enregistrement de la preuve n'est pas encore disponible."
 
 #. translators: %s: consumer name.
 #. translators: %s: name.
@@ -2794,25 +2794,25 @@ msgstr "Vous rétractez-vous seulement pour certains produits ?"
 
 #: templates/form/withdrawal-form.php:75
 msgid "Tick them — leave empty to withdraw from the whole order. If you bought more than one of an item, you can set how many to withdraw (leave blank for all)."
-msgstr ""
+msgstr "Cochez-les — laissez vide pour vous rétracter de l'ensemble de la commande. Si vous avez acheté plusieurs exemplaires d'un article, vous pouvez indiquer le nombre à retourner (laissez vide pour la totalité)."
 
 #. translators: %d is the quantity the consumer ordered.
 #: templates/form/withdrawal-form.php:91
 #, php-format
 msgid "Quantity to withdraw (of %d):"
-msgstr ""
+msgstr "Quantité à retourner (sur %d) :"
 
 #. translators: %d: ordered quantity.
 #: templates/form/withdrawal-form.php:93
 #, php-format
 msgid "all %d"
-msgstr ""
+msgstr "les %d en totalité"
 
 #. translators: %s: comma-separated product names.
 #: templates/form/withdrawal-form.php:102
 #, php-format
 msgid "Not included, because the right of withdrawal does not apply: %s."
-msgstr ""
+msgstr "Non inclus, car le droit de rétractation ne s'applique pas : %s."
 
 #: templates/form/withdrawal-form.php:107
 msgid "Continue"
@@ -2844,11 +2844,11 @@ msgstr "Choisissez une commande dont vous souhaitez vous rétracter :"
 
 #: templates/myaccount/withdrawal-list.php:93
 msgid "Action"
-msgstr ""
+msgstr "Action"
 
 #: templates/myaccount/withdrawal-list.php:114
 msgid "Only your most recent orders are listed. For an older order, use the link in its confirmation email."
-msgstr ""
+msgstr "Seules vos commandes les plus récentes sont listées. Pour une commande plus ancienne, utilisez le lien de son e-mail de confirmation."
 
 #. translators: %d: number of withdrawal days.
 #: templates/partials/consumer-guidance.php:49
@@ -2870,7 +2870,7 @@ msgstr "Vous disposez de %d jours pour vous rétracter — comptés à partir du
 #: templates/partials/consumer-guidance.php:63
 #, php-format
 msgid "You have %d days to withdraw — counted from the day the contract was concluded."
-msgstr ""
+msgstr "Vous avez %d jours pour vous rétracter, à compter du jour de la conclusion du contrat."
 
 #: templates/partials/consumer-guidance.php:65
 msgid "You do not need to explain why. There are no hidden steps and no obligation to call us."
@@ -2890,7 +2890,7 @@ msgstr "Si votre commande porte sur des biens physiques, veuillez les retourner 
 
 #: templates/partials/consumer-guidance.php:71
 msgid "We refund the payments you made for the order within 14 days, using the same payment method you used."
-msgstr ""
+msgstr "Nous remboursons les paiements que vous avez effectués pour la commande dans un délai de 14 jours, par le même moyen de paiement que vous avez utilisé."
 
 #: templates/partials/consumer-guidance.php:76
 msgid "Some items cannot be withdrawn by law (for example, sealed items unsealed after delivery, event tickets for a specific date, or digital content you agreed to start immediately). If that applies, we will let you know."
@@ -2957,7 +2957,7 @@ msgstr "Non (tardive — toujours enregistrée)"
 
 #: templates/public/verify-receipt.php:80
 msgid "Personal data"
-msgstr ""
+msgstr "Données personnelles"
 
 #: templates/public/verify-receipt.php:84
 msgid "Evidence hash"
@@ -2985,48 +2985,48 @@ msgstr "WWU Withdrawal Button nécessite PHP %1$s ou supérieur. Vous utilisez P
 
 #: blocks/withdrawal-form/index.js:50
 msgid "Specific order ID (optional)"
-msgstr ""
+msgstr "Identifiant de commande précis (facultatif)"
 
 #: blocks/withdrawal-form/index.js:51
 msgid "Leave empty to let the logged-in customer choose from their eligible orders."
-msgstr ""
+msgstr "Laissez vide pour que le client connecté choisisse parmi ses commandes éligibles."
 
 #: blocks/withdrawal-form/index.js:73
 msgid "Withdrawal form (rendered on the front end)."
-msgstr ""
+msgstr "Formulaire de rétractation (affiché sur le site public)."
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block title"
 msgid "Withdrawal — self-service"
-msgstr ""
+msgstr "Rétractation — en libre-service"
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block description"
 msgid "Lets a logged-in customer pick an eligible order and withdraw from it, or shows the two-step withdrawal form for a specific order. Server-rendered with the same applicability and ownership checks as the [webwakeupwdb_form] shortcode."
-msgstr ""
+msgstr "Permet à un client connecté de choisir une commande éligible et de s'en rétracter, ou affiche le formulaire de rétractation en deux étapes pour une commande précise. Généré côté serveur avec les mêmes contrôles d'applicabilité et de propriété que le shortcode [webwakeupwdb_form]."
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "withdrawal"
-msgstr ""
+msgstr "rétractation"
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "recesso"
-msgstr ""
+msgstr "recesso"
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "refund"
-msgstr ""
+msgstr "remboursement"
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "right of withdrawal"
-msgstr ""
+msgstr "droit de rétractation"
 
 #: blocks/withdrawal-form/block.json
 msgctxt "block keyword"
 msgid "woocommerce"
-msgstr ""
+msgstr "woocommerce"
 
