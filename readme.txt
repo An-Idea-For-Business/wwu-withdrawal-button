@@ -4,7 +4,7 @@ Tags: woocommerce, fluentcart, right of withdrawal, recesso, gdpr
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.5.1
+Stable tag: 1.5.2
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -129,6 +129,9 @@ The plugin records withdrawal declarations (name, identified contract, email, IP
 For the conditional Art. 59 exemptions, the plugin also stores the consumer's checkout consent + acknowledgement (the agreed wording, a hash, the date/time and — unless you turn it off — the IP) as evidence to prove the exemption is valid. The lawful basis is **legitimate interest** (GDPR Art. 6(1)(f); defence of legal claims), **not** GDPR consent. The IP lives with the order and is automatically erased once the retention period lapses. A second ready-to-paste privacy clause is generated for this processing.
 
 == Changelog ==
+
+= 1.5.2 =
+* **Daily job restored on sites updated from a version before 1.3.** WordPress runs a plugin's activation step only when you activate it, not when you update it, and 1.3 had renamed the job. On those sites the daily job never ran: it erases personal data at the end of the retention period and sends again the receipts and evidence still waiting. The plugin now checks at every load that the job is scheduled, and removes the old jobs that did nothing. You do not need to do anything.
 
 = 1.5.1 =
 Corrections to the texts of the admin pages. The withdrawal flow, the settings and the stored data do not change.
@@ -330,6 +333,9 @@ This release changes behaviour in several places, so read the points marked "Cha
 * Foundation: bootstrap, schema (immutable log + timestamp tables), debug stack, REST diagnostics.
 
 == Upgrade Notice ==
+
+= 1.5.2 =
+Restores the daily job on sites updated from before 1.3 (expired data, unsent receipts). Coming from 1.4.2 or older? 1.5.0 changed behaviour: services keep the button until marked performed, mixed orders offer only covered products. Read the changelog.
 
 = 1.5.1 =
 Text corrections only. Coming from 1.4.2 or older? 1.5.0 changed behaviour: services keep the button until marked performed, mixed orders offer only covered products, Complianz clauses appear where switched on, log data is erased after the retention period. Read the changelog.

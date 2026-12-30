@@ -2,7 +2,7 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: WWU Right of Withdrawal for Popular Ecommerce Platforms 1.5.1\n"
+"Project-Id-Version: WWU Right of Withdrawal for Popular Ecommerce Platforms 1.5.2\n"
 "Report-Msgid-Bugs-To: https://webwakeup.it/wwu-withdrawal-button/\n"
 "POT-Creation-Date: 2026-12-29 18:00+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"

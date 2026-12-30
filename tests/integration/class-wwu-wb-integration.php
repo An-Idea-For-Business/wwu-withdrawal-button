@@ -1438,6 +1438,30 @@ final class WWU_WB_Integration {
 			'Events scheduled with arguments are removed on deactivation.'
 		);
 
+		// A site updated from before 1.3.0 has the daily event under the old name only, and an update never runs the activation hook.
+		$sweep = \WebWakeUpWdb\WithdrawalButton\Core\ConsentRetention::class; // no leading backslash: hooks compare the name as text.
+		$migr  = $ns . 'Core\\Migrator';
+		wp_unschedule_hook( $sweep::CRON_HOOK );
+		foreach ( array( 'wwu_wb_consent_retention_purge' => 'daily', 'wwu_wb_timestamp_upgrade' => 'hourly' ) as $old_hook => $every ) {
+			wp_schedule_event( time() + 3600, $every, $old_hook );
+		}
+		wp_schedule_single_event( time() + 3600, 'wwu_wb_deliver_webhook', array( 'uid-c', 2 ) );
+		$saved_version = get_option( $migr::OPTION_DB_VERSION );
+		update_option( $migr::OPTION_DB_VERSION, '7' );
+		$migr::maybe_upgrade();
+		$tests[] = $this->assert( 'cron.legacy_removed', false === wp_next_scheduled( 'wwu_wb_consent_retention_purge' ) && false === wp_next_scheduled( 'wwu_wb_timestamp_upgrade' ) && false === wp_next_scheduled( 'wwu_wb_deliver_webhook', array( 'uid-c', 2 ) ) && (string) WEBWAKEUPWDB_SCHEMA_VERSION === (string) get_option( $migr::OPTION_DB_VERSION ), 'The upgrade removes the events of the versions before 1.3.0.' );
+		update_option( $migr::OPTION_DB_VERSION, $saved_version );
+		remove_action( 'init', array( $sweep, 'schedule' ) );
+		$loader = new $sweep();
+		$loader->register();
+		$hooked = false !== has_action( 'init', array( $sweep, 'schedule' ) );
+		$sweep::schedule();
+		$first = wp_next_scheduled( $sweep::CRON_HOOK );
+		$sweep::schedule();
+		$events = array_filter( _get_cron_array(), static function ( $hooks ) use ( $sweep ) { return isset( $hooks[ $sweep::CRON_HOOK ] ); } );
+		$tests[] = $this->assert( 'cron.daily_sweep_restored', $hooked && false !== $first && 'daily' === wp_get_schedule( $sweep::CRON_HOOK ) && 1 === count( $events ), 'Loading the plugin schedules the daily sweep once, without an activation.' );
+		remove_action( $sweep::CRON_HOOK, array( $loader, 'purge' ) );
+
 		// WWU-31: the retention sweep erases IPs on FluentCart consent records and old receipts.
 		$saved_main = get_option( 'webwakeupwdb_settings' );
 		$main       = (array) $saved_main;

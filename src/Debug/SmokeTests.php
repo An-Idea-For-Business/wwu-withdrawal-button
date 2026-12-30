@@ -183,6 +183,12 @@ final class SmokeTests {
 			sprintf( 'db_version=%d, target=%d.', $db_version, (int) WEBWAKEUPWDB_SCHEMA_VERSION )
 		);
 
+		$tests[] = $this->assert(
+			'foundation.daily_sweep_scheduled',
+			false !== wp_next_scheduled( \WebWakeUpWdb\WithdrawalButton\Core\ConsentRetention::CRON_HOOK ),
+			'The daily sweep (expired personal data, receipts and evidence still to write) is scheduled.'
+		);
+
 		return $tests;
 	}
 
